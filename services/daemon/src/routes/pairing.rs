@@ -17,24 +17,11 @@ use axum::{
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-/// L'appelant est-il sur cette machine ?
-///
-/// C'est la frontiere qui protege le code de confirmation. Le QR ne porte rien
-/// de secret — une adresse et une autorite publique — et se donne a qui le
-/// demande. Le code, lui, est le second facteur : sa raison d'etre est d'etre
-/// *vu sur l'ecran de l'hote*. Le servir a un appelant du reseau le viderait
-/// de son sens, puisque `/v1/auth/pair/confirm` est lui aussi ouvert : qui
-/// pourrait lire le code n'aurait plus qu'a le renvoyer.
-///
-/// `to_canonical` avant `is_loopback` : une adresse IPv4 mappee en IPv6
-/// (`::ffff:127.0.0.1`) n'est pas reconnue comme boucle locale telle quelle, et
-/// c'est sous cette forme qu'arrive une connexion IPv4 sur une ecoute IPv6.
-///
-/// Ne vaut que parce que ce service est joint directement. Derriere un proxy
-/// inverse, le pair serait le proxy, et cette fonction dirait « local » pour
-/// tout le monde : ce deploiement-la devrait couper l'appairage par code.
-fn sur_cette_machine(pair: SocketAddr) -> bool {
-    pair.ip().to_canonical().is_loopback()
+/// L'appelant est-il l'application de cette machine ? La preuve est le
+/// secret de l'hôte, pas l'adresse : un tunnel du mode Remote se connecte
+/// depuis la boucle locale et y amènerait tout Internet (voir `crate::hote`).
+fn est_hote(headers: &axum::http::HeaderMap) -> bool {
+    crate::hote::est_hote(headers)
 }
 
 /// Un code d'appairage en attente de consommation.
@@ -113,9 +100,10 @@ struct Charge {
 /// GET /v1/pairing — l'adresse, la configuration, et le code qui la porte.
 pub async fn qr(
     State(s): State<Arc<DaemonState>>,
-    ConnectInfo(pair): ConnectInfo<SocketAddr>,
+    headers: axum::http::HeaderMap,
     Query(q): Query<QrQuery>,
 ) -> Response {
+    let hote = est_hote(&headers);
     let mode = q.mode.as_deref().unwrap_or("local").to_string();
     let Charge { url, charge, svg } = match construire_charge(&s, &mode, q.url, None).await {
         Ok(c) => c,
@@ -125,8 +113,12 @@ pub async fn qr(
     // Le code à usage unique : généré à chaque affichage du QR, consommé au
     // premier confirm valide. Tant qu'il n'est pas confirmé, il ne sert à
     // personne — c'est pourquoi il n'est pas dans le QR lui-même.
-    let code = generer_code();
-    {
+    //
+    // Seul l'hôte en ouvre un : un appelant du réseau qui pourrait régénérer
+    // le code remettrait le compteur d'essais à zéro à volonté, et écraserait
+    // l'appairage en cours de quelqu'un d'autre.
+    let code = if hote {
+        let code = generer_code();
         let mut pending = s.pairing_pending.lock().expect("verrou pairing");
         *pending = Some(PendingPairing {
             code: code.clone(),
@@ -134,7 +126,10 @@ pub async fn qr(
             attempts: 0,
             annonce: None,
         });
-    }
+        code
+    } else {
+        String::new()
+    };
 
     Json(serde_json::json!({
         "mode": mode,
@@ -144,7 +139,7 @@ pub async fn qr(
         // Le code ne part qu'a l'hote. Un appelant du reseau recoit le QR,
         // qui ne contient rien de secret, et rien d'autre : autrement le
         // second facteur se donnerait a qui sait demander.
-        "pairing_code": if sur_cette_machine(pair) { code } else { String::new() },
+        "pairing_code": code,
         "pairing_ttl_seconds": PAIRING_TTL.as_secs(),
     }))
     .into_response()
@@ -316,7 +311,7 @@ pub struct LoginQrQuery {
 /// administrateur : c'est l'équivalent d'un mot de passe à usage unique.
 pub async fn login_qr(
     State(s): State<Arc<DaemonState>>,
-    ConnectInfo(pair): ConnectInfo<SocketAddr>,
+    headers: axum::http::HeaderMap,
     axum::extract::Path(id): axum::extract::Path<String>,
     Query(q): Query<LoginQrQuery>,
     appelant: Option<axum::extract::Extension<locaryn_storage::users::User>>,
@@ -324,7 +319,7 @@ pub async fn login_qr(
     let admin = appelant
         .as_ref()
         .is_some_and(|u| u.0.role == locaryn_storage::users::Role::Admin);
-    if !sur_cette_machine(pair) && !admin {
+    if !est_hote(&headers) && !admin {
         return erreur(
             StatusCode::FORBIDDEN,
             "Seul un administrateur peut afficher le QR de connexion d'un compte.".into(),
@@ -380,29 +375,22 @@ pub struct RedeemBody {
     pub device_label: Option<String>,
 }
 
-/// Échecs récents d'échange de code, toutes adresses confondues : au-delà, on
-/// refuse un moment. 31^6 codes, 90 s de vie — ce plafond rend la devinette
-/// vaine.
-static ECHECS: std::sync::LazyLock<std::sync::Mutex<Vec<std::time::Instant>>> =
-    std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+/// Échecs d'échange de code tolérés par adresse, sur dix minutes. 31^6
+/// codes, 90 s de vie : ce plafond rend la devinette vaine.
 const ECHECS_MAX: usize = 20;
-const ECHECS_FENETRE: std::time::Duration = std::time::Duration::from_secs(300);
 
 /// POST /v1/auth/login-code — échanger un code de connexion contre une
 /// session d'appareil pour le compte qu'il désigne. Une seule fois.
 pub async fn redeem_login_code(
     State(s): State<Arc<DaemonState>>,
+    ConnectInfo(pair): ConnectInfo<SocketAddr>,
     Json(body): Json<RedeemBody>,
 ) -> Response {
-    {
-        let mut echecs = ECHECS.lock().unwrap_or_else(|e| e.into_inner());
-        echecs.retain(|t| t.elapsed() < ECHECS_FENETRE);
-        if echecs.len() >= ECHECS_MAX {
-            return erreur(
-                StatusCode::TOO_MANY_REQUESTS,
-                "Trop d'essais. Patientez quelques minutes.".into(),
-            );
-        }
+    if crate::hote::bloque("code", pair.ip(), ECHECS_MAX) {
+        return erreur(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Trop d'essais. Patientez quelques minutes.".into(),
+        );
     }
     let code = normaliser_code(&body.code);
     let trouve = {
@@ -411,10 +399,7 @@ pub async fn redeem_login_code(
         codes.remove(&code)
     };
     let Some(trouve) = trouve else {
-        ECHECS
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .push(std::time::Instant::now());
+        crate::hote::echec("code", pair.ip());
         return erreur(
             StatusCode::UNAUTHORIZED,
             "Code inconnu ou expiré. Affichez un nouveau QR de connexion sur l'ordinateur.".into(),
@@ -495,11 +480,8 @@ pub async fn announce(
 /// GET /v1/pairing/state — ce que l'hote doit montrer, et a qui.
 ///
 /// Reserve a cette machine : c'est ici que le code se lit.
-pub async fn state(
-    State(s): State<Arc<DaemonState>>,
-    ConnectInfo(pair): ConnectInfo<SocketAddr>,
-) -> Response {
-    if !sur_cette_machine(pair) {
+pub async fn state(State(s): State<Arc<DaemonState>>, headers: axum::http::HeaderMap) -> Response {
+    if !est_hote(&headers) {
         return erreur(
             StatusCode::FORBIDDEN,
             "L'etat d'un appairage ne se lit que sur la machine qui l'affiche.".into(),
@@ -540,11 +522,8 @@ pub async fn state(
 ///
 /// Efface l'appairage en attente. Le `confirm` du telephone echouera alors,
 /// meme s'il a lu le code : c'est le refus, pas un simple masquage.
-pub async fn reject(
-    State(s): State<Arc<DaemonState>>,
-    ConnectInfo(pair): ConnectInfo<SocketAddr>,
-) -> Response {
-    if !sur_cette_machine(pair) {
+pub async fn reject(State(s): State<Arc<DaemonState>>, headers: axum::http::HeaderMap) -> Response {
+    if !est_hote(&headers) {
         return erreur(
             StatusCode::FORBIDDEN,
             "Un appairage ne se refuse que depuis la machine qui l'affiche.".into(),
@@ -568,8 +547,16 @@ pub struct PairAnnounceBody {
 /// délivre alors un token de session dédié à l'appareil.
 pub async fn confirm(
     State(s): State<Arc<DaemonState>>,
+    ConnectInfo(pair): ConnectInfo<SocketAddr>,
     Json(body): Json<PairConfirmBody>,
 ) -> Response {
+    let ip = pair.ip().to_canonical();
+    if crate::hote::bloque("pair", ip, PAIRING_MAX_ATTEMPTS as usize * 2) {
+        return erreur(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Trop d'essais depuis cet appareil. Réessayez dans dix minutes.".into(),
+        );
+    }
     let code_saisi = body.pairing_code.trim();
     if code_saisi.len() != 6 || !code_saisi.chars().all(|c| c.is_ascii_digit()) {
         return erreur(
@@ -595,6 +582,12 @@ pub async fn confirm(
                 *pending = None;
                 Err("Code d'appairage expiré (2 minutes). Affichez un nouveau QR.".into())
             }
+            // Le code ne vaut que pour l'appareil qui a scanné et s'est
+            // annoncé : l'hôte a vu son nom et son adresse avant de lire le
+            // code à voix haute.
+            Some(p) if p.annonce.as_ref().is_none_or(|a| a.ip != ip.to_string()) => {
+                Err("Scannez d'abord le QR depuis cet appareil.".to_string())
+            }
             Some(p) if p.attempts >= PAIRING_MAX_ATTEMPTS => {
                 *pending = None;
                 Err("Trop d'essais. Un nouveau QR génère un nouveau code.".into())
@@ -618,6 +611,7 @@ pub async fn confirm(
     };
 
     if let Err(message) = verdict {
+        crate::hote::echec("pair", ip);
         return erreur(StatusCode::UNAUTHORIZED, message);
     }
 
@@ -849,22 +843,7 @@ mod tests {
         }
         assert_eq!(super::normaliser_code(" ab-c 12 3"), "ABC123");
     }
-    use super::{constant_time_eq, generer_code, normaliser, sur_cette_machine};
-
-    /// La frontiere qui protege le code de confirmation. Une IPv4 mappee en
-    /// IPv6 est la forme sous laquelle arrive une connexion IPv4 sur une
-    /// ecoute IPv6 : la manquer aurait ferme la porte a l'hote lui-meme.
-    #[test]
-    fn seule_cette_machine_est_locale() {
-        let a = |t: &str| sur_cette_machine(t.parse().expect("adresse"));
-        assert!(a("127.0.0.1:9000"));
-        assert!(a("[::1]:9000"));
-        assert!(a("[::ffff:127.0.0.1]:9000"), "IPv4 mappee en IPv6");
-        assert!(a("127.4.5.6:9000"), "tout 127.0.0.0/8 est la boucle locale");
-        assert!(!a("192.168.1.20:9000"));
-        assert!(!a("[::ffff:192.168.1.20]:9000"));
-        assert!(!a("88.120.4.3:9000"));
-    }
+    use super::{constant_time_eq, generer_code, normaliser};
 
     /// Six chiffres, et tout l'espace atteignable. Un code biaise ou trop
     /// court affaiblirait le second facteur sans que rien ne le signale.

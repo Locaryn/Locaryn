@@ -698,16 +698,27 @@ pub async fn list_capabilities(
 ) -> Result<Vec<locaryn_shared_types::capabilities::Capability>, String> {
     let cfg = locaryn_config::load(None).map_err(|e| e.to_string())?;
     let port = cfg.daemon.port;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let url = format!("http://127.0.0.1:{port}/v1/capabilities");
-    let resp = client
-        .get(&url)
+    use crate::hote_local::AvecHote as _;
+    // Exposé au réseau, le service parle TLS et veut une preuve ; en local
+    // seul, il parle en clair. On essaie l'un puis l'autre.
+    let securise =
+        crate::secure_client::build(None, None, None, std::time::Duration::from_secs(10))?;
+    let resp = match securise
+        .get(format!("https://127.0.0.1:{port}/v1/capabilities"))
+        .hote()
         .send()
         .await
-        .map_err(|e| format!("daemon injoignable : {e}"))?;
+    {
+        Ok(r) => r,
+        Err(_) => reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()
+            .map_err(|e| e.to_string())?
+            .get(format!("http://127.0.0.1:{port}/v1/capabilities"))
+            .send()
+            .await
+            .map_err(|e| format!("daemon injoignable : {e}"))?,
+    };
     if !resp.status().is_success() {
         return Err(format!("le daemon a répondu {}", resp.status()));
     }

@@ -69,18 +69,24 @@ pub struct AuthState {
     pub required: bool,
 }
 
-/// Le bureau de cette machine suit en direct une réponse servie ici (lancée
-/// depuis le téléphone). Il n'a pas de jeton : il lit déjà la même base. Seule
-/// la boucle locale est exemptée, et seulement pour regarder.
-fn suivi_depuis_cette_machine(req: &Request<Body>) -> bool {
-    let chemin = req.uri().path();
-    let suivi = chemin.starts_with("/v1/sessions/") && chemin.ends_with("/live");
-    suivi
-        && req.method() == axum::http::Method::GET
-        && req
-            .extensions()
-            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-            .is_some_and(|c| c.0.ip().to_canonical().is_loopback())
+/// Ce qu'un compte « membre » ne peut pas faire : tout ce qui exécute un
+/// programme sur l'hôte (serveurs MCP, extensions, moteurs), l'expose
+/// (mode Remote), ou change sa configuration et ses modèles pour tous.
+/// Lire et converser reste ouvert à chacun.
+fn reserve_admin(methode: &axum::http::Method, chemin: &str) -> bool {
+    use axum::http::Method;
+    let lecture = methode == Method::GET || methode == Method::HEAD;
+    chemin.starts_with("/v1/mcp/")
+        || chemin.starts_with("/v1/travel")
+        || chemin.starts_with("/v1/supervisor/") && !lecture
+        || chemin.starts_with("/v1/extensions") && !lecture
+        || chemin.starts_with("/v1/extensions/config")
+        || (chemin.starts_with("/v1/extensions/") && chemin.ends_with("/config"))
+        || chemin.starts_with("/v1/cores") && !lecture
+        || chemin.starts_with("/v1/providers") && !lecture
+        || chemin.starts_with("/v1/assistance/") && !lecture
+        || chemin == "/v1/models/pull"
+        || chemin.starts_with("/v1/models/") && methode == Method::DELETE
 }
 
 /// Extract a bearer token from the `Authorization` header.
@@ -108,10 +114,47 @@ fn unauthorised(detail: &str) -> Response {
 /// Reject anything without a valid token once authentication is required.
 pub async fn require_token(
     State(state): State<Arc<AuthState>>,
-    mut req: Request<Body>,
+    req: Request<Body>,
     next: Next,
 ) -> Response {
-    if !state.required || is_public(req.uri().path()) || suivi_depuis_cette_machine(&req) {
+    if !state.required || is_public(req.uri().path()) {
+        return next.run(req).await;
+    }
+    // La surface compatible OpenAI sert des consoles web : leur préflight
+    // n'a pas de jeton, par définition, et un refus sans en-têtes CORS
+    // laissait le navigateur sans même un message d'erreur lisible.
+    let surface_standard = surface_standard(req.uri().path());
+    if surface_standard && req.method() == axum::http::Method::OPTIONS {
+        return next.run(req).await;
+    }
+    let mut reponse = authentifier(state, req, next).await;
+    if surface_standard {
+        reponse.headers_mut().insert(
+            "access-control-allow-origin",
+            axum::http::HeaderValue::from_static("*"),
+        );
+    }
+    reponse
+}
+
+fn surface_standard(chemin: &str) -> bool {
+    matches!(
+        chemin,
+        "/v1/models" | "/v1/chat/completions" | "/v1/messages"
+    )
+}
+
+async fn authentifier(state: Arc<AuthState>, mut req: Request<Body>, next: Next) -> Response {
+    // L'application de cette machine : elle a lu le secret de l'hôte, elle
+    // agit pour le compte administrateur (voir `hote`).
+    if crate::hote::est_hote(req.headers()) {
+        let admin = match state.users.first_admin_id().await {
+            Some(id) => state.users.get_active(id).await.ok().flatten(),
+            None => None,
+        };
+        if let Some(admin) = admin {
+            req.extensions_mut().insert(admin);
+        }
         return next.run(req).await;
     }
 
@@ -123,6 +166,19 @@ pub async fn require_token(
     };
 
     match state.users.user_for_token(&token).await {
+        Ok(Some(user))
+            if user.role != Role::Admin && reserve_admin(req.method(), req.uri().path()) =>
+        {
+            tracing::info!(user = %user.username, path = %req.uri().path(), "réservé à un administrateur");
+            (
+                StatusCode::FORBIDDEN,
+                Json(serde_json::json!({
+                    "error": "admin_required",
+                    "detail": "Réservé à un compte administrateur de ce serveur.",
+                })),
+            )
+                .into_response()
+        }
         Ok(Some(user)) => {
             // Downstream handlers can scope work to the caller — which is what
             // will keep one user's distributed tasks off another user's machines.
@@ -161,7 +217,23 @@ pub struct LoginBody {
 ///
 /// The reply is identical for a wrong password and an unknown account: telling
 /// them apart would let someone enumerate who has an account here.
-pub async fn login(State(state): State<Arc<AuthState>>, Json(body): Json<LoginBody>) -> Response {
+pub async fn login(
+    State(state): State<Arc<AuthState>>,
+    axum::extract::ConnectInfo(pair): axum::extract::ConnectInfo<std::net::SocketAddr>,
+    Json(body): Json<LoginBody>,
+) -> Response {
+    // Dix mots de passe faux en dix minutes depuis une adresse : elle attend.
+    // Par adresse, pour qu'un inconnu ne bloque pas les comptes de tous.
+    if crate::hote::bloque("login", pair.ip(), 10) {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(serde_json::json!({
+                "error": "too_many_attempts",
+                "detail": "Trop d'essais depuis cette adresse. Réessayez dans dix minutes.",
+            })),
+        )
+            .into_response();
+    }
     match state
         .users
         .authenticate(&body.username, &body.password)
@@ -195,6 +267,7 @@ pub async fn login(State(state): State<Arc<AuthState>>, Json(body): Json<LoginBo
             }
         },
         Ok(None) => {
+            crate::hote::echec("login", pair.ip());
             tracing::info!(user = %body.username, "échec d'authentification");
             unauthorised("Identifiants incorrects.")
         }
@@ -385,8 +458,15 @@ pub async fn revoke_token(
         )
             .into_response();
     };
-    match state.users.revoke_token(token_id).await {
-        Ok(()) => {
+    // Un membre ne révoque que ses propres jetons ; un administrateur, tous.
+    let proprietaire = (u.role != Role::Admin).then_some(u.id);
+    match state.users.revoke_token(token_id, proprietaire).await {
+        Ok(false) => (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "token_not_found" })),
+        )
+            .into_response(),
+        Ok(true) => {
             tracing::info!(user = %u.username, "jeton révoqué");
             (StatusCode::OK, Json(serde_json::json!({ "revoked": true }))).into_response()
         }
@@ -525,6 +605,26 @@ pub async fn delete_user(
 mod tests {
     use super::*;
     use locaryn_storage::users::Role;
+
+    #[test]
+    fn un_membre_ne_pilote_pas_l_hote() {
+        use axum::http::Method;
+        let admin = |m: Method, p: &str| reserve_admin(&m, p);
+        assert!(admin(Method::POST, "/v1/mcp/servers"));
+        assert!(
+            admin(Method::GET, "/v1/mcp/servers"),
+            "env et en-têtes des serveurs MCP"
+        );
+        assert!(admin(Method::POST, "/v1/travel"));
+        assert!(admin(Method::POST, "/v1/extensions/install"));
+        assert!(admin(Method::GET, "/v1/extensions/x/config"));
+        assert!(admin(Method::POST, "/v1/models/pull"));
+        assert!(admin(Method::DELETE, "/v1/models/qwen"));
+        assert!(!admin(Method::GET, "/v1/extensions"));
+        assert!(!admin(Method::GET, "/v1/models"));
+        assert!(!admin(Method::POST, "/v1/sessions/x/messages"));
+        assert!(!admin(Method::GET, "/v1/supervisor/status"));
+    }
 
     #[tokio::test]
     async fn password_changes_only_for_the_caller_with_the_right_current_password() {

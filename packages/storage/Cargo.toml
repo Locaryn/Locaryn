@@ -12,6 +12,7 @@ default = []
 ssh-connector = []
 
 [dependencies]
+sha2 = "0.10"
 locaryn-shared-types = { workspace = true }
 locaryn-auth = { workspace = true }
 sqlx = { workspace = true }

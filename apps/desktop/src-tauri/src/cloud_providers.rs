@@ -298,8 +298,11 @@ pub async fn cloud_provider_open_dashboard(
     }
 
     let mut command = if cfg!(target_os = "windows") {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", "", &url]);
+        // Pas `cmd /C start` : cmd lit `&`, `|` et `^` dans l'URL comme des
+        // opérateurs, et `https://x/?a=1&calc.exe` lançait un programme.
+        // L'ouvreur d'URL de Windows reçoit l'adresse telle quelle.
+        let mut c = std::process::Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &url]);
         c
     } else if cfg!(target_os = "macos") {
         let mut c = std::process::Command::new("open");

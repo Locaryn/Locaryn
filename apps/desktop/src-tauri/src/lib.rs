@@ -21,6 +21,7 @@ mod core_engines;
 mod extensions;
 mod gpu_arbiter;
 mod hooks;
+mod hote_local;
 mod inference_engines;
 mod live_watch;
 mod local_profile;

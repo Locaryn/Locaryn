@@ -7,6 +7,7 @@
 //! commande la relaie à l'écran, événement par événement, comme une réponse
 //! produite ici.
 
+use crate::hote_local::AvecHote as _;
 use futures::StreamExt;
 
 /// Une réponse peut durer : la connexion reste ouverte tant qu'elle tourne.
@@ -28,6 +29,7 @@ pub async fn watch_live_session(
         .get(format!(
             "https://127.0.0.1:{port}/v1/sessions/{session_id}/live"
         ))
+        .hote()
         .send()
         .await
     {

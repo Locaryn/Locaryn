@@ -29,6 +29,7 @@ mod routes;
 use std::collections::HashMap;
 mod auth;
 mod chat_gpu;
+mod hote;
 mod live;
 mod media;
 mod mtls;
@@ -204,6 +205,11 @@ async fn main() -> anyhow::Result<()> {
         .data_dir
         .clone()
         .unwrap_or_else(locaryn_config::default_data_dir);
+    // Le secret de l'application de cette machine, renouvelé à chaque
+    // démarrage (voir `hote`).
+    if let Err(e) = hote::initialiser(&data_dir) {
+        tracing::warn!(error = %e, "secret de l'hôte impossible à écrire");
+    }
     let data_dir_for_tls = data_dir.clone();
     // The self-hosted web client lives under {data_dir}/web; the daemon serves
     // it on the same origin as the API (no CORS, no mixed content). When the
@@ -825,8 +831,26 @@ async fn api_not_found() -> Response {
         .into_response()
 }
 
-async fn health(State(s): State<Arc<DaemonState>>) -> Json<Health> {
-    let active = s.storage.providers.active().await.ok().flatten();
+async fn health(State(s): State<Arc<DaemonState>>, headers: axum::http::HeaderMap) -> Json<Health> {
+    // Public pour la découverte, mais le modèle actif et son chemin (souvent
+    // le nom du compte Windows) ne vont qu'à qui est authentifié.
+    let identifie = !s.auth_required
+        || hote::est_hote(&headers)
+        || match headers
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| {
+                v.strip_prefix("Bearer ")
+                    .or_else(|| v.strip_prefix("bearer "))
+            }) {
+            Some(t) => s.users.user_for_token(t).await.ok().flatten().is_some(),
+            None => false,
+        };
+    let active = if identifie {
+        s.storage.providers.active().await.ok().flatten()
+    } else {
+        None
+    };
     let provider_summary = active.as_ref().map(|p| ProviderSummary {
         kind: p.kind,
         engine: p.engine.clone(),
