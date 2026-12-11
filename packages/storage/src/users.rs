@@ -139,6 +139,20 @@ struct TokenListRow {
     revoked_at: Option<String>,
 }
 
+/// L'empreinte SHA-256 d'un jeton, sa clé de recherche.
+///
+/// Un jeton est un secret aléatoire de 256 bits : une empreinte rapide suffit
+/// pour le retrouver, sans qu'on puisse en remonter. Avant elle, chaque
+/// requête vérifiait le jeton reçu contre **toutes** les lignes en Argon2 :
+/// un jeton faux coûtait des secondes de calcul, de quoi saturer le service.
+fn empreinte(plaintext: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(plaintext.trim().as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 impl UserRepo {
     pub fn new(pool: SqlitePool) -> Self {
         Self { pool }
@@ -350,6 +364,7 @@ impl UserRepo {
             &now,
             expires.as_deref(),
             TokenKind::Session,
+            &empreinte(&plaintext),
         )
         .await?;
 
@@ -385,6 +400,7 @@ impl UserRepo {
             &now,
             expires.as_deref(),
             TokenKind::Api,
+            &empreinte(&plaintext),
         )
         .await?;
 
@@ -408,9 +424,11 @@ impl UserRepo {
         created_at: &chrono::DateTime<Utc>,
         expires_at: Option<&str>,
         kind: TokenKind,
+        token_digest: &str,
     ) -> Result<(), StorageError> {
         sqlx::query(
-            "INSERT INTO auth_tokens (id, user_id, token_hash, hint, label, created_at, expires_at, kind)              VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO auth_tokens (id, user_id, token_hash, hint, label, created_at, expires_at, kind, token_digest) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(token_id.to_string())
         .bind(user_id.to_string())
@@ -420,6 +438,7 @@ impl UserRepo {
         .bind(created_at.to_rfc3339())
         .bind(expires_at)
         .bind(kind.as_str())
+        .bind(token_digest)
         .execute(&self.pool)
         .await?;
         Ok(())
@@ -478,53 +497,96 @@ impl UserRepo {
         &self,
         plaintext: &str,
     ) -> Result<Option<(User, TokenKind, Uuid)>, StorageError> {
-        if plaintext.trim().is_empty() {
+        let plaintext = plaintext.trim();
+        if plaintext.is_empty() {
             return Ok(None);
         }
         let now = Utc::now().to_rfc3339();
-        let rows = sqlx::query_as::<_, TokenRow>(
+        let digest = empreinte(plaintext);
+        // Recherche par empreinte (index) : un jeton faux ne coûte qu'une
+        // requête. Seules les lignes antérieures à l'empreinte passent encore
+        // par Argon2, hors du fil asynchrone, et la reçoivent à leur première
+        // vérification réussie.
+        let direct = sqlx::query_as::<_, TokenRow>(
             "SELECT id, user_id, token_hash, expires_at, kind FROM auth_tokens \
-             WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
+             WHERE token_digest = ? AND revoked_at IS NULL \
+             AND (expires_at IS NULL OR expires_at > ?)",
         )
+        .bind(&digest)
         .bind(&now)
-        .fetch_all(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
-
-        for t in rows {
-            if !locaryn_auth::verify_token(
-                plaintext,
-                &locaryn_auth::TokenHash {
-                    hash: t.token_hash.clone(),
-                },
-            ) {
-                continue;
-            }
-            // Best effort: a failed touch must not deny a valid request.
-            let _ = sqlx::query("UPDATE auth_tokens SET last_used_at = ? WHERE id = ?")
+        let trouve = match direct {
+            Some(t) => Some(t),
+            None => {
+                let anciens = sqlx::query_as::<_, TokenRow>(
+                    "SELECT id, user_id, token_hash, expires_at, kind FROM auth_tokens \
+                     WHERE token_digest IS NULL AND revoked_at IS NULL \
+                     AND (expires_at IS NULL OR expires_at > ?)",
+                )
                 .bind(&now)
-                .bind(&t.id)
-                .execute(&self.pool)
-                .await;
-
-            let user = sqlx::query_as::<_, UserRow>(
-                "SELECT id, username, password_hash, role, disabled_at FROM users WHERE id = ?",
-            )
-            .bind(&t.user_id)
-            .fetch_optional(&self.pool)
-            .await?;
-            let kind = TokenKind::parse(t.kind.as_deref().unwrap_or("session"));
-            return match user {
-                // A disabled account's tokens stop working immediately.
-                Some(u) if u.disabled_at.is_none() => {
-                    let Ok(token_id) = Uuid::parse_str(&t.id) else {
-                        return Ok(None);
-                    };
-                    Ok(Some((u.to_user()?, kind, token_id)))
+                .fetch_all(&self.pool)
+                .await?;
+                if anciens.is_empty() {
+                    None
+                } else {
+                    let p = plaintext.to_string();
+                    let t = tokio::task::spawn_blocking(move || {
+                        anciens.into_iter().find(|t| {
+                            locaryn_auth::verify_token(
+                                &p,
+                                &locaryn_auth::TokenHash {
+                                    hash: t.token_hash.clone(),
+                                },
+                            )
+                        })
+                    })
+                    .await
+                    .ok()
+                    .flatten();
+                    if let Some(t) = &t {
+                        let _ = sqlx::query("UPDATE auth_tokens SET token_digest = ? WHERE id = ?")
+                            .bind(&digest)
+                            .bind(&t.id)
+                            .execute(&self.pool)
+                            .await;
+                    }
+                    t
                 }
-                _ => Ok(None),
-            };
+            }
+        };
+        let Some(t) = trouve else {
+            return Ok(None);
+        };
+        // Best effort: a failed touch must not deny a valid request.
+        let _ = sqlx::query("UPDATE auth_tokens SET last_used_at = ? WHERE id = ?")
+            .bind(&now)
+            .bind(&t.id)
+            .execute(&self.pool)
+            .await;
+
+        let user = sqlx::query_as::<_, UserRow>(
+            "SELECT id, username, password_hash, role, disabled_at FROM users WHERE id = ?",
+        )
+        .bind(&t.user_id)
+        .fetch_optional(&self.pool)
+        .await?;
+        let kind = TokenKind::parse(t.kind.as_deref().unwrap_or("session"));
+        match user {
+            // A disabled account's tokens stop working immediately.
+            Some(u) if u.disabled_at.is_none() => {
+                let Ok(token_id) = Uuid::parse_str(&t.id) else {
+                    return Ok(None);
+                };
+                Ok(Some((u.to_user()?, kind, token_id)))
+            }
+            _ => Ok(None),
         }
-        Ok(None)
+    }
+
+    /// Un compte actif par son identifiant (`None` s'il est désactivé).
+    pub async fn get_active(&self, user_id: Uuid) -> Result<Option<User>, StorageError> {
+        Ok(self.get(user_id).await?.filter(|u| !u.disabled))
     }
 
     pub async fn revoke_token(&self, token_id: Uuid) -> Result<(), StorageError> {
@@ -680,6 +742,29 @@ mod tests {
     async fn repo() -> (UserRepo, sqlx::SqlitePool) {
         let pool = crate::open_in_memory().await.expect("base en mémoire");
         (UserRepo::new(pool.clone()), pool)
+    }
+
+    #[tokio::test]
+    async fn un_ancien_jeton_recoit_son_empreinte() {
+        let (repo, pool) = repo().await;
+        let u = repo
+            .create("eve", "mot-de-passe-valide", Role::Member)
+            .await
+            .unwrap();
+        let t = repo.issue_token(u.id, None, 30).await.unwrap();
+        sqlx::query("UPDATE auth_tokens SET token_digest = NULL")
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(repo.user_for_token(&t.plaintext).await.unwrap().is_some());
+        let (d,): (Option<String>,) =
+            sqlx::query_as("SELECT token_digest FROM auth_tokens WHERE id = ?")
+                .bind(t.id.to_string())
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(d.as_deref(), Some(super::empreinte(&t.plaintext).as_str()));
+        assert!(repo.user_for_token("locaryn_faux").await.unwrap().is_none());
     }
 
     #[tokio::test]

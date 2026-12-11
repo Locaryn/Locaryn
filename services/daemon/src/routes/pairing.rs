@@ -33,6 +33,14 @@ use std::sync::Arc;
 /// Ne vaut que parce que ce service est joint directement. Derriere un proxy
 /// inverse, le pair serait le proxy, et cette fonction dirait « local » pour
 /// tout le monde : ce deploiement-la devrait couper l'appairage par code.
+/// L'application de cette machine : la boucle locale **et** le secret de
+/// l'hôte. La boucle seule ne suffit pas : le tunnel du mode voyage
+/// (cloudflared, ngrok) se connecte depuis 127.0.0.1 et y amène Internet —
+/// quiconque avait l'adresse du tunnel lisait le code d'appairage affiché.
+fn hote_ici(pair: SocketAddr, headers: &axum::http::HeaderMap) -> bool {
+    sur_cette_machine(pair) && crate::hote::est_hote(headers)
+}
+
 fn sur_cette_machine(pair: SocketAddr) -> bool {
     pair.ip().to_canonical().is_loopback()
 }
@@ -72,6 +80,8 @@ pub struct Annonce {
 /// brute-force perd avant d'avoir vu la moitié de l'espace.
 pub const PAIRING_TTL: std::time::Duration = std::time::Duration::from_secs(120);
 pub const PAIRING_MAX_ATTEMPTS: u32 = 5;
+/// Codes faux tolérés par adresse sur dix minutes, tous codes confondus.
+const PAIRING_ECHECS_PAR_ADRESSE: usize = 10;
 
 /// Génère un code à 6 chiffres uniformément (000000–999999).
 ///
@@ -119,6 +129,7 @@ struct Charge {
 pub async fn qr(
     State(s): State<Arc<DaemonState>>,
     ConnectInfo(pair): ConnectInfo<SocketAddr>,
+    headers: axum::http::HeaderMap,
     Query(q): Query<QrQuery>,
 ) -> Response {
     let mode = q.mode.as_deref().unwrap_or("local").to_string();
@@ -136,8 +147,14 @@ pub async fn qr(
     // Le code à usage unique : généré à chaque affichage du QR, consommé au
     // premier confirm valide. Tant qu'il n'est pas confirmé, il ne sert à
     // personne — c'est pourquoi il n'est pas dans le QR lui-même.
-    let code = generer_code();
-    {
+    //
+    // Seul l'hôte en crée un. La route est publique : si tout appelant
+    // régénérait le code, chaque nouveau code remettait le compteur d'essais à
+    // zéro — cinq essais, nouveau code, cinq essais… jusqu'à tomber juste — et
+    // écrasait au passage celui affiché sur l'écran de l'hôte.
+    let hote = hote_ici(pair, &headers);
+    let code = if hote {
+        let code = generer_code();
         let mut pending = s.pairing_pending.lock().expect("verrou pairing");
         *pending = Some(PendingPairing {
             code: code.clone(),
@@ -145,7 +162,10 @@ pub async fn qr(
             attempts: 0,
             annonce: None,
         });
-    }
+        code
+    } else {
+        String::new()
+    };
 
     Json(serde_json::json!({
         "mode": mode,
@@ -156,7 +176,7 @@ pub async fn qr(
         // Le code ne part qu'a l'hote. Un appelant du reseau recoit le QR,
         // qui ne contient rien de secret, et rien d'autre : autrement le
         // second facteur se donnerait a qui sait demander.
-        "pairing_code": if sur_cette_machine(pair) { code } else { String::new() },
+        "pairing_code": code,
         "pairing_ttl_seconds": PAIRING_TTL.as_secs(),
         // Le même serveur pour un PC d'un autre réseau, sans QR.
         "connect_link": crate::acces_public::lien_pc(&url),
@@ -361,6 +381,7 @@ pub struct LoginQrQuery {
 pub async fn login_qr(
     State(s): State<Arc<DaemonState>>,
     ConnectInfo(pair): ConnectInfo<SocketAddr>,
+    headers: axum::http::HeaderMap,
     axum::extract::Path(id): axum::extract::Path<String>,
     Query(q): Query<LoginQrQuery>,
     appelant: Option<axum::extract::Extension<locaryn_storage::users::User>>,
@@ -368,7 +389,7 @@ pub async fn login_qr(
     let admin = appelant
         .as_ref()
         .is_some_and(|u| u.0.role == locaryn_storage::users::Role::Admin);
-    if !sur_cette_machine(pair) && !admin {
+    if !hote_ici(pair, &headers) && !admin {
         return erreur(
             StatusCode::FORBIDDEN,
             "Seul un administrateur peut afficher le QR de connexion d'un compte.".into(),
@@ -560,8 +581,9 @@ pub async fn announce(
 pub async fn state(
     State(s): State<Arc<DaemonState>>,
     ConnectInfo(pair): ConnectInfo<SocketAddr>,
+    headers: axum::http::HeaderMap,
 ) -> Response {
-    if !sur_cette_machine(pair) {
+    if !hote_ici(pair, &headers) {
         return erreur(
             StatusCode::FORBIDDEN,
             "L'etat d'un appairage ne se lit que sur la machine qui l'affiche.".into(),
@@ -605,8 +627,9 @@ pub async fn state(
 pub async fn reject(
     State(s): State<Arc<DaemonState>>,
     ConnectInfo(pair): ConnectInfo<SocketAddr>,
+    headers: axum::http::HeaderMap,
 ) -> Response {
-    if !sur_cette_machine(pair) {
+    if !hote_ici(pair, &headers) {
         return erreur(
             StatusCode::FORBIDDEN,
             "Un appairage ne se refuse que depuis la machine qui l'affiche.".into(),
@@ -634,6 +657,15 @@ pub async fn confirm(
     headers: axum::http::HeaderMap,
     Json(body): Json<PairConfirmBody>,
 ) -> Response {
+    // Les échecs se comptent aussi par adresse : ils survivent à un nouveau
+    // code, et un inconnu ne peut pas en essayer indéfiniment.
+    let ip = pair.as_ref().map(|p| p.0.ip());
+    if ip.is_some_and(|ip| crate::hote::bloque("pair", ip, PAIRING_ECHECS_PAR_ADRESSE)) {
+        return erreur(
+            StatusCode::TOO_MANY_REQUESTS,
+            "Trop d'essais depuis cette adresse. Réessayez dans dix minutes.".into(),
+        );
+    }
     let code_saisi = body.pairing_code.trim();
     if code_saisi.len() != 6 || !code_saisi.chars().all(|c| c.is_ascii_digit()) {
         return erreur(
@@ -682,6 +714,9 @@ pub async fn confirm(
     };
 
     if let Err(message) = verdict {
+        if let Some(ip) = ip {
+            crate::hote::echec("pair", ip);
+        }
         return erreur(StatusCode::UNAUTHORIZED, message);
     }
 
