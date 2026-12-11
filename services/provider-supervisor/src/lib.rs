@@ -2242,6 +2242,10 @@ pub fn contexte_selon_la_ram(
     (c.clamp(4096, plafond) / 1024) * 1024
 }
 
+/// `gpu_layers` qui laisse `--fit` répartir les couches entre la carte et la
+/// RAM, contexte fixé : le réglage « GPU + RAM » des réglages.
+pub const GPU_LAYERS_FIT: i64 = -2;
+
 pub fn is_auto_fit(gpu_layers: i64, context_length: u64) -> bool {
     gpu_layers == -1 && context_length == 0
 }
@@ -2467,18 +2471,20 @@ async fn spawn_llama_server(
     // 20 à 6 jetons/s, plus de 15 min pour 8 200 jetons. Laisser llama.cpp
     // répartir les couches et compresser le cache : 363 jetons/s, contexte de
     // 10 240 jetons.
-    let debordement = gpu_layers < 0
-        && !cpu_only
-        && !profile.unified_memory
-        && profile.total_vram_gb > 0.0
-        && poids_debordent(
-            besoin_minimal(
-                std::fs::metadata(&full_model_path).map_or(0, |m| m.len()),
-                summary.as_ref(),
-            ),
-            libre_avant,
-            caution_headroom().vram_reserve_gb(libre_avant),
-        );
+    // « GPU + RAM » choisi dans les réglages : le même partage, demandé.
+    let debordement = (gpu_layers == GPU_LAYERS_FIT && !cpu_only)
+        || gpu_layers < 0
+            && !cpu_only
+            && !profile.unified_memory
+            && profile.total_vram_gb > 0.0
+            && poids_debordent(
+                besoin_minimal(
+                    std::fs::metadata(&full_model_path).map_or(0, |m| m.len()),
+                    summary.as_ref(),
+                ),
+                libre_avant,
+                caution_headroom().vram_reserve_gb(libre_avant),
+            );
     if debordement {
         tracing::warn!(
             libre_gb = libre_avant,
