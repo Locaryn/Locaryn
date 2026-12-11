@@ -433,6 +433,18 @@ export function ServerSettings() {
               <div className="locaryn-srv-fingerprint">{status.fingerprint}</div>
             </>
           )}
+          {status.authority_fingerprint && (
+            <>
+              <div className="locaryn-field-label" style={{ marginTop: 20 }}>
+                Empreinte de l'autorité
+              </div>
+              <p className="locaryn-field-hint">
+                Un autre PC qui ajoute celui-ci (« Modèle d'un autre PC ») affiche cette empreinte
+                avant d'envoyer le mot de passe : elle doit être identique.
+              </p>
+              <div className="locaryn-srv-fingerprint">{status.authority_fingerprint}</div>
+            </>
+          )}
 
           <p className="locaryn-field-hint" style={{ marginTop: 16 }}>
             Pour éviter toute configuration à vos collègues, faites-leur scanner le QR du panneau

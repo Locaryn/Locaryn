@@ -64,12 +64,21 @@ pub async fn serveur_modeles_ajouter(
     adresse: String,
     identifiant: String,
     mot_de_passe: String,
+    empreinte: Option<String>,
 ) -> Result<cloud::serveurs::ServeurModeles, String> {
     let h = host(&core);
     let ce_poste = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "ce PC".into());
-    let s = cloud::serveurs::ajouter(&h, &adresse, &identifiant, &mot_de_passe, &ce_poste).await?;
+    let s = cloud::serveurs::ajouter(
+        &h,
+        &adresse,
+        &identifiant,
+        &mot_de_passe,
+        &ce_poste,
+        empreinte.as_deref(),
+    )
+    .await?;
     // Le catalogue tout de suite : le sélecteur s'ouvre plein.
     if let Ok(p) = cloud::find(&h, &s.id).await {
         if let Err(e) = cloud::models(&h, &p, true).await {
@@ -88,7 +97,7 @@ pub async fn serveur_modeles_ajouter(
 pub async fn serveur_modeles_retirer(core: State<'_, Core>, id: String) -> Result<(), String> {
     let h = host(&core);
     let actif = core.storage.providers.active().await.ok().flatten();
-    cloud::serveurs::retirer(&h, &id)?;
+    cloud::serveurs::retirer(&h, &id).await?;
     let servait = actif
         .as_ref()
         .and_then(locaryn_storage::repos::ProviderRepo::cloud_provider_of)

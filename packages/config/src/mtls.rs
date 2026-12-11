@@ -168,6 +168,26 @@ fn restrict(path: &Path) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn un_nouveau_nom_reemet_le_certificat() {
+        let d = std::env::temp_dir().join(format!("locaryn-srv-noms-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let lire = |d: &std::path::Path| std::fs::read_to_string(server_cert_paths(d).0).unwrap();
+        ensure_server_cert(&d, vec!["localhost".into(), "10.0.0.2".into()]).unwrap();
+        let premier = lire(&d);
+        ensure_server_cert(&d, vec!["10.0.0.2".into()]).unwrap();
+        assert_eq!(lire(&d), premier, "rien de nouveau : même certificat");
+        ensure_server_cert(&d, vec!["10.0.0.3".into()]).unwrap();
+        assert_ne!(lire(&d), premier, "nouvelle adresse : nouveau certificat");
+        let noms = std::fs::read_to_string(d.join("tls").join("server-names.txt")).unwrap();
+        assert!(
+            noms.contains("10.0.0.2") && noms.contains("10.0.0.3"),
+            "{noms}"
+        );
+        let _ = std::fs::remove_dir_all(d);
+    }
+
     use super::*;
 
     fn scratch(tag: &str) -> PathBuf {
@@ -293,11 +313,34 @@ pub fn ensure_server_cert(
     names: Vec<String>,
 ) -> anyhow::Result<(PathBuf, PathBuf)> {
     let (cert_path, key_path) = server_cert_paths(data_dir);
-    if cert_path.is_file() && key_path.is_file() {
+    // Les noms que couvre le certificat en place. Une adresse qui change
+    // (DHCP) ou un nom saisi (`pc.local`) qu'il ne couvre pas faisait échouer
+    // toute connexion vérifiée (« certificate not valid for name ») : on en
+    // émet alors un nouveau, signé par la même autorité, que les clients qui
+    // la connaissent acceptent sans rien faire.
+    let noms_path = cert_path.with_file_name("server-names.txt");
+    let couverts: Vec<String> = std::fs::read_to_string(&noms_path)
+        .map(|t| t.lines().map(str::to_string).collect())
+        .unwrap_or_default();
+    let tout_couvert = names.iter().all(|n| couverts.contains(n));
+    if cert_path.is_file() && key_path.is_file() && (tout_couvert || couverts.is_empty()) {
+        if couverts.is_empty() {
+            // Certificat d'une version antérieure : on ne sait pas ce qu'il
+            // couvre, on le garde, et on note ce qu'on lui demande désormais
+            // pour comparer au prochain démarrage.
+            let _ = std::fs::write(&noms_path, names.join("\n"));
+        }
         return Ok((cert_path, key_path));
     }
-    let (cert_pem, key_pem) = issue_server(data_dir, names)?;
+    let mut noms = couverts;
+    for n in names {
+        if !noms.contains(&n) {
+            noms.push(n);
+        }
+    }
+    let (cert_pem, key_pem) = issue_server(data_dir, noms.clone())?;
     std::fs::create_dir_all(cert_path.parent().unwrap()).context("création du dossier tls")?;
+    let _ = std::fs::write(&noms_path, noms.join("\n"));
     std::fs::write(&cert_path, cert_pem).context("écriture du certificat serveur")?;
     std::fs::write(&key_path, key_pem).context("écriture de la clé serveur")?;
     restrict(&key_path);

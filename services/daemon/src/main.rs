@@ -610,11 +610,22 @@ async fn main() -> anyhow::Result<()> {
         // with the separate self-signed certificate it rejected the handshake,
         // and the phone reported « le serveur ne répond pas » on every scan,
         // although the server was listening on the right address.
-        let names = vec![
+        let mut names = vec![
             "localhost".to_string(),
             "127.0.0.1".to_string(),
             local_ip_string(),
         ];
+        // Le nom de la machine et sa forme mDNS : « pc-salon » et
+        // « pc-salon.local » se saisissent plus facilement qu'une IP.
+        if let Some(machine) = std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .ok()
+            .map(|h| h.trim().to_lowercase())
+            .filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        {
+            names.push(format!("{machine}.local"));
+            names.push(machine);
+        }
         let config = if cfg.daemon.require_client_cert {
             // Every client must present a certificate this server issued. The
             // handshake fails without one, so an unauthorised caller never

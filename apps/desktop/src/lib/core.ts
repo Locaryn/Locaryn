@@ -801,6 +801,8 @@ export interface ServerStatus {
   url: string;
   accounts: number;
   fingerprint: string | null;
+  /** Empreinte de l'autorité, à comparer depuis un autre PC. */
+  authority_fingerprint?: string | null;
   /** Why it cannot start right now, if it cannot. */
   blocker: string | null;
 }
@@ -2210,6 +2212,7 @@ export interface CoreApi {
     adresse: string,
     identifiant: string,
     motDePasse: string,
+    empreinte?: string,
   ): Promise<ServeurModeles>;
   serveurModelesRetirer(id: string): Promise<void>;
   /** Enregistrer une clé dans le trousseau du système. Elle n'en ressort pas. */
@@ -2745,8 +2748,13 @@ const tauriCore: CoreApi = {
   checkModelFit: (model) => invoke<ModelFit>("check_model_fit", { model }),
   cloudProviders: () => invoke<CloudProvider[]>("cloud_providers"),
   serveursModeles: () => invoke<ServeurModeles[]>("serveurs_modeles"),
-  serveurModelesAjouter: (adresse, identifiant, motDePasse) =>
-    invoke<ServeurModeles>("serveur_modeles_ajouter", { adresse, identifiant, motDePasse }),
+  serveurModelesAjouter: (adresse, identifiant, motDePasse, empreinte) =>
+    invoke<ServeurModeles>("serveur_modeles_ajouter", {
+      adresse,
+      identifiant,
+      motDePasse,
+      empreinte: empreinte ?? null,
+    }),
   serveurModelesRetirer: (id) => invoke<void>("serveur_modeles_retirer", { id }),
   cloudProviderSetKey: (provider, key) => invoke<void>("cloud_provider_set_key", { provider, key }),
   cloudProviderClearKey: (provider) => invoke<void>("cloud_provider_clear_key", { provider }),

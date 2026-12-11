@@ -40,6 +40,9 @@ pub struct ServerStatus {
     pub accounts: u32,
     /// Certificate fingerprint, once one exists.
     pub fingerprint: Option<String>,
+    /// Empreinte de l'autorité de cette machine : celle qu'un autre PC
+    /// affiche avant d'y envoyer un mot de passe (« Modèle d'un autre PC »).
+    pub authority_fingerprint: Option<String>,
     /// Why the server cannot start right now, if it cannot.
     pub blocker: Option<String>,
 }
@@ -217,6 +220,13 @@ pub async fn server_status() -> Result<ServerStatus, String> {
         },
         accounts,
         fingerprint: read_fingerprint(),
+        authority_fingerprint: std::fs::read_to_string(
+            locaryn_config::default_data_dir()
+                .join("tls")
+                .join("ca-cert.pem"),
+        )
+        .ok()
+        .and_then(|pem| locaryn_config::provision::certificate_fingerprint(&pem)),
         blocker,
     })
 }

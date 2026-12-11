@@ -81,8 +81,7 @@ pub(crate) fn declares(data_dir: &Path) -> Vec<DeclaredProvider> {
         .collect()
 }
 
-/// Un client qui fait confiance à l'autorité du serveur, en plus des
-/// autorités publiques.
+/// Un client qui fait confiance à l'autorité du serveur, et à elle seule.
 pub fn client_pour(
     autorite: Option<&str>,
     delai: Option<Duration>,
@@ -94,7 +93,9 @@ pub fn client_pour(
     if let Some(pem) = autorite {
         let cert = reqwest::Certificate::from_pem(pem.as_bytes())
             .map_err(|e| format!("autorité du serveur illisible : {e}"))?;
-        b = b.add_root_certificate(cert);
+        // Elle seule : une autorité publique ne doit pas pouvoir certifier
+        // une adresse de réseau local à sa place.
+        b = b.add_root_certificate(cert).tls_built_in_root_certs(false);
     }
     b.build().map_err(|e| e.to_string())
 }
@@ -162,6 +163,10 @@ fn chaine(e: &reqwest::Error) -> String {
     s
 }
 
+/// Début de l'erreur qui demande de confirmer l'empreinte : l'interface la
+/// reconnaît, montre l'empreinte qui suit et rappelle avec elle.
+pub const PREFIXE_EMPREINTE: &str = "EMPREINTE_A_CONFIRMER:";
+
 /// Ajouter un serveur avec un compte qui y existe.
 ///
 /// Le mot de passe sert une fois : il ouvre une session, qui crée une clé
@@ -173,6 +178,7 @@ pub async fn ajouter(
     identifiant_compte: &str,
     mot_de_passe: &str,
     ce_poste: &str,
+    empreinte_confirmee: Option<&str>,
 ) -> Result<ServeurModeles, String> {
     let url = normaliser(adresse)?;
     let mut serveurs = lister(host.data_dir);
@@ -210,6 +216,23 @@ pub async fn ajouter(
         let pem = r.text().await.map_err(|e| e.to_string())?;
         if !pem.contains("BEGIN CERTIFICATE") {
             return Err(format!("{url} n'a pas fourni son certificat."));
+        }
+        // Rien n'authentifie encore ce premier contact : un intermédiaire du
+        // réseau pourrait servir sa propre autorité, recevoir le mot de passe
+        // et rester épinglé. La personne compare donc l'empreinte avec celle
+        // de l'écran Serveur de l'autre PC avant que le mot de passe parte.
+        let empreinte = locaryn_config::provision::certificate_fingerprint(&pem)
+            .ok_or_else(|| format!("{url} a fourni un certificat illisible."))?;
+        match empreinte_confirmee {
+            None => return Err(format!("{PREFIXE_EMPREINTE}{empreinte}")),
+            Some(e) if !e.trim().eq_ignore_ascii_case(&empreinte) => {
+                return Err(
+                    "L'empreinte a changé depuis votre vérification : ne continuez pas, \
+                     quelqu'un d'autre répond peut-être à cette adresse."
+                        .into(),
+                )
+            }
+            Some(_) => {}
         }
         Some(pem)
     } else {
@@ -269,12 +292,26 @@ pub async fn ajouter(
         .send()
         .await
     {
-        Ok(r) if r.status().is_success() => r
-            .json::<serde_json::Value>()
-            .await
-            .ok()
-            .and_then(|v| v.get("token").and_then(|t| t.as_str()).map(str::to_string))
-            .unwrap_or(jeton_session),
+        Ok(r) if r.status().is_success() => {
+            match r
+                .json::<serde_json::Value>()
+                .await
+                .ok()
+                .and_then(|v| v.get("token").and_then(|t| t.as_str()).map(str::to_string))
+            {
+                Some(cle) => {
+                    // La session n'a servi qu'à créer la clé : elle ne reste
+                    // pas valable trente jours pour rien.
+                    let _ = client
+                        .delete(format!("{url}/v1/auth/session"))
+                        .bearer_auth(&jeton_session)
+                        .send()
+                        .await;
+                    cle
+                }
+                None => jeton_session,
+            }
+        }
         _ => jeton_session,
     };
 
@@ -291,14 +328,24 @@ pub async fn ajouter(
     Ok(serveur)
 }
 
-/// Retirer un serveur, et oublier sa clé.
-pub fn retirer(host: &Host<'_>, id: &str) -> Result<(), String> {
+/// Retirer un serveur : sa clé est révoquée sur le serveur (elle n'expire
+/// jamais d'elle-même), puis oubliée ici. Un serveur injoignable n'empêche
+/// pas de le retirer de la liste.
+pub async fn retirer(host: &Host<'_>, id: &str) -> Result<(), String> {
     let mut serveurs = lister(host.data_dir);
-    let avant = serveurs.len();
-    serveurs.retain(|s| s.id != id);
-    if serveurs.len() == avant {
+    let Some(serveur) = serveurs.iter().find(|s| s.id == id).cloned() else {
         return Err("Ce serveur n'est plus dans la liste.".into());
+    };
+    if let Some(cle) = crate::stored_key(host, id) {
+        if let Ok(client) = client_pour(serveur.autorite.as_deref(), Some(Duration::from_secs(5))) {
+            let _ = client
+                .delete(format!("{}/v1/auth/session", serveur.url))
+                .bearer_auth(cle)
+                .send()
+                .await;
+        }
     }
+    serveurs.retain(|s| s.id != id);
     let _ = crate::clear_key(host, id);
     enregistrer(host.data_dir, &serveurs)
 }

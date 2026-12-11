@@ -18,6 +18,11 @@ interface EtatServeur {
  * ouvert ici — y aurait été appelé pour rien. Ici, seul le calcul du modèle
  * part sur l'autre PC ; la boucle d'agent et ses outils restent ici.
  */
+
+/** Début de l'erreur par laquelle le service demande de confirmer
+ *  l'empreinte (voir `serveurs::PREFIXE_EMPREINTE`). */
+const PREFIXE_EMPREINTE = "EMPREINTE_A_CONFIRMER:";
+
 export function ModeleAutrePc() {
   const [serveurs, setServeurs] = useState<ServeurModeles[]>([]);
   const [etats, setEtats] = useState<Record<string, EtatServeur>>({});
@@ -28,6 +33,9 @@ export function ModeleAutrePc() {
   const [occupe, setOccupe] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  /** L'empreinte que l'autre PC a présentée, à comparer avant d'envoyer le
+   *  mot de passe. */
+  const [empreinte, setEmpreinte] = useState<string | null>(null);
 
   const recharger = useCallback(async () => {
     const liste = await core.serveursModeles().catch(() => []);
@@ -49,19 +57,23 @@ export function ModeleAutrePc() {
     void recharger();
   }, [recharger]);
 
-  async function ajouter() {
+  async function ajouter(confirmee?: string) {
     setOccupe("ajout");
     setErreur(null);
     setInfo(null);
     try {
-      const s = await core.serveurModelesAjouter(adresse, identifiant, motDePasse);
+      const s = await core.serveurModelesAjouter(adresse, identifiant, motDePasse, confirmee);
+      setEmpreinte(null);
       setAdresse("");
       setIdentifiant("");
       setMotDePasse("");
       setInfo(`${s.nom} est ajouté. Choisissez son modèle ci-dessous.`);
       await recharger();
     } catch (e) {
-      setErreur(String(e));
+      const texte = String(e);
+      const i = texte.indexOf(PREFIXE_EMPREINTE);
+      if (i >= 0) setEmpreinte(texte.slice(i + PREFIXE_EMPREINTE.length).trim());
+      else setErreur(texte);
     } finally {
       setOccupe(null);
     }
@@ -270,6 +282,33 @@ export function ModeleAutrePc() {
         </button>
       </div>
 
+      {empreinte && (
+        <div className="lo-autre-pc-empreinte">
+          <p className="locaryn-field-hint">
+            Sur l'autre PC, ouvrez Réglages → Serveur : l'empreinte de l'autorité doit être
+            identique.
+          </p>
+          <div className="locaryn-srv-fingerprint">{empreinte}</div>
+          <div className="lo-autre-pc-empreinte-actions">
+            <button
+              type="button"
+              className="locaryn-btn-primary"
+              disabled={occupe !== null}
+              onClick={() => void ajouter(empreinte)}
+            >
+              Identique, continuer
+            </button>
+            <button
+              type="button"
+              className="locaryn-btn-ghost"
+              disabled={occupe !== null}
+              onClick={() => setEmpreinte(null)}
+            >
+              Différente, annuler
+            </button>
+          </div>
+        </div>
+      )}
       {info && <p className="locaryn-field-hint lo-autre-pc-info">{info}</p>}
       {erreur && <div className="locaryn-vp-error">{erreur}</div>}
     </div>

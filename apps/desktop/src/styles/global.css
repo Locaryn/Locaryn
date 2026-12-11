@@ -14242,3 +14242,16 @@ div[style*="position: relative"][draggable]:hover > .img-gallery-send-btn {
   display: flex;
   gap: 4px;
 }
+
+.lo-autre-pc-empreinte {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.lo-autre-pc-empreinte-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
