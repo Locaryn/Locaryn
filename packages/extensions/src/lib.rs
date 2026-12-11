@@ -18,6 +18,7 @@ pub mod loader;
 pub mod manifest;
 pub mod preview;
 pub mod registry;
+pub mod reglages;
 pub mod source;
 
 pub use adapters::{adapt, detect, AdaptError, AdaptReport};
