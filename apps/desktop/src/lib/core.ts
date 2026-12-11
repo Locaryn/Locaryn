@@ -1352,6 +1352,18 @@ export interface HfModelSelection {
   label?: string | null;
 }
 
+/** Une entrée du coffre : ce qui s'affiche d'un secret, jamais sa valeur. */
+export interface CoffreEntree {
+  id: string;
+  nature: string;
+  debut: string;
+  longueur: number;
+  ajoute: number;
+}
+
+/** Issue d'une vérification d'identité (Windows Hello). */
+export type Verification = "verifiee" | "refusee" | "indisponible";
+
 /** State of the managed llama.cpp runtime. */
 /**
  * Un moteur d'inférence : le runtime intégré, ou celui qu'une extension
@@ -2592,6 +2604,14 @@ export interface CoreApi {
   stopInferenceEngine(engine: string): Promise<void>;
   /** La fin du journal d'un moteur d'extension — pourquoi il n'a pas démarré. */
   inferenceEngineLog(engine: string, lines?: number): Promise<string>;
+  /** Demander au système de vérifier l'identité (Windows Hello). */
+  verifierIdentite(raison: string): Promise<Verification>;
+  /** Ranger un secret au trousseau du système. */
+  coffreGarder(valeur: string, nature: string): Promise<CoffreEntree>;
+  coffreListe(): Promise<CoffreEntree[]>;
+  /** La valeur d'un secret, après vérification ; `null` si refusée. */
+  coffreReveler(id: string): Promise<string | null>;
+  coffreOublier(id: string): Promise<void>;
   /** Status of the managed llama.cpp runtime (installed / up to date). */
   llamaRuntimeStatus(): Promise<LlamaRuntimeStatus>;
   /** Download + install the pinned llama.cpp runtime, streaming progress. */
@@ -3252,6 +3272,11 @@ const tauriCore: CoreApi = {
   stopInferenceEngine: (engine) => invoke<void>("stop_inference_engine", { engine }),
   inferenceEngineLog: (engine, lines) =>
     invoke<string>("inference_engine_log", { engine, lines: lines ?? null }),
+  verifierIdentite: (raison) => invoke<Verification>("verifier_identite", { raison }),
+  coffreGarder: (valeur, nature) => invoke<CoffreEntree>("coffre_garder", { valeur, nature }),
+  coffreListe: () => invoke<CoffreEntree[]>("coffre_liste"),
+  coffreReveler: (id) => invoke<string | null>("coffre_reveler", { id }),
+  coffreOublier: (id) => invoke<void>("coffre_oublier", { id }),
   llamaRuntimeStatus: () => invoke<LlamaRuntimeStatus>("llama_runtime_status"),
   setupLlamaRuntime: (variant, onProgress) => {
     const chan = new Channel<{
@@ -5901,6 +5926,19 @@ Contenu de démonstration, avec **du gras** et une liste :
   async inferenceEngineLog() {
     return "";
   },
+  async verifierIdentite() {
+    return "indisponible" as const;
+  },
+  async coffreGarder(valeur: string, nature: string) {
+    return { id: "demo", nature, debut: valeur.slice(0, 4), longueur: valeur.length, ajoute: 0 };
+  },
+  async coffreListe() {
+    return [];
+  },
+  async coffreReveler() {
+    return null;
+  },
+  async coffreOublier() {},
   async llamaRuntimeStatus() {
     return {
       installed: true,

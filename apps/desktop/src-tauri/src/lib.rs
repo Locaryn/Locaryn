@@ -19,6 +19,7 @@ mod canal_beta;
 mod client_cert;
 mod cloud_providers;
 mod compression;
+mod coffre_conversation;
 mod core_engines;
 mod extensions;
 mod gpu_arbiter;
@@ -7523,6 +7524,11 @@ pub fn run() {
             client_cert::install_client_certificate_from_url,
             client_cert::remove_client_certificate,
             server_history::list_servers,
+            coffre_conversation::verifier_identite,
+            coffre_conversation::coffre_garder,
+            coffre_conversation::coffre_liste,
+            coffre_conversation::coffre_reveler,
+            coffre_conversation::coffre_oublier,
             server_history::forget_server,
             server_history::get_saved_password,
             server_history::set_saved_password,
