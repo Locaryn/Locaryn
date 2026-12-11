@@ -438,6 +438,26 @@ pub async fn create_api_token(
     }
 }
 
+/// DELETE /v1/auth/session — se déconnecter : le jeton présenté cesse de
+/// valoir ici et maintenant, au lieu de rester valable 30 à 180 jours dans un
+/// fichier effacé.
+pub async fn revoke_current(State(state): State<Arc<AuthState>>, req: Request<Body>) -> Response {
+    let Some(token) = bearer(&req) else {
+        return unauthorised("Jeton manquant.");
+    };
+    match state.users.revoke_plaintext(&token).await {
+        Ok(r) => (StatusCode::OK, Json(serde_json::json!({ "revoked": r }))).into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "déconnexion impossible");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": "revoke_failed" })),
+            )
+                .into_response()
+        }
+    }
+}
+
 /// DELETE /v1/auth/tokens/:id — révoque une clé ou déconnecte un appareil.
 pub async fn revoke_token(
     State(state): State<Arc<AuthState>>,

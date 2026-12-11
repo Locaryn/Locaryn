@@ -432,8 +432,29 @@ pub fn current_session() -> Result<Option<Session>, String> {
     Ok(serde_json::from_str(&raw).ok())
 }
 
+/// Se déconnecter : le serveur révoque le jeton, puis on l'oublie ici.
+/// Effacer le seul fichier le laissait valable 30 jours sur le serveur. Un
+/// serveur injoignable n'empêche pas de se déconnecter de ce poste.
 #[tauri::command]
-pub fn sign_out() -> Result<(), String> {
+pub async fn sign_out() -> Result<(), String> {
+    if let Ok(Some(session)) = current_session() {
+        let fingerprint = locaryn_config::provision::load()
+            .ok()
+            .flatten()
+            .and_then(|p| p.certificate_fingerprint);
+        if let Ok(client) = crate::secure_client::build(
+            std::fs::read_to_string(cert_path()).ok().as_deref(),
+            std::fs::read_to_string(ca_path()).ok().as_deref(),
+            fingerprint.as_deref(),
+            std::time::Duration::from_secs(5),
+        ) {
+            let url = format!(
+                "{}/v1/auth/session",
+                session.server_url.trim_end_matches('/')
+            );
+            let _ = client.delete(url).bearer_auth(&session.token).send().await;
+        }
+    }
     let _ = std::fs::remove_file(token_path());
     Ok(())
 }

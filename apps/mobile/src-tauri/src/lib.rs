@@ -139,6 +139,9 @@ fn register_server(provisioning_json: String) -> Result<MobileStatus, String> {
     let key_id = locaryn_travel::link::key_id(&authority).map_err(|e| e.to_string())?;
 
     let mut store = servers::load();
+    // Scanner un serveur, c'est vouloir s'en servir : il devient le serveur
+    // actif. Sans cela, l'appairage qui suit partait vers le précédent.
+    store.active = Some(key_id.clone());
     store.upsert(servers::KnownServer {
         key_id,
         name: if p.organisation.trim().is_empty() {
@@ -156,41 +159,33 @@ fn register_server(provisioning_json: String) -> Result<MobileStatus, String> {
     Ok(status())
 }
 
-/// Ce que l'utilisateur a tapé, ramené aux URLs candidates utilisables.
+/// Ce que l'utilisateur a tapé, ramené à l'adresse à essayer.
 ///
-/// On accepte : « 192.168.1.20 », « 192.168.1.20:7474 », « http://serveur.local »,
+/// On accepte : « 192.168.1.20 », « 192.168.1.20:7474 », « serveur.local »,
 /// « https://locaryn.maison:7474/ ».
-/// Par défaut sur le réseau local, on essaie HTTPS (avec acceptation des certificats
-/// locaux auto-signés) puis HTTP.
+///
+/// HTTPS seulement. Un serveur Locaryn joignable depuis le réseau parle
+/// toujours TLS ; essayer `http://` ne servait qu'à un intermédiaire, qui
+/// n'avait qu'à faire échouer la négociation pour recevoir le mot de passe
+/// en clair.
 pub fn normalise_candidates(raw: &str) -> Result<Vec<String>, String> {
     let raw = raw.trim().trim_end_matches('/');
     if raw.is_empty() {
         return Err("Entrez l'adresse du serveur.".into());
     }
-    if let Some(("http", rest)) = raw.split_once("://") {
-        let rest = rest.trim_end_matches('/');
-        let host_port = with_default_port(rest);
-        return Ok(vec![
-            format!("http://{host_port}"),
-            format!("https://{host_port}"),
-        ]);
-    }
-    if let Some(("https", rest)) = raw.split_once("://") {
-        let rest = rest.trim_end_matches('/');
-        let host_port = with_default_port(rest);
-        return Ok(vec![
-            format!("https://{host_port}"),
-            format!("http://{host_port}"),
-        ]);
-    }
-    if raw.contains("://") {
-        return Err(format!("Adresse inattendue : « {raw} »."));
-    }
-    let host_port = with_default_port(raw);
-    Ok(vec![
-        format!("http://{host_port}"),
-        format!("https://{host_port}"),
-    ])
+    let rest = match raw.split_once("://") {
+        Some(("https", rest)) => rest,
+        Some(("http", _)) => {
+            return Err(
+                "Adresse non chiffrée refusée : un serveur Locaryn se joint en \
+                 https://. Retirez « http:// » ou remplacez-le par « https:// »."
+                    .into(),
+            )
+        }
+        Some(_) => return Err(format!("Adresse inattendue : « {raw} ».")),
+        None => raw,
+    };
+    Ok(vec![format!("https://{}", with_default_port(rest))])
 }
 
 fn with_default_port(rest: &str) -> String {
@@ -257,7 +252,22 @@ async fn register_address(address: String) -> Result<MobileStatus, String> {
         }
     })?;
 
+    // L'autorité du serveur, épinglée dès ce premier contact : les connexions
+    // suivantes vérifient la chaîne au lieu d'accepter n'importe quel
+    // certificat. Le QR reste la voie sûre — il apporte l'autorité sans
+    // passer par le réseau.
+    let authority_pem = match client.get(format!("{url}/v1/pairing/ca")).send().await {
+        Ok(r) if r.status().is_success() => r
+            .text()
+            .await
+            .ok()
+            .filter(|t| t.contains("BEGIN CERTIFICATE"))
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+
     let mut store = servers::load();
+    store.active = Some(format!("adresse:{url}"));
     store.upsert(servers::KnownServer {
         key_id: format!("adresse:{url}"),
         name: url
@@ -266,7 +276,7 @@ async fn register_address(address: String) -> Result<MobileStatus, String> {
             .to_string(),
         home_url: url.clone(),
         current_url: url,
-        authority_pem: String::new(),
+        authority_pem,
         travelling: false,
         access_mode: String::new(),
     });
@@ -299,14 +309,10 @@ async fn reconnect_active_server(address: String) -> Result<MobileStatus, String
                 .trim_end_matches('/')
                 .strip_prefix("http://")
                 .or_else(|| url.trim_end_matches('/').strip_prefix("https://"));
+            // HTTPS seulement, même pour une adresse enregistrée en http://
+            // par une version antérieure.
             if let Some(rest) = sans_schema {
-                if url.starts_with("https://") {
-                    c.push(format!("https://{rest}"));
-                    c.push(format!("http://{rest}"));
-                } else {
-                    c.push(format!("http://{rest}"));
-                    c.push(format!("https://{rest}"));
-                }
+                c.push(format!("https://{rest}"));
             }
         }
         c.dedup();
@@ -478,13 +484,10 @@ async fn sign_in(username: String, password: String) -> Result<MobileStatus, Str
 
     let client = client_for_with(&server, std::time::Duration::from_secs(20))?;
 
-    // URLs candidates : tente l'adresse configurée, puis bascule le protocole (HTTP <-> HTTPS)
-    let mut candidate_urls = vec![server.current_url.clone()];
-    if server.current_url.starts_with("http://") {
-        candidate_urls.push(server.current_url.replacen("http://", "https://", 1));
-    } else if server.current_url.starts_with("https://") {
-        candidate_urls.push(server.current_url.replacen("https://", "http://", 1));
-    }
+    // L'adresse en vigueur, en HTTPS. Jamais de repli vers http:// : une
+    // négociation TLS qu'un intermédiaire fait échouer enverrait sinon le
+    // mot de passe en clair, puis tout le trafic.
+    let candidate_urls = vec![server.current_url.replacen("http://", "https://", 1)];
 
     let payload = serde_json::json!({
         "username": username,
@@ -550,8 +553,22 @@ async fn sign_in(username: String, password: String) -> Result<MobileStatus, Str
     Ok(status())
 }
 
+/// Se déconnecter : le serveur révoque le jeton (sinon il restait valable
+/// 180 jours), puis on l'oublie ici, même si le serveur ne répond pas.
 #[tauri::command]
-fn sign_out() -> MobileStatus {
+async fn sign_out() -> MobileStatus {
+    if let Ok((client, server, session)) = authenticated() {
+        let url = format!(
+            "{}/v1/auth/session",
+            server.current_url.trim_end_matches('/')
+        );
+        let _ = client
+            .delete(url)
+            .bearer_auth(&session.token)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await;
+    }
     let _ = std::fs::remove_file(session_path());
     status()
 }
@@ -623,6 +640,10 @@ fn authenticated() -> Result<(reqwest::Client, servers::KnownServer, Session), S
         .map_err(|_| "Vous n'êtes pas connecté.".to_string())?;
     let session: Session = serde_json::from_str(&raw)
         .map_err(|_| "Session illisible ; reconnectez-vous.".to_string())?;
+    // Le jeton d'un serveur ne part jamais vers un autre.
+    if session.key_id != server.key_id {
+        return Err("Vous n'êtes pas connecté à ce serveur.".into());
+    }
     let client = client_for(&server)?;
     Ok((client, server, session))
 }
@@ -3116,7 +3137,7 @@ mod adresse_tests {
     fn une_ip_seule_recoit_schema_et_port() {
         assert_eq!(
             normalise_address("192.168.1.20").unwrap(),
-            "http://192.168.1.20:7474"
+            "https://192.168.1.20:7474"
         );
     }
 
@@ -3124,7 +3145,7 @@ mod adresse_tests {
     fn le_port_ecrit_est_respecte() {
         assert_eq!(
             normalise_address(" 192.168.1.20:9000 ").unwrap(),
-            "http://192.168.1.20:9000"
+            "https://192.168.1.20:9000"
         );
     }
 
@@ -3141,7 +3162,7 @@ mod adresse_tests {
         // Le « : » d'un IPv6 entre crochets ne doit pas passer pour un port.
         assert_eq!(
             normalise_address("[fe80::1]").unwrap(),
-            "http://[fe80::1]:7474"
+            "https://[fe80::1]:7474"
         );
     }
 
@@ -3149,6 +3170,10 @@ mod adresse_tests {
     fn refus_du_vide_et_des_schemas_inconnus() {
         assert!(normalise_address("   ").is_err());
         assert!(normalise_address("ftp://serveur").is_err());
+        assert!(
+            normalise_address("http://192.168.1.20").is_err(),
+            "jamais de clair"
+        );
     }
 }
 
