@@ -498,6 +498,18 @@ export function ServerSettings() {
               </div>
             </div>
           )}
+          {status.authority_fingerprint && (
+            <>
+              <div className="locaryn-field-label" style={{ marginTop: 20 }}>
+                Empreinte de l'autorité
+              </div>
+              <p className="locaryn-field-hint">
+                Un autre PC qui ajoute celui-ci (« Modèle d'un autre PC ») affiche cette empreinte
+                avant d'envoyer le mot de passe : elle doit être identique.
+              </p>
+              <div className="locaryn-srv-fingerprint">{status.authority_fingerprint}</div>
+            </>
+          )}
 
           {choisi.id === SEGMENT_LOCAL.id && (
             <div className="locaryn-field-actions" style={{ marginTop: 10 }}>
