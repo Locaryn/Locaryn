@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "nim": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "NIM relais",
+      "options": { "baseURL": "http://127.0.0.1:8102/v1", "apiKey": "relais" },
+      "models": { "nvidia/nemotron-3.5-lightning-30b-a3b": { "name": "Nemotron 3.5 Lightning", "tool_call": true } }
+    }
+  },
+  "model": "nim/nvidia/nemotron-3.5-lightning-30b-a3b",
+  "permission": { "edit": "allow", "bash": "allow", "webfetch": "deny" },
+  "autoupdate": false,
+  "share": "disabled"
+}
