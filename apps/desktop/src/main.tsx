@@ -1,9 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { AppContextMenu } from "./components/AppContextMenu";
 import { ConnectIntentModal } from "./components/ConnectIntentModal";
 import "./lib/noReload";
 import "./lib/pluginBridge";
+import "./lib/sansSaisieAuto";
 import "./styles/global.css";
 
 const root = document.getElementById("root");
@@ -15,5 +17,8 @@ createRoot(root).render(
         d'authentification compris — le .exe du serveur peut ouvrir une app
         pas encore connectée, et la demande doit rester visible. */}
     <ConnectIntentModal />
+    {/* Le clic droit de l'application, à la place du menu du navigateur — sur
+        tous les écrans, y compris la vérification et la connexion. */}
+    <AppContextMenu />
   </StrictMode>,
 );

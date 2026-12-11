@@ -67,3 +67,9 @@ base64 = "0.22"
 # Disk capacity reporting for the storage settings (free space per volume).
 sysinfo = { version = "0.32", default-features = false, features = ["disk"] }
 tauri-plugin-single-instance = "2"
+
+# Réglages natifs de WebView2 (menu d'Edge, saisie automatique) : mêmes
+# versions que celles que Tauri utilise déjà.
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.38"
+windows-core = "0.61"

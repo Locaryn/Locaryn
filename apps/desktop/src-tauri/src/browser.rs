@@ -185,6 +185,7 @@ fn creer(app: &AppHandle, url: Url, cadre: Option<Cadre>) -> Result<Webview, Str
             LogicalSize::new(cadre.width.max(1.0), cadre.height.max(1.0)),
         )
         .map_err(|e| format!("navigateur impossible à créer : {e}"))?;
+    crate::webview_natif::epurer_navigateur(&v);
     v.hide().map_err(|e| e.to_string())?;
     Ok(v)
 }

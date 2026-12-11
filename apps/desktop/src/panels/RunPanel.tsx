@@ -154,11 +154,34 @@ function TerminalView({ run }: { run: Extract<RunView, { kind: "terminal" }> }) 
   );
 }
 
+/** Le clic droit d'un aperçu reste à la page : sans cela, le menu du navigateur
+ *  (« Actualiser », « Inspecter »…) s'ouvrait dans l'application. Les
+ *  gestionnaires de la page passent avant, son propre menu fonctionne. */
+const SANS_MENU_NATIF =
+  '<script>window.addEventListener("contextmenu",function(e){e.preventDefault()})</script>';
+
+/** Le script va après `<head>` (ou `<html>`) : placé avant un `<!doctype>`, il
+ *  ferait passer la page en mode de compatibilité. */
+function avecSansMenu(html: string): string {
+  const m = /<head[^>]*>|<html[^>]*>/i.exec(html);
+  if (!m)
+    return /^\s*<!doctype/i.test(html)
+      ? html.replace(/>/, `>${SANS_MENU_NATIF}`)
+      : SANS_MENU_NATIF + html;
+  const fin = m.index + m[0].length;
+  return html.slice(0, fin) + SANS_MENU_NATIF + html.slice(fin);
+}
+
 function WebView({ html }: { html: string }) {
   // `sandbox` without allow-same-origin: the document is model-generated, so it
   // must not reach this app's origin, storage or cookies. Scripts are allowed
   // so a demo page actually behaves like one, but they run walled off.
   return (
-    <iframe className="locaryn-run-web" title="Aperçu" sandbox="allow-scripts" srcDoc={html} />
+    <iframe
+      className="locaryn-run-web"
+      title="Aperçu"
+      sandbox="allow-scripts"
+      srcDoc={avecSansMenu(html)}
+    />
   );
 }

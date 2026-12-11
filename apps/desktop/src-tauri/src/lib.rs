@@ -11,6 +11,7 @@
 mod airllm;
 mod app_tools;
 mod browser;
+mod webview_natif;
 use locaryn_agent_runtime::approval_gate;
 mod attention;
 mod client_cert;
