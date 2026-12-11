@@ -1477,6 +1477,10 @@ pub fn fit_margin_mib(total_vram_gb: f64, unified: bool) -> Option<u64> {
 
 /// Le profil automatique : toutes les couches demandées et aucun contexte fixé.
 /// llama.cpp choisit alors les deux d'après la mémoire libre.
+/// `gpu_layers` qui laisse `--fit` répartir les couches entre la carte et la
+/// RAM, contexte fixé : le réglage « GPU + RAM » des réglages.
+pub const GPU_LAYERS_FIT: i64 = -2;
+
 pub fn is_auto_fit(gpu_layers: i64, context_length: u64) -> bool {
     gpu_layers == -1 && context_length == 0
 }
@@ -1658,8 +1662,10 @@ async fn spawn_llama_server(
     // n'initialise aucun périphérique — vérifié sur le `--help` de b11003.
     if cpu_only {
         cmd.arg("--device").arg("none");
-    } else if !auto {
-        // En automatique, `--fit` place les couches.
+    } else if !auto && gpu_layers != GPU_LAYERS_FIT {
+        // En automatique, `--fit` place les couches. Avec `GPU_LAYERS_FIT`
+        // (« GPU + RAM »), aussi, mais le contexte reste celui demandé : ce
+        // sont les couches qui partent en RAM, pas le contexte qui rétrécit.
         let couches = match gpu_layers {
             -1 => "999".to_string(),
             n => n.to_string(),

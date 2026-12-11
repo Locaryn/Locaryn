@@ -1,6 +1,12 @@
 import { Icon, type IconName } from "@locaryn/ui-core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type InferenceConfig, type InferenceProfile, type KvCacheType, core } from "../lib/core";
+import {
+  type CautionLevel,
+  type InferenceConfig,
+  type InferenceProfile,
+  type KvCacheType,
+  core,
+} from "../lib/core";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -81,6 +87,31 @@ const CTX_PRESETS = [
   { label: "128K", value: 131072 },
 ];
 
+/** `gpu_layers` qui laisse le moteur répartir les couches entre la carte et la
+ *  RAM, contexte fixé (`GPU_LAYERS_FIT` côté superviseur). */
+const COUCHES_REPARTIES = -2;
+
+type Placement = "auto" | "gpu" | "mixte" | "ram" | "disque";
+
+/** Où tourne le modèle : un mot, une icône, trois mots d'aide. Pour tous les
+ *  modèles — denses ou MoE (les experts d'un MoE partent en RAM d'abord). */
+const PLACEMENTS: { id: Placement; icon: IconName; label: string; aide: string }[] = [
+  { id: "auto", icon: "speed", label: "Auto", aide: "Locaryn choisit" },
+  { id: "gpu", icon: "monitor", label: "Carte graphique", aide: "Le plus rapide" },
+  { id: "mixte", icon: "memory", label: "GPU + RAM", aide: "Gros modèles" },
+  { id: "ram", icon: "cpu", label: "Processeur", aide: "Carte libre" },
+  { id: "disque", icon: "hard-drive", label: "+ Disque", aide: "Énorme, très lent" },
+];
+
+/** Le placement que décrit une configuration, ou `null` pour un réglage fin. */
+function placementDe(cfg: InferenceConfig, prudence: CautionLevel | null): Placement | null {
+  if (cfg.profile === "auto") return "auto";
+  if (cfg.gpu_layers === 0) return "ram";
+  if (cfg.gpu_layers === COUCHES_REPARTIES) return prudence === "risque" ? "disque" : "mixte";
+  if (cfg.gpu_layers === -1 && cfg.n_cpu_moe === 0) return "gpu";
+  return null;
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function PerformancePanel() {
@@ -90,6 +121,7 @@ export function PerformancePanel() {
   const [saved, setSaved] = useState(false);
   const [showExpert, setShowExpert] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [prudence, setPrudence] = useState<CautionLevel | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // La dernière configuration connue, lue hors des mises à jour d'état : les
@@ -109,6 +141,10 @@ export function PerformancePanel() {
       .checkHardware()
       .then((h) => setHw({ vram: h.total_vram_gb, ram: h.total_ram_gb, cores: h.cpu_cores ?? 4 }))
       .catch((e: unknown) => console.warn("matériel illisible", e));
+    core
+      .cautionLevel()
+      .then(setPrudence)
+      .catch((e: unknown) => console.warn("prudence illisible", e));
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (savedTimer.current) clearTimeout(savedTimer.current);
@@ -170,6 +206,42 @@ export function PerformancePanel() {
     [commit],
   );
 
+  /** Placer le modèle. Le disque n'est qu'une permission de plus : charger
+   *  au-delà de la mémoire, que le système complète en lisant le fichier. */
+  const placer = async (id: Placement) => {
+    const prev = cfgRef.current;
+    if (!prev) return;
+    if (id === "auto") {
+      await applyProfile("auto");
+    } else if (id === "ram") {
+      patch({ gpu_layers: 0, n_cpu_moe: 0 });
+    } else if (id === "gpu") {
+      patch({ gpu_layers: -1, n_cpu_moe: 0 });
+    } else {
+      patch({
+        gpu_layers: COUCHES_REPARTIES,
+        // Les experts d'un MoE en RAM, l'attention sur la carte : sans effet
+        // sur un modèle dense, dont les couches se répartissent seules.
+        n_cpu_moe: -1,
+        // Un contexte fixe : réparti, le moteur déplace des couches plutôt
+        // que de rogner le contexte jusqu'à 8K.
+        context_length: prev.context_length || 16384,
+        ...(id === "disque" ? { use_mmap: true } : {}),
+      });
+    }
+    // Le disque lève le refus des modèles trop gros ; en revenir le rétablit.
+    const voulue: CautionLevel | null =
+      id === "disque" ? "risque" : prudence === "risque" ? "equilibre" : null;
+    if (voulue && voulue !== prudence) {
+      try {
+        await core.setCautionLevel(voulue);
+        setPrudence(voulue);
+      } catch (e) {
+        setLoadError(String(e).replace(/^Error:\s*/, ""));
+      }
+    }
+  };
+
   if (loadError && !cfg) return <div className="perf-loading">{loadError}</div>;
   if (!cfg) return <div className="perf-loading">Chargement…</div>;
 
@@ -177,11 +249,13 @@ export function PerformancePanel() {
   /** « Toutes », « Processeur » ou « N couches » : le nombre de couches d'un
    *  modèle varie (24 à 80), un pourcentage sur une base supposée mentait. */
   const couchesLabel =
-    cfg.gpu_layers === -1
-      ? "Toutes"
-      : cfg.gpu_layers === 0
-        ? "Processeur"
-        : `${cfg.gpu_layers} couches`;
+    cfg.gpu_layers === COUCHES_REPARTIES
+      ? "Réparties"
+      : cfg.gpu_layers === -1
+        ? "Toutes"
+        : cfg.gpu_layers === 0
+          ? "Processeur"
+          : `${cfg.gpu_layers} couches`;
 
   return (
     <div className="perf-panel">
@@ -227,7 +301,10 @@ export function PerformancePanel() {
             <span className="perf-hw-icon">
               <Icon name="cpu" size={14} />
             </span>
-            <span>{nomDuProfil(cfg.profile)}</span>
+            <span>
+              {PLACEMENTS.find((p) => p.id === placementDe(cfg, prudence))?.label ??
+                nomDuProfil(cfg.profile)}
+            </span>
           </div>
         </div>
       )}
@@ -238,58 +315,38 @@ export function PerformancePanel() {
         </div>
       )}
 
-      {/* ── Profile cards ── */}
-      <div className="perf-section-label">Profil de base</div>
-      <div className="perf-profiles" role="radiogroup" aria-label="Profil de base">
-        {PROFILES.map((p) => {
-          const isActive = cfg.profile === p.id;
-          const marque = p.id === conseille ? "Conseillé pour votre carte" : p.badge;
+      {/* ── Où tourne le modèle ── */}
+      <div className="perf-section-label">Où tourne le modèle</div>
+      <div className="perf-placements" role="radiogroup" aria-label="Où tourne le modèle">
+        {PLACEMENTS.map((p) => {
+          const actif = placementDe(cfg, prudence) === p.id;
+          const reco = p.id === "auto" && conseille === "auto";
           return (
             <button
               type="button"
               key={p.id}
               role="radio"
-              aria-checked={isActive}
-              className={`perf-card${isActive ? " perf-card-active" : ""}`}
-              onClick={() => void applyProfile(p.id)}
+              aria-checked={actif}
+              className={`perf-placement${actif ? " perf-placement-active" : ""}`}
+              onClick={() => void placer(p.id)}
             >
-              <div className="perf-card-head">
-                <span className="perf-card-icon">
-                  <Icon name={p.icon} size={18} />
-                </span>
-                {isActive && (
-                  <span className="perf-card-check" aria-hidden="true">
-                    <Icon name="check" size={14} />
-                  </span>
-                )}
-              </div>
-              <div className="perf-card-label">{p.label}</div>
-              <div className="perf-card-tagline">{p.tagline}</div>
-              <ul className="perf-card-details">
-                {p.details.map((d) => (
-                  <li key={d}>{d}</li>
-                ))}
-              </ul>
-              {marque && (
-                <span
-                  className={`perf-card-badge${p.id === conseille ? " perf-card-badge-reco" : ""}`}
-                >
-                  {marque}
-                </span>
-              )}
+              <Icon name={p.icon} size={18} />
+              <span className="perf-placement-label">{p.label}</span>
+              <span className="perf-placement-aide">{reco ? "Conseillé" : p.aide}</span>
             </button>
           );
         })}
       </div>
 
       {/* ── Custom profile notice ── */}
-      {(cfg.profile === "custom" || cfg.profile in ANCIENS_PROFILS) && (
-        <div className="perf-custom-notice">
-          {cfg.profile === "custom"
-            ? "Profil personnalisé — les réglages ci-dessous s'appliquent directement"
-            : `Ancien profil « ${nomDuProfil(cfg.profile)} » — choisissez Automatique pour laisser le moteur ajuster le contexte à votre carte`}
-        </div>
-      )}
+      {placementDe(cfg, prudence) === null &&
+        (cfg.profile === "custom" || cfg.profile in ANCIENS_PROFILS) && (
+          <div className="perf-custom-notice">
+            {cfg.profile === "custom"
+              ? "Profil personnalisé — les réglages ci-dessous s'appliquent directement"
+              : `Ancien profil « ${nomDuProfil(cfg.profile)} » — choisissez Automatique pour laisser le moteur ajuster le contexte à votre carte`}
+          </div>
+        )}
 
       {/* ── Expert toggle ── */}
       <button
@@ -349,11 +406,13 @@ export function PerformancePanel() {
             <div className="perf-row-left">
               <div className="perf-row-label">Couches déportées sur le GPU</div>
               <div className="perf-row-hint">
-                {cfg.gpu_layers === -1
-                  ? "Maximum — toutes les couches sur GPU"
-                  : cfg.gpu_layers === 0
-                    ? "CPU uniquement — aucune couche sur GPU"
-                    : `${cfg.gpu_layers} couches sur GPU, reste en RAM`}
+                {cfg.gpu_layers === COUCHES_REPARTIES
+                  ? "Ce qui tient sur le GPU, le reste en RAM"
+                  : cfg.gpu_layers === -1
+                    ? "Maximum — toutes les couches sur GPU"
+                    : cfg.gpu_layers === 0
+                      ? "CPU uniquement — aucune couche sur GPU"
+                      : `${cfg.gpu_layers} couches sur GPU, reste en RAM`}
               </div>
             </div>
             <div className="perf-slider-wrap">
@@ -367,7 +426,7 @@ export function PerformancePanel() {
                 className="perf-slider"
                 min={0}
                 max={101}
-                value={cfg.gpu_layers === -1 ? 101 : cfg.gpu_layers}
+                value={cfg.gpu_layers < 0 ? 101 : cfg.gpu_layers}
                 onChange={(e) => {
                   const v = Number(e.target.value);
                   patch({ gpu_layers: v >= 100 ? -1 : v });
