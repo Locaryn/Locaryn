@@ -147,7 +147,7 @@ impl Core {
         let sess = client_cert::current_session().ok().flatten()?;
         let cert_dir = locaryn_config::default_data_dir().join("client-tls");
         let client_pem = std::fs::read_to_string(cert_dir.join("client.pem")).ok();
-        let ca_pem = std::fs::read_to_string(cert_dir.join("authority.pem")).ok();
+        let ca_pem = client_cert::autorite_pour(&sess.server_url);
         let fingerprint = locaryn_config::provision::load()
             .ok()
             .flatten()

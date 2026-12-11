@@ -6,6 +6,7 @@
 // tested without the Rust shell. The active mode is exposed as `coreMode`.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { demanderConfirmation, empreinteDemandee } from "./confirmEmpreinte";
 
 export type TrustLevel = "trusted" | "autonomous" | "unrestricted" | "untrusted" | "sandbox";
 export type ConnectionMode = "auto" | "remote" | "local";
@@ -2507,8 +2508,22 @@ const tauriCore: CoreApi = {
   deleteServerUser: (userId) => invoke<ServerStatus>("delete_server_user", { userId }),
   provisioning: () => invoke<Provisioning | null>("provisioning"),
 
-  signIn: (serverUrl, username, password) =>
-    invoke<ServerSession>("sign_in", { serverUrl, username, password }),
+  signIn: async (serverUrl, username, password) => {
+    const essai = (empreinte: string | null) =>
+      invoke<ServerSession>("sign_in", { serverUrl, username, password, empreinte });
+    try {
+      return await essai(null);
+    } catch (e) {
+      // Premier contact avec un serveur saisi à la main : comparer son
+      // empreinte avant que le mot de passe parte.
+      const empreinte = empreinteDemandee(e);
+      if (!empreinte) throw e;
+      if (!(await demanderConfirmation(empreinte))) {
+        throw new Error("Connexion annulée : l'empreinte n'a pas été confirmée.");
+      }
+      return essai(empreinte);
+    }
+  },
   announcePairing: (serverUrl, deviceLabel) =>
     invoke<boolean>("announce_pairing", { serverUrl, deviceLabel }),
   confirmPairing: (serverUrl, pairingCode, deviceLabel) =>

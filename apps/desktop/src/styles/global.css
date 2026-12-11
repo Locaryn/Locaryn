@@ -14255,3 +14255,15 @@ div[style*="position: relative"][draggable]:hover > .img-gallery-send-btn {
   margin-top: 10px;
   flex-wrap: wrap;
 }
+
+.confirm-empreinte {
+  width: min(520px, calc(100vw - 48px));
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-1, var(--surface-2));
+  color: var(--text);
+}
+.confirm-empreinte h3 {
+  margin: 0 0 8px;
+}
