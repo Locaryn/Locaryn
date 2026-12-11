@@ -1181,6 +1181,18 @@ export interface HfModelSelection {
  * commandes de démarrage et d'arrêt attendent.
  */
 /** MLX sur un Mac à puce Apple. */
+/** Une entrée du coffre : ce qui s'affiche d'un secret, jamais sa valeur. */
+export interface CoffreEntree {
+  id: string;
+  nature: string;
+  debut: string;
+  longueur: number;
+  ajoute: number;
+}
+
+/** Issue d'une vérification d'identité (Windows Hello). */
+export type Verification = "verifiee" | "refusee" | "indisponible";
+
 export interface MlxEtat {
   disponible: boolean;
   installe: boolean;
@@ -2161,6 +2173,14 @@ export interface CoreApi {
   stopInferenceEngine(engine: string): Promise<void>;
   /** La fin du journal d'un moteur d'extension — pourquoi il n'a pas démarré. */
   inferenceEngineLog(engine: string, lines?: number): Promise<string>;
+  /** Demander au système de vérifier l'identité (Windows Hello). */
+  verifierIdentite(raison: string): Promise<Verification>;
+  /** Ranger un secret au trousseau du système. */
+  coffreGarder(valeur: string, nature: string): Promise<CoffreEntree>;
+  coffreListe(): Promise<CoffreEntree[]>;
+  /** La valeur d'un secret, après vérification ; `null` si refusée. */
+  coffreReveler(id: string): Promise<string | null>;
+  coffreOublier(id: string): Promise<void>;
   /** MLX sur ce Mac : possible, installé, modèles conseillés. */
   mlxEtat(): Promise<MlxEtat>;
   /** Installer MLX (Python privé + mlx-lm), étape par étape. */
@@ -2691,6 +2711,11 @@ const tauriCore: CoreApi = {
   stopInferenceEngine: (engine) => invoke<void>("stop_inference_engine", { engine }),
   inferenceEngineLog: (engine, lines) =>
     invoke<string>("inference_engine_log", { engine, lines: lines ?? null }),
+  verifierIdentite: (raison) => invoke<Verification>("verifier_identite", { raison }),
+  coffreGarder: (valeur, nature) => invoke<CoffreEntree>("coffre_garder", { valeur, nature }),
+  coffreListe: () => invoke<CoffreEntree[]>("coffre_liste"),
+  coffreReveler: (id) => invoke<string | null>("coffre_reveler", { id }),
+  coffreOublier: (id) => invoke<void>("coffre_oublier", { id }),
   mlxEtat: () => invoke<MlxEtat>("mlx_etat"),
   mlxInstaller: (onEtape) => {
     const chan = new Channel<string>();
@@ -5121,6 +5146,19 @@ Contenu de démonstration.
   async inferenceEngineLog() {
     return "";
   },
+  async verifierIdentite() {
+    return "indisponible" as const;
+  },
+  async coffreGarder(valeur: string, nature: string) {
+    return { id: "demo", nature, debut: valeur.slice(0, 4), longueur: valeur.length, ajoute: 0 };
+  },
+  async coffreListe() {
+    return [];
+  },
+  async coffreReveler() {
+    return null;
+  },
+  async coffreOublier() {},
   async mlxEtat() {
     return {
       disponible: false,

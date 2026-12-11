@@ -186,7 +186,9 @@ pub fn tool_discipline_prompt() -> String {
        missing, the tool says so — do not invent it. Never claim you cannot do something a \
        listed tool does — call it.\n\
      - When the request is not about files or code, answer it directly. Do not turn an \
-       ordinary question into a file operation, and do not mention the tools."
+       ordinary question into a file operation, and do not mention the tools.\n\n\
+     When your reply quotes a password, API key, token or private key, wrap it in `||` \
+     (`||secret||`): the interface masks it."
         .to_string()
 }
 

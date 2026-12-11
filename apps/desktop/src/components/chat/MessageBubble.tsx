@@ -6,6 +6,7 @@ import { ecrirePressePapiers } from "../../lib/pressePapiers";
 import { splitReasoning } from "../../lib/reasoning";
 import { formatRate } from "../SpeedBadge";
 import { ReasoningBlock } from "./ReasoningBlock";
+import { TexteMasque, copierProtege, masquerDom } from "./SecretMasque";
 
 /** Un fichier joint à un message, tel qu'il s'affiche dans la bulle. */
 export type MessageAttachment = {
@@ -275,9 +276,10 @@ export function MessageBubble({
         // navigator.clipboard needs a focused document; fall back to a hidden
         // textarea + execCommand so copying works in every embedding context.
         let ok = false;
+        let refuse = false;
         try {
-          await ecrirePressePapiers(code);
-          ok = true;
+          ok = await copierProtege(code);
+          refuse = !ok;
         } catch {
           try {
             const ta = document.createElement("textarea");
@@ -292,7 +294,7 @@ export function MessageBubble({
             ok = false;
           }
         }
-        copyBtn.textContent = ok ? "Copié" : "Échec";
+        copyBtn.textContent = ok ? "Copié" : refuse ? "Refusé" : "Échec";
         window.setTimeout(() => {
           copyBtn.textContent = "Copier";
         }, 1500);
@@ -310,13 +312,16 @@ export function MessageBubble({
 
       pre.prepend(bar);
     }
+    // Après la barre : le bouton Copier a lu le code en clair, protégé par
+    // la vérification d'identité ; l'écran, lui, ne montre que le début.
+    masquerDom(root);
   }, [answer, onRunCode]);
 
   async function copy() {
     try {
       // The answer, not the scratchpad: nobody wants to paste the model's
       // deliberation into a document.
-      await ecrirePressePapiers(role === "assistant" ? answer : text);
+      if (!(await copierProtege(role === "assistant" ? answer : text))) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -396,7 +401,11 @@ export function MessageBubble({
               )}
             </div>
           )}
-          {text && <div className="locaryn-msg-text">{text}</div>}
+          {text && (
+            <div className="locaryn-msg-text">
+              <TexteMasque texte={text} />
+            </div>
+          )}
           <div className="locaryn-msg-actions">
             <button type="button" className="locaryn-msg-action" onClick={copy}>
               {copied ? "Copié" : "Copier"}

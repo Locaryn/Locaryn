@@ -16,6 +16,7 @@ use locaryn_agent_runtime::approval_gate;
 mod attention;
 mod client_cert;
 mod cloud_providers;
+mod coffre;
 mod core_engines;
 mod extensions;
 mod gpu_arbiter;
@@ -6996,6 +6997,11 @@ pub fn run() {
             client_cert::install_client_certificate_from_url,
             client_cert::remove_client_certificate,
             server_history::list_servers,
+            coffre::verifier_identite,
+            coffre::coffre_garder,
+            coffre::coffre_liste,
+            coffre::coffre_reveler,
+            coffre::coffre_oublier,
             server_history::forget_server,
             server_history::get_saved_password,
             server_history::set_saved_password,

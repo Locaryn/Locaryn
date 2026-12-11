@@ -66,6 +66,7 @@ const ACCOUNT_SECTIONS: { id: AccountSection; label: string; desc: string; icon:
     desc: "Ce pour quoi Locaryn vous dérange",
     icon: "bell",
   },
+  { id: "coffre", label: "Coffre", desc: "Jetons et mots de passe", icon: "lock" },
   { id: "memory", label: "Mémoire", desc: "Ce que Locaryn retient", icon: "memory" },
   { id: "archives", label: "Archives", desc: "Conversations rangées", icon: "archive" },
 ];

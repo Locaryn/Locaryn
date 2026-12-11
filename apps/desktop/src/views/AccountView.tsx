@@ -1,5 +1,6 @@
 import { Icon } from "@locaryn/ui-core";
 import { useEffect, useMemo, useState } from "react";
+import { CoffreSettings } from "../components/CoffreSettings";
 import { ConversationHistorySettings } from "../components/ConversationHistorySettings";
 import { DefaultPermissionsSettings } from "../components/DefaultPermissionsSettings";
 import { MemorySettings } from "../components/MemorySettings";
@@ -35,6 +36,7 @@ export type AccountSection =
   | "models"
   | "permissions"
   | "notifications"
+  | "coffre"
   | "memory"
   | "archives"
   | "conversations";
@@ -221,6 +223,19 @@ export function AccountView({
           </button>
           <button
             type="button"
+            className={`locaryn-account-nav-item${section === "coffre" ? " locaryn-active" : ""}`}
+            onClick={() => setSection("coffre")}
+          >
+            <span className="locaryn-account-nav-icon locaryn-account-nav-icon-memory">
+              <Icon name="lock" size={15} />
+            </span>
+            <span className="locaryn-account-nav-text">
+              <strong>Coffre</strong>
+              <small>Jetons et mots de passe</small>
+            </span>
+          </button>
+          <button
+            type="button"
             className={`locaryn-account-nav-item${section === "memory" ? " locaryn-active" : ""}`}
             onClick={() => setSection("memory")}
           >
@@ -257,6 +272,8 @@ export function AccountView({
           <DefaultPermissionsSettings />
         ) : section === "notifications" ? (
           <NotificationSettings />
+        ) : section === "coffre" ? (
+          <CoffreSettings />
         ) : section === "memory" ? (
           <MemorySettings />
         ) : section === "conversations" ? (

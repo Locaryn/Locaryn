@@ -17,6 +17,7 @@ import {
 import type { MediaForge } from "../components/chat/MessageBubble";
 import { ProjectSuggestion } from "../components/chat/ProjectSuggestion";
 import { ReasoningPicker } from "../components/chat/ReasoningPicker";
+import { rangerSecrets } from "../components/chat/SecretMasque";
 import { type EtatEtape, type Suivi, TaskTracker } from "../components/chat/TaskTracker";
 import { ToolCard } from "../components/chat/ToolCard";
 import { type ToolEntry, ToolRun } from "../components/chat/ToolRun";
@@ -1460,6 +1461,9 @@ ${d.texte}`
     const planifier = planNext || mods.plan;
     const reprises = mods.loops ?? loopCount;
     const imgs = attachOverride ?? attachments;
+    // Un jeton ou un mot de passe collé ici part aussi au coffre (trousseau
+    // du système) ; la conversation l'affichera masqué.
+    if (text) rangerSecrets(text);
 
     if (!text && imgs.length === 0) {
       // Des modificateurs sans demande : le dire, sinon la palette parait
