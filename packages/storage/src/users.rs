@@ -584,6 +584,18 @@ impl UserRepo {
         }
     }
 
+    /// Révoquer le jeton présenté (déconnexion). Vrai si une ligne a changé.
+    pub async fn revoke_plaintext(&self, plaintext: &str) -> Result<bool, StorageError> {
+        let r = sqlx::query(
+            "UPDATE auth_tokens SET revoked_at = ? WHERE token_digest = ? AND revoked_at IS NULL",
+        )
+        .bind(Utc::now().to_rfc3339())
+        .bind(empreinte(plaintext))
+        .execute(&self.pool)
+        .await?;
+        Ok(r.rows_affected() > 0)
+    }
+
     /// Un compte actif par son identifiant (`None` s'il est désactivé).
     pub async fn get_active(&self, user_id: Uuid) -> Result<Option<User>, StorageError> {
         Ok(self.get(user_id).await?.filter(|u| !u.disabled))

@@ -648,6 +648,7 @@ async fn main() -> anyhow::Result<()> {
                 )
                 .route("/v1/auth/tokens/:id", delete(auth::revoke_token))
                 .route("/v1/auth/devices", get(connexions::appareils))
+                .route("/v1/auth/session", delete(auth::revoke_current))
                 .route("/v1/users", get(auth::list_users).post(auth::create_user))
                 .route("/v1/users/:id", delete(auth::delete_user))
                 .with_state(auth_state.clone()),
