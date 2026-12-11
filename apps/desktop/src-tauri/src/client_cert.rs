@@ -36,6 +36,27 @@ fn ca_path() -> PathBuf {
     cert_dir().join("authority.pem")
 }
 
+/// L'autorité épinglée pour un serveur ajouté à la main, au premier contact
+/// confirmé (voir [`sign_in`]). Un fichier par adresse : basculer d'un
+/// serveur à l'autre ne mélange pas leurs autorités.
+fn epingle_path(server_url: &str) -> PathBuf {
+    let h = locaryn_config::provision::sha256(server_url.trim_end_matches('/').as_bytes());
+    let nom: String = h.iter().take(12).map(|b| format!("{b:02x}")).collect();
+    cert_dir().join("hotes").join(format!("{nom}.pem"))
+}
+
+/// L'autorité qui vérifie ce serveur : celle d'un fichier de déploiement
+/// installé, sinon celle épinglée à son premier contact.
+pub fn autorite_pour(server_url: &str) -> Option<String> {
+    std::fs::read_to_string(ca_path())
+        .or_else(|_| std::fs::read_to_string(epingle_path(server_url)))
+        .ok()
+}
+
+/// Début de l'erreur qui demande de confirmer l'empreinte d'un serveur
+/// saisi à la main ; l'interface la reconnaît et rappelle avec l'empreinte.
+const PREFIXE_EMPREINTE: &str = "EMPREINTE_A_CONFIRMER:";
+
 /// Common name inside the first certificate of a PEM bundle.
 ///
 /// Shown so the user can confirm they installed *their* certificate and not a
@@ -318,6 +339,38 @@ pub struct Session {
     pub token: String,
 }
 
+/// L'autorité qu'un serveur publie, lue sans la vérifier (elle est publique ;
+/// c'est la personne qui la vérifie, par son empreinte).
+async fn premiere_autorite(server_url: &str) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let r = client
+        .get(format!(
+            "{}/v1/pairing/ca",
+            server_url.trim_end_matches('/')
+        ))
+        .send()
+        .await
+        .map_err(|e| {
+            format!(
+                "Serveur injoignable ({e}). Vérifiez qu'il est allumé et que vous êtes \
+                 sur le bon réseau."
+            )
+        })?;
+    let pem = r.text().await.map_err(|e| e.to_string())?;
+    if !pem.contains("BEGIN CERTIFICATE") {
+        return Err(
+            "Ce serveur ne publie pas son autorité : mettez Locaryn à jour sur l'hôte, \
+             ou connectez-vous avec le fichier de déploiement."
+                .into(),
+        );
+    }
+    Ok(pem)
+}
+
 /// Exchange credentials for a token and remember it.
 ///
 /// The password is used once and never written anywhere: only the token it
@@ -328,8 +381,18 @@ pub async fn sign_in(
     server_url: String,
     username: String,
     password: String,
+    empreinte: Option<String>,
 ) -> Result<Session, String> {
     let url = format!("{}/v1/auth/login", server_url.trim_end_matches('/'));
+    // Un mot de passe ne part pas en clair sur le réseau.
+    if let Some(reste) = server_url.trim().strip_prefix("http://") {
+        let hote = reste.split(['/', ':']).next().unwrap_or_default();
+        if !matches!(hote, "localhost" | "127.0.0.1" | "[") {
+            return Err("Adresse non chiffrée refusée : un serveur Locaryn se joint en \
+                 https://. Remplacez « http:// » par « https:// »."
+                .into());
+        }
+    }
 
     // The fingerprint is read here rather than taken from the caller: it is the
     // one thing that decides whether this really is the company's server, and a
@@ -339,9 +402,34 @@ pub async fn sign_in(
         .flatten()
         .and_then(|p| p.certificate_fingerprint);
 
+    // Une adresse saisie à la main, sans fichier de déploiement ni autorité
+    // connue : rien ne vérifiait le serveur, et le mot de passe partait vers
+    // quiconque répondait. On récupère son autorité, la personne compare son
+    // empreinte avec celle de l'écran Serveur de l'hôte, puis on l'épingle.
+    let mut autorite = autorite_pour(&server_url);
+    let mut a_epingler = None;
+    if fingerprint.is_none() && autorite.is_none() {
+        let pem = premiere_autorite(&server_url).await?;
+        let vue = locaryn_config::provision::certificate_fingerprint(&pem)
+            .ok_or("Le serveur a fourni un certificat illisible.")?;
+        match empreinte.as_deref() {
+            None => return Err(format!("{PREFIXE_EMPREINTE}{vue}")),
+            Some(e) if !e.trim().eq_ignore_ascii_case(&vue) => {
+                return Err(
+                    "L'empreinte a changé depuis votre vérification : ne continuez \
+                     pas, quelqu'un d'autre répond peut-être à cette adresse."
+                        .into(),
+                )
+            }
+            Some(_) => {}
+        }
+        autorite = Some(pem.clone());
+        a_epingler = Some(pem);
+    }
+
     let client = crate::secure_client::build(
         std::fs::read_to_string(cert_path()).ok().as_deref(),
-        std::fs::read_to_string(ca_path()).ok().as_deref(),
+        autorite.as_deref(),
         fingerprint.as_deref(),
         std::time::Duration::from_secs(20),
     )?;
@@ -402,6 +490,14 @@ pub async fn sign_in(
         .ok_or("Le serveur n'a pas renvoyé de jeton.")?
         .to_string();
 
+    if let Some(pem) = a_epingler {
+        let p = epingle_path(&server_url);
+        if let Some(d) = p.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(&p, pem);
+    }
+
     let session = Session {
         server_url: server_url.trim_end_matches('/').to_string(),
         username,
@@ -444,7 +540,7 @@ pub async fn sign_out() -> Result<(), String> {
             .and_then(|p| p.certificate_fingerprint);
         if let Ok(client) = crate::secure_client::build(
             std::fs::read_to_string(cert_path()).ok().as_deref(),
-            std::fs::read_to_string(ca_path()).ok().as_deref(),
+            autorite_pour(&session.server_url).as_deref(),
             fingerprint.as_deref(),
             std::time::Duration::from_secs(5),
         ) {
@@ -480,7 +576,7 @@ pub async fn announce_pairing(
         .and_then(|p| p.certificate_fingerprint);
     let client = crate::secure_client::build(
         std::fs::read_to_string(cert_path()).ok().as_deref(),
-        std::fs::read_to_string(ca_path()).ok().as_deref(),
+        autorite_pour(&server_url).as_deref(),
         fingerprint.as_deref(),
         std::time::Duration::from_secs(20),
     )?;
@@ -522,7 +618,7 @@ pub async fn confirm_pairing(
 
     let client = crate::secure_client::build(
         std::fs::read_to_string(cert_path()).ok().as_deref(),
-        std::fs::read_to_string(ca_path()).ok().as_deref(),
+        autorite_pour(&server_url).as_deref(),
         fingerprint.as_deref(),
         std::time::Duration::from_secs(20),
     )?;
