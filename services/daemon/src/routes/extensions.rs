@@ -404,7 +404,7 @@ pub async fn sync_extension_engines(state: &DaemonState) {
             return;
         }
     };
-    let sources: Vec<locaryn_provider_supervisor::extension_engine::EngineSource> = records
+    let mut sources: Vec<locaryn_provider_supervisor::extension_engine::EngineSource> = records
         .into_iter()
         .map(
             |record| locaryn_provider_supervisor::extension_engine::EngineSource {
@@ -413,6 +413,8 @@ pub async fn sync_extension_engines(state: &DaemonState) {
             },
         )
         .collect();
+    // MLX, intégré sur les Mac à puce Apple une fois installé.
+    sources.extend(locaryn_provider_supervisor::mlx::source());
     let specs = locaryn_provider_supervisor::extension_engine::collect(&sources);
     if !specs.is_empty() {
         tracing::info!(

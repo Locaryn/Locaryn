@@ -14099,3 +14099,72 @@ div[style*="position: relative"][draggable]:hover > .img-gallery-send-btn {
   font-size: 11px;
   color: var(--text-faint);
 }
+
+/* MLX sur Mac : une ligne, puis quatre modèles en un clic. */
+.mlx-conseil {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.mlx-conseil-tete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mlx-conseil-tete > button {
+  margin-left: auto;
+}
+.mlx-conseil-aide {
+  color: var(--text-faint);
+  font-size: 12px;
+}
+.mlx-conseil-liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--space-2);
+}
+.mlx-modele {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+}
+.mlx-modele:hover,
+.mlx-modele-actif {
+  border-color: var(--accent);
+}
+.mlx-modele-nom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 13px;
+}
+.mlx-modele-reco {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+}
+.mlx-modele-info {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+.mlx-conseil-erreur {
+  font-size: 12px;
+  color: var(--danger, #e5484d);
+}

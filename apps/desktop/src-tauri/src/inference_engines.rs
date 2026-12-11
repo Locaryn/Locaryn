@@ -279,3 +279,54 @@ fn complete_avec_le_journal(core: &Core, moteur: &ProviderEngine, message: &str)
         lignes.join("\n")
     )
 }
+
+/// MLX sur ce Mac : possible, installé, et les modèles qui y tiennent.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MlxEtat {
+    pub disponible: bool,
+    pub installe: bool,
+    pub moteur: &'static str,
+    /// La part de la mémoire unifiée que macOS laisse au GPU, en Go.
+    pub memoire_gpu_go: f64,
+    /// Les modèles qui tiennent, le conseillé en premier.
+    pub conseilles: Vec<locaryn_provider_supervisor::mlx::ModeleConseille>,
+}
+
+#[tauri::command]
+pub async fn mlx_etat() -> Result<MlxEtat, String> {
+    use locaryn_provider_supervisor::mlx;
+    let disponible = mlx::disponible();
+    let memoire_gpu_go = if disponible {
+        locaryn_llmfit::profile().total_vram_gb
+    } else {
+        0.0
+    };
+    Ok(MlxEtat {
+        disponible,
+        installe: disponible && mlx::installe(),
+        moteur: mlx::MLX_ENGINE,
+        memoire_gpu_go,
+        conseilles: if disponible {
+            mlx::conseilles(memoire_gpu_go)
+        } else {
+            Vec::new()
+        },
+    })
+}
+
+/// Installer MLX, puis l'ajouter à la liste des moteurs. `on_etape` reçoit
+/// une phrase courte à chaque étape.
+#[tauri::command]
+pub async fn mlx_installer(
+    core: State<'_, Core>,
+    on_etape: tauri::ipc::Channel<String>,
+) -> Result<(), String> {
+    let canal = on_etape.clone();
+    locaryn_provider_supervisor::mlx::installer(&move |t: &str| {
+        let _ = canal.send(t.to_string());
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    crate::extensions::reload(&core).await
+}

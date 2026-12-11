@@ -30,6 +30,7 @@ use tokio::sync::Mutex;
 
 pub mod engine_manager;
 pub mod extension_engine;
+pub mod mlx;
 pub mod runtime_install;
 
 pub use extension_engine::ExtensionEngineSpec;

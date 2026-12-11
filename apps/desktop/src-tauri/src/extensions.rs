@@ -220,7 +220,7 @@ pub async fn reload(core: &Core) -> Result<(), String> {
     // que les serveurs MCP — installation, activation, retrait — donc même
     // point de synchronisation : un moteur ne doit pas rester démarrable après
     // que son extension a été désactivée.
-    let sources: Vec<locaryn_provider_supervisor::extension_engine::EngineSource> = rows
+    let mut sources: Vec<locaryn_provider_supervisor::extension_engine::EngineSource> = rows
         .iter()
         .map(
             |row| locaryn_provider_supervisor::extension_engine::EngineSource {
@@ -229,6 +229,8 @@ pub async fn reload(core: &Core) -> Result<(), String> {
             },
         )
         .collect();
+    // MLX, intégré sur les Mac à puce Apple une fois installé.
+    sources.extend(locaryn_provider_supervisor::mlx::source());
     let moteurs = locaryn_provider_supervisor::extension_engine::collect(&sources);
     if !moteurs.is_empty() {
         tracing::info!(

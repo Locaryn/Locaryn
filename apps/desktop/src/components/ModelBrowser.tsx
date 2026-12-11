@@ -32,6 +32,7 @@ import {
 } from "../lib/modelRegistry";
 import { classifyModel, nsfwReason } from "../lib/modelSafety";
 import { HardwareBenchmarkModal } from "./HardwareBenchmarkModal";
+import { MlxConseil } from "./MlxConseil";
 import { ModelObliterator } from "./ModelObliterator";
 import { ResponsibilityGate } from "./ResponsibilityGate";
 import { SpeedBadge, findMetric } from "./SpeedBadge";
@@ -1856,6 +1857,7 @@ export function ModelBrowser({
 
   return (
     <div className="locaryn-models">
+      <MlxConseil />
       {/* Top Controls & Filters */}
       <div className="locaryn-models-top-bar">
         <div className="locaryn-view-stats" style={{ marginBottom: "var(--space-2)" }}>

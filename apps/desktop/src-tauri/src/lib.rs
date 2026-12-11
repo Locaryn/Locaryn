@@ -7126,6 +7126,8 @@ pub fn run() {
             inference_engines::start_inference_engine,
             inference_engines::stop_inference_engine,
             inference_engines::inference_engine_log,
+            inference_engines::mlx_etat,
+            inference_engines::mlx_installer,
             core_engines::core_status,
             core_engines::core_start,
             core_engines::core_stop,

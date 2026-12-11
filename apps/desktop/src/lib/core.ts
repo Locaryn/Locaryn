@@ -1180,6 +1180,16 @@ export interface HfModelSelection {
  * apporte. `engine` est le jeton (`llama_cpp`, `ext:mon-moteur`) que les
  * commandes de démarrage et d'arrêt attendent.
  */
+/** MLX sur un Mac à puce Apple. */
+export interface MlxEtat {
+  disponible: boolean;
+  installe: boolean;
+  /** Jeton du moteur (`ext:mlx`). */
+  moteur: string;
+  memoireGpuGo: number;
+  conseilles: { repo: string; nom: string; taille_go: number; usage: string }[];
+}
+
 export interface InferenceEngineInfo {
   engine: string;
   label: string;
@@ -2151,6 +2161,10 @@ export interface CoreApi {
   stopInferenceEngine(engine: string): Promise<void>;
   /** La fin du journal d'un moteur d'extension — pourquoi il n'a pas démarré. */
   inferenceEngineLog(engine: string, lines?: number): Promise<string>;
+  /** MLX sur ce Mac : possible, installé, modèles conseillés. */
+  mlxEtat(): Promise<MlxEtat>;
+  /** Installer MLX (Python privé + mlx-lm), étape par étape. */
+  mlxInstaller(onEtape?: (texte: string) => void): Promise<void>;
   /** Status of the managed llama.cpp runtime (installed / up to date). */
   llamaRuntimeStatus(): Promise<LlamaRuntimeStatus>;
   /** Download + install the pinned llama.cpp runtime, streaming progress. */
@@ -2677,6 +2691,12 @@ const tauriCore: CoreApi = {
   stopInferenceEngine: (engine) => invoke<void>("stop_inference_engine", { engine }),
   inferenceEngineLog: (engine, lines) =>
     invoke<string>("inference_engine_log", { engine, lines: lines ?? null }),
+  mlxEtat: () => invoke<MlxEtat>("mlx_etat"),
+  mlxInstaller: (onEtape) => {
+    const chan = new Channel<string>();
+    chan.onmessage = (t) => onEtape?.(t);
+    return invoke<void>("mlx_installer", { onEtape: chan });
+  },
   llamaRuntimeStatus: () => invoke<LlamaRuntimeStatus>("llama_runtime_status"),
   setupLlamaRuntime: (variant, onProgress) => {
     const chan = new Channel<{
@@ -5101,6 +5121,16 @@ Contenu de démonstration.
   async inferenceEngineLog() {
     return "";
   },
+  async mlxEtat() {
+    return {
+      disponible: false,
+      installe: false,
+      moteur: "ext:mlx",
+      memoireGpuGo: 0,
+      conseilles: [],
+    };
+  },
+  async mlxInstaller() {},
   async llamaRuntimeStatus() {
     return {
       installed: true,
