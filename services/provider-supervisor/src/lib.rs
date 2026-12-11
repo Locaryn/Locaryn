@@ -1478,6 +1478,46 @@ pub fn fit_margin_mib(total_vram_gb: f64, unified: bool) -> Option<u64> {
 
 /// Le profil automatique : toutes les couches demandées et aucun contexte fixé.
 /// llama.cpp choisit alors les deux d'après la mémoire libre.
+/// Le contexte qui tient dans la RAM libre, quand rien ne tourne sur le GPU.
+///
+/// Les poids comptent (ils sont lus en RAM), puis une marge de 1,5 Gio pour le
+/// système ; la moitié du reste va au cache. Borné entre 4K et le contexte
+/// d'entraînement (128K au plus), arrondi au millier de jetons.
+pub fn contexte_selon_la_ram(
+    s: &locaryn_llmfit::GgufSummary,
+    kv_type: &str,
+    ram_libre: u64,
+) -> u64 {
+    let octets_par_element = match kv_type {
+        "q8_0" => 1.0625,
+        "q5_0" | "q5_1" => 0.6875,
+        "q4_0" | "q4_1" | "iq4_nl" => 0.5625,
+        _ => 2.0,
+    };
+    // Un modèle hybride n'a de cache que sur ses couches d'attention pleine.
+    let couches = if s.full_attention_interval > 1 {
+        (s.n_layer / s.full_attention_interval).max(1)
+    } else {
+        s.n_layer.max(1)
+    };
+    let tetes = s.n_head_kv.max(1);
+    let dim = if s.key_length > 0 {
+        u64::from(s.key_length) + u64::from(s.value_length.max(s.key_length))
+    } else {
+        2 * u64::from(s.n_embd / s.n_head.max(1))
+    };
+    let par_jeton =
+        (f64::from(couches) * f64::from(tetes) * dim as f64 * octets_par_element) as u64;
+    let marge = 1_610_612_736u64; // 1,5 Gio
+    let budget = ram_libre
+        .saturating_sub(s.weights_bytes)
+        .saturating_sub(marge)
+        / 2;
+    let plafond = u64::from(s.train_context.clamp(4096, 131_072));
+    let c = budget.checked_div(par_jeton.max(1)).unwrap_or(0);
+    (c.clamp(4096, plafond) / 1024) * 1024
+}
+
 /// `gpu_layers` qui laisse `--fit` répartir les couches entre la carte et la
 /// RAM, contexte fixé : le réglage « GPU + RAM » des réglages.
 pub const GPU_LAYERS_FIT: i64 = -2;
@@ -1693,6 +1733,21 @@ async fn spawn_llama_server(
     // quand le nombre de couches est imposé.
     if ctx > 0 {
         cmd.arg("-c").arg(ctx.to_string());
+    } else if cpu_only || gpu_layers == 0 || locaryn_llmfit::profile().total_vram_gb <= 0.0 {
+        // `--fit` ne règle que la mémoire du GPU. Sans GPU, llama.cpp prenait
+        // le contexte d'entraînement entier — 262 144 jetons pour un Qwen3
+        // 2507, soit ~36 Go de cache en RAM — et le système tuait le moteur.
+        // Le contexte automatique suit alors la RAM libre.
+        let libre = (locaryn_llmfit::profile().free_ram_gb * 1024.0 * 1024.0 * 1024.0) as u64;
+        let c = summary
+            .as_ref()
+            .map(|s| contexte_selon_la_ram(s, kv_type, libre))
+            .unwrap_or(u64::from(AUTO_FIT_MIN_CTX));
+        tracing::info!(
+            contexte = c,
+            "contexte automatique sans GPU : borné par la RAM libre"
+        );
+        cmd.arg("-c").arg(c.to_string());
     }
 
     // Suggest to the UI the largest context this model was trained for: a
@@ -2352,5 +2407,39 @@ mod tests {
 
         drop(listener);
         ensure_port_free(port).expect("le port est libre une fois le listener relâché");
+    }
+}
+
+#[cfg(test)]
+mod contexte_ram_tests {
+    use super::contexte_selon_la_ram;
+
+    fn qwen3_4b() -> locaryn_llmfit::GgufSummary {
+        locaryn_llmfit::GgufSummary {
+            n_layer: 36,
+            n_head: 32,
+            n_head_kv: 8,
+            key_length: 128,
+            value_length: 128,
+            n_embd: 2560,
+            train_context: 262_144,
+            weights_bytes: 2_500_000_000,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn un_pc_sans_gpu_ne_prend_plus_tout_le_contexte_d_entrainement() {
+        let c = contexte_selon_la_ram(&qwen3_4b(), "f16", 14 * 1024 * 1024 * 1024);
+        assert!((16_384..=65_536).contains(&c), "{c}");
+        assert_eq!(c % 1024, 0);
+    }
+
+    #[test]
+    fn peu_de_ram_donne_le_minimum() {
+        assert_eq!(
+            contexte_selon_la_ram(&qwen3_4b(), "f16", 3_000_000_000),
+            4096
+        );
     }
 }
