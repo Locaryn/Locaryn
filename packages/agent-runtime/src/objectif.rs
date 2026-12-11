@@ -32,6 +32,18 @@ pub fn relance(reste: &str) -> String {
     )
 }
 
+/// La relance d'un tour qui n'a fait qu'annoncer : aucun outil appelé.
+///
+/// Un petit modèle répétait « Je vais d'abord vérifier… » à chaque tour sans
+/// jamais rien appeler, et la relance ordinaire le laissait recommencer.
+pub fn relance_action(reste: &str) -> String {
+    format!(
+        "[Objectif] Ton dernier message n'a fait qu'annoncer ce que tu allais faire : aucun outil \
+         n'a été appelé, donc rien n'a avancé. N'écris plus d'intention. Appelle maintenant \
+         l'outil qui fait la première action concrète. Il reste : {reste}"
+    )
+}
+
 /// Juger la dernière réponse contre l'objectif.
 ///
 /// `client` et `cle` : ceux du fournisseur actif — un catalogue distant ou

@@ -210,14 +210,20 @@ pub async fn run_openai_tool_loop(
     // un petit modèle. Les tours suivants restent libres, pour qu'il puisse
     // répondre une fois l'outil revenu.
     // Un outil imposé se retrouve sous son nom préfixé ou sous son nom court.
+    // Sans outil imposé, l'exigence porte sur n'importe lequel : `/objectif`
+    // la pose quand le modèle annonce ce qu'il va faire sans jamais le faire.
     let exige_outil = input.require_tool_call
         && !input.native_chat_api
-        && all_tools.iter().any(|t| {
-            input
-                .forced_tools
-                .iter()
-                .any(|f| f == &t.name || f.ends_with(&format!("__{}", t.name)))
-        });
+        && if input.forced_tools.is_empty() {
+            !all_tools.is_empty()
+        } else {
+            all_tools.iter().any(|t| {
+                input
+                    .forced_tools
+                    .iter()
+                    .any(|f| f == &t.name || f.ends_with(&format!("__{}", t.name)))
+            })
+        };
     let mut tools_json = if all_tools.is_empty() {
         None
     } else {

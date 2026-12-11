@@ -1094,8 +1094,12 @@ fn goal_consigne(goal: String) -> String {
 
 /// `/objectif` : le message qui relance un tour, d'après ce qui reste.
 #[tauri::command]
-fn goal_relance(reste: String) -> String {
-    locaryn_agent_runtime::objectif::relance(&reste)
+fn goal_relance(reste: String, sans_action: Option<bool>) -> String {
+    if sans_action.unwrap_or(false) {
+        locaryn_agent_runtime::objectif::relance_action(&reste)
+    } else {
+        locaryn_agent_runtime::objectif::relance(&reste)
+    }
 }
 
 /// `/objectif` : juger la dernière réponse contre l'objectif.
@@ -1756,6 +1760,7 @@ async fn send_message(
     documents: Option<Vec<JointDocumentIn>>,
     response_format: Option<serde_json::Value>,
     reasoning: Option<serde_json::Value>,
+    exiger_outil: Option<bool>,
     on_event: Channel<StreamEvent>,
 ) -> Result<(), String> {
     // Enregistrement d'un jeton d'annulation : le bouton Stop coupe
@@ -2209,7 +2214,8 @@ async fn send_message(
         // Les connecteurs et morphs désignés par « @ » : leurs outils sont
         // toujours offerts, et le premier tour doit en appeler un.
         forced_tools: mentions.outils,
-        require_tool_call: mentions.exiger,
+        // `/objectif` l'exige aussi quand le tour précédent n'a rien fait.
+        require_tool_call: mentions.exiger || exiger_outil.unwrap_or(false),
         // Sans elle, tout appel exigeant un accord serait refusé faute
         // d'interlocuteur — le comportement voulu pour un service sans
         // interface, pas pour l'application de bureau.

@@ -82,59 +82,55 @@ const MODS_PLAN = new Set(["plan", "etapes", "étapes"]);
 const MODS_LOOP = new Set(["loop", "boucle", "repete", "répète"]);
 
 /**
- * Detache les modificateurs poses au debut d'une demande.
+ * Detache les modificateurs d'une demande, ou qu'ils soient places.
  *
- * Boucle tant que le texte commence par l'un d'eux, pour qu'ils se cumulent
- * dans n'importe quel ordre. Le nombre qui suit `/loop` est avale seulement
- * s'il en est un : `/loop repare le bug` garde « repare le bug » comme demande
- * et retombe sur le nombre de tentatives par defaut.
+ * « /objectif faire X », « faire X /goal » et « continue /plan /goal » se
+ * valent : un modificateur est un mot entier qui commence par « / », en tete
+ * de texte ou apres une espace — « src/plan.ts » ou « http://x/goal » ne sont
+ * donc pas pris. Ils se cumulent dans n'importe quel ordre. Le nombre qui suit
+ * `/loop` est avale seulement s'il en est un : `/loop repare le bug` garde
+ * « repare le bug » comme demande et retombe sur le nombre de reprises par
+ * defaut.
  */
 export function parseModifiers(input: string): SlashModifiers {
-  let rest = input.trim();
   let force = false;
   let loops: number | null = null;
   let goal = false;
   let plan = false;
 
-  for (;;) {
-    const m = rest.match(/^\/([\p{L}]+)\s*/u);
-    if (!m) break;
-    const nom = m[1].toLowerCase();
-    if (MODS_GOAL.has(nom)) {
-      goal = true;
-      rest = rest.slice(m[0].length);
-      continue;
-    }
-    // `/plan /objectif faire X` : tape d'un trait, `/plan` n'etait pas
-    // reconnu devant un autre modificateur, et toute la ligne partait au
-    // modele comme un message ordinaire.
-    if (MODS_PLAN.has(nom)) {
-      plan = true;
-      rest = rest.slice(m[0].length);
-      continue;
-    }
-    if (MODS_FORCE.has(nom)) {
-      force = true;
-      rest = rest.slice(m[0].length);
-      continue;
-    }
-    if (MODS_LOOP.has(nom)) {
-      rest = rest.slice(m[0].length);
-      const n = rest.match(/^(\d+)\s*/);
-      if (n) {
-        // Borne haute assumee : au-dela de cinq reprises, ce n'est plus une
-        // verification qui echoue, c'est une demande a reformuler.
-        loops = Math.min(5, Math.max(2, Number(n[1])));
-        rest = rest.slice(n[0].length);
-      } else {
-        loops = 3;
-      }
-      continue;
-    }
-    break;
-  }
+  const rest = input
+    .trim()
+    .replace(
+      /(^|\s)\/([\p{L}]+)(?:\s+(\d+))?(?=\s|$)/gu,
+      (tout, avant: string, mot: string, n?: string) => {
+        const nom = mot.toLowerCase();
+        const garde = n ? ` ${n}` : "";
+        if (MODS_GOAL.has(nom)) {
+          goal = true;
+          return avant + garde;
+        }
+        if (MODS_PLAN.has(nom)) {
+          plan = true;
+          return avant + garde;
+        }
+        if (MODS_FORCE.has(nom)) {
+          force = true;
+          return avant + garde;
+        }
+        if (MODS_LOOP.has(nom)) {
+          // Borne haute assumee : au-dela de cinq reprises, ce n'est plus une
+          // verification qui echoue, c'est une demande a reformuler.
+          loops = n ? Math.min(5, Math.max(2, Number(n))) : 3;
+          return avant;
+        }
+        return tout;
+      },
+    )
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim();
 
-  return { force, loops, goal, plan, rest: rest.trim() };
+  return { force, loops, goal, plan, rest };
 }
 
 /** Map a typed argument to a resolution, or null when it isn't one. */

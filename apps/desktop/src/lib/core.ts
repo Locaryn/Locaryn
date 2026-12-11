@@ -1748,7 +1748,7 @@ export interface CoreApi {
   /** `/objectif` : la consigne du premier tour. */
   goalConsigne(goal: string): Promise<string>;
   /** `/objectif` : le message qui relance un tour. */
-  goalRelance(reste: string): Promise<string>;
+  goalRelance(reste: string, sansAction?: boolean): Promise<string>;
   /** `/objectif` : la dernière réponse remplit-elle l'objectif ? */
   judgeGoal(goal: string, answer: string): Promise<{ atteint: boolean; reste: string }>;
   /** Persist a message contributed by an extension without exposing its runtime. */
@@ -1807,6 +1807,8 @@ export interface CoreApi {
     responseFormat?: ResponseFormat | null,
     reasoning?: Record<string, unknown> | null,
     documents?: JointDocument[],
+    /** Le premier appel au modèle doit appeler un outil (relance de `/objectif`). */
+    exigerOutil?: boolean,
   ): Promise<void>;
   /** Ce que le modele actif accepte en entree, et ce qu'il sait faire. */
   modelAbilities(): Promise<ModelAbilities>;
@@ -2283,7 +2285,8 @@ const tauriCore: CoreApi = {
     invoke<string[]>("suggest_followups", { answer, question }),
   rewindLastMessage: (sessionId) => invoke<string | null>("rewind_last_message", { sessionId }),
   goalConsigne: (goal) => invoke<string>("goal_consigne", { goal }),
-  goalRelance: (reste) => invoke<string>("goal_relance", { reste }),
+  goalRelance: (reste, sansAction) =>
+    invoke<string>("goal_relance", { reste, sansAction: sansAction ?? null }),
   judgeGoal: (goal, answer) =>
     invoke<{ atteint: boolean; reste: string }>("judge_goal", { goal, answer }),
   extractDocument: (nom, donnees) =>
@@ -2334,7 +2337,16 @@ const tauriCore: CoreApi = {
   figureSessions: (figureId) => invoke<Session[]>("figure_sessions", { figureId }),
   listMessages: (sessionId) => invoke<Message[]>("list_messages", { sessionId }),
 
-  sendMessage(sessionId, content, onEvent, images, responseFormat, reasoning, documents) {
+  sendMessage(
+    sessionId,
+    content,
+    onEvent,
+    images,
+    responseFormat,
+    reasoning,
+    documents,
+    exigerOutil,
+  ) {
     const chan = new Channel<StreamEvent>();
     chan.onmessage = onEvent;
     return invoke("send_message", {
@@ -2344,6 +2356,7 @@ const tauriCore: CoreApi = {
       documents: documents ?? null,
       responseFormat: responseFormat ?? null,
       reasoning: reasoning ?? null,
+      exigerOutil: exigerOutil ?? null,
       onEvent: chan,
     });
   },
