@@ -73,8 +73,9 @@ base64 = "0.22"
 sysinfo = { version = "0.32", default-features = false, features = ["disk", "system"] }
 tauri-plugin-single-instance = "2"
 
-# Les demandes d'autorisation des pages (micro, caméra…) passent par l'app :
-# mêmes versions que celles de wry, pour parler à la même vue WebView2.
+# WebView2 natif : demandes d'autorisation des pages (micro, caméra…) et
+# réglages (menu d'Edge, saisie automatique). Mêmes versions que celles de
+# wry, pour parler à la même vue.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.38"
 windows-core = "0.61"

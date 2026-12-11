@@ -1,7 +1,6 @@
 import { Icon, LoProgress } from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AppContextMenu } from "./components/AppContextMenu";
 import { AppDialogs } from "./components/AppDialogs";
 import { BatchStudio } from "./components/BatchStudio";
 import { ConnectScreen } from "./components/ConnectScreen";
@@ -1769,8 +1768,6 @@ export function App() {
         <WebPermissionPrompt />
         {/* Un chargement refusé par la prudence choisie se dit dans une fenêtre. */}
         <ModeleTropLourd onOpenSettings={() => setActiveView("settings")} />
-        {/* Le clic droit de l'application, à la place du menu du navigateur. */}
-        <AppContextMenu />
 
         {/* Right side panels for Chat view — ils appartiennent au chat, pas aux
             pages qui prennent sa place. */}

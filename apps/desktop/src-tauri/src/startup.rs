@@ -95,6 +95,10 @@ pub fn open_splash(app: &AppHandle) -> tauri::Result<()> {
         .focused(true)
         .background_color(BACKGROUND)
         .build()?;
+    let splash = app.get_webview_window(SPLASH_LABEL);
+    if let Some(w) = splash {
+        crate::webview_natif::epurer(&w);
+    }
     Ok(())
 }
 
@@ -119,6 +123,9 @@ pub fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     fenetre.with_webview(move |vue| {
         crate::permissions_web::brancher(app_vue, MAIN_LABEL.to_string(), vue)
     })?;
+    if let Some(w) = app.get_webview_window(MAIN_LABEL) {
+        crate::webview_natif::epurer(&w);
+    }
     arm_deadline(app.clone());
     Ok(())
 }
