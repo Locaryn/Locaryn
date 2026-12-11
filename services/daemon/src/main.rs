@@ -409,7 +409,8 @@ async fn main() -> anyhow::Result<()> {
         )
         .route(
             "/v1/extensions/:name/config",
-            post(routes::extensions::set_extension_config),
+            get(routes::extensions::get_one_extension_config)
+                .post(routes::extensions::set_extension_config),
         )
         .route(
             "/v1/extensions/:name/permissions",

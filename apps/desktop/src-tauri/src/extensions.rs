@@ -18,6 +18,7 @@
 
 use locaryn_extensions::loader::LoadedPlugin;
 use locaryn_extensions::manifest::PluginManifest;
+use locaryn_extensions::reglages::{config_file, manifest_schema, read_values};
 use locaryn_extensions::{latest_github_version, version_gt, SourceError};
 use locaryn_mcp::{McpClient, McpConfig, McpServerEntry, Transport};
 use locaryn_shared_types::{
@@ -767,6 +768,15 @@ pub async fn read_extension_asset(
     extension_id: String,
     asset_path: String,
 ) -> Result<String, String> {
+    if let Some(client) = core.remote_client() {
+        if !is_local_extension(&core, &extension_id).await {
+            confined_asset_path(&asset_path)?;
+            return client
+                .read_extension_asset(&extension_id, &asset_path)
+                .await
+                .map_err(|e| format!("lecture asset impossible : {e}"));
+        }
+    }
     let target = asset_file(&core, &extension_id, &asset_path).await?;
     std::fs::read_to_string(&target).map_err(|e| format!("lecture asset impossible : {e}"))
 }
@@ -876,6 +886,15 @@ pub async fn refresh_extension_asset(
     extension_id: String,
     asset_path: String,
 ) -> Result<String, String> {
+    if let Some(client) = core.remote_client() {
+        if !is_local_extension(&core, &extension_id).await {
+            confined_asset_path(&asset_path)?;
+            return client
+                .read_extension_asset(&extension_id, &asset_path)
+                .await
+                .map_err(|e| format!("lecture asset impossible : {e}"));
+        }
+    }
     let target = asset_file(&core, &extension_id, &asset_path).await?;
     let local =
         std::fs::read_to_string(&target).map_err(|e| format!("lecture asset impossible : {e}"))?;
@@ -1329,6 +1348,26 @@ pub async fn set_extension_permissions(
     id: String,
     granted: Vec<Permission>,
 ) -> Result<Vec<InstalledExtension>, String> {
+    if let Some(client) = core.remote_client() {
+        if !is_local_extension(&core, &id).await {
+            // Le serveur accorde ou retire une permission à la fois : on lui
+            // décrit l'ensemble complet, pour qu'une case décochée y soit
+            // bien retirée.
+            for perm in locaryn_shared_types::ALL_PERMISSIONS {
+                let nom = serde_json::to_value(perm)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                client
+                    .set_extension_permission(&id, &nom, granted.contains(perm))
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            let exts = client.list_extensions().await.map_err(|e| e.to_string())?;
+            let locales = build_installed(&core).await.unwrap_or_default();
+            return Ok(merge_device_companions(exts, &locales));
+        }
+    }
     let uid = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     core.storage
         .extensions
@@ -1566,104 +1605,6 @@ pub struct ExtensionConfig {
     pub values: serde_json::Value,
 }
 
-/// Where an extension's settings live: inside its own directory, so removing
-/// the extension removes them with it. Nothing is written to the app's own
-/// database or config.
-fn config_file(root: &Path) -> PathBuf {
-    root.join(".data").join("config.json")
-}
-
-fn read_values(root: &Path, schema: &serde_json::Value) -> serde_json::Value {
-    let mut values = serde_json::Map::new();
-
-    // Defaults come from the schema, so a field added in a plugin update shows
-    // its declared default rather than a blank.
-    if let Some(fields) = schema.as_object() {
-        for (key, field) in fields {
-            let default = field
-                .get("default")
-                .cloned()
-                .unwrap_or(serde_json::Value::Null);
-            values.insert(key.clone(), default);
-        }
-    }
-
-    if let Ok(raw) = std::fs::read_to_string(config_file(root)) {
-        if let Ok(serde_json::Value::Object(stored)) = serde_json::from_str(&raw) {
-            for (key, value) in stored {
-                values.insert(key, value);
-            }
-        }
-    }
-
-    serde_json::Value::Object(values)
-}
-
-/// Le formulaire d'une extension, tel qu'elle le déclare dans
-/// `ui_contributions.settings_sections` — le mécanisme unique de réglages,
-/// sur l'ordinateur comme sur le téléphone.
-///
-/// Une section devient un groupe du formulaire ; un champ y est converti au
-/// vocabulaire canonique (`boolean`, `select`, `model`, `string`, `number`,
-/// `prompt`). L'ancien `config.schema` reste lu en secours, pour ne pas
-/// casser une extension qui ne connaît que lui.
-fn manifest_schema(root: &Path) -> serde_json::Value {
-    let Ok(m) = locaryn_extensions::manifest::load(root) else {
-        return serde_json::Value::Null;
-    };
-
-    let mut schema = serde_json::Map::new();
-    for section in &m.ui.settings_sections {
-        for field in &section.fields {
-            let kind = match field.kind.as_str() {
-                "boolean" | "toggle" => "boolean",
-                "select" | "choice" => "select",
-                "model" => "model",
-                "number" => "number",
-                "prompt" => "prompt",
-                "action" => "action",
-                _ => "string",
-            };
-            let mut f = serde_json::Map::new();
-            f.insert("type".into(), serde_json::Value::String(kind.into()));
-            f.insert(
-                "title".into(),
-                serde_json::Value::String(field.label.clone()),
-            );
-            if let Some(hint) = &field.hint {
-                f.insert(
-                    "description".into(),
-                    serde_json::Value::String(hint.clone()),
-                );
-            }
-            if !field.options.is_empty() {
-                f.insert("options".into(), serde_json::json!(field.options));
-            }
-            if let Some(default) = &field.default {
-                f.insert("default".into(), serde_json::Value::String(default.clone()));
-            }
-            if let (Some(tool), "action") = (&field.tool, kind) {
-                f.insert("tool".into(), serde_json::Value::String(tool.clone()));
-            }
-            // Le groupe du formulaire, c'est la section.
-            f.insert(
-                "group".into(),
-                serde_json::Value::String(section.title.clone()),
-            );
-            schema.insert(field.key.clone(), serde_json::Value::Object(f));
-        }
-    }
-
-    if schema.is_empty() {
-        // Aucune section déclarée : secours sur l'ancien `config.schema`.
-        if let Some(c) = m.config {
-            return c.schema;
-        }
-        return serde_json::Value::Null;
-    }
-    serde_json::Value::Object(schema)
-}
-
 async fn config_for(core: &Core, id: Uuid) -> Result<(PathBuf, ExtensionConfig), String> {
     let record = core
         .storage
@@ -1679,11 +1620,37 @@ async fn config_for(core: &Core, id: Uuid) -> Result<(PathBuf, ExtensionConfig),
     Ok((root, ExtensionConfig { schema, values }))
 }
 
+/// Le formulaire et les valeurs d'une extension installée sur le serveur.
+async fn config_distante(
+    client: &locaryn_sdk::LocarynClient,
+    id: &str,
+) -> Result<ExtensionConfig, String> {
+    let brut = client
+        .get_extension_config(id)
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(ExtensionConfig {
+        schema: brut
+            .get("schema")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null),
+        values: brut
+            .get("values")
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({})),
+    })
+}
+
 #[tauri::command]
 pub async fn get_extension_config(
     core: State<'_, Core>,
     id: String,
 ) -> Result<ExtensionConfig, String> {
+    if let Some(client) = core.remote_client() {
+        if !is_local_extension(&core, &id).await {
+            return config_distante(&client, &id).await;
+        }
+    }
     let uid = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     Ok(config_for(&core, uid).await?.1)
 }
@@ -1698,6 +1665,26 @@ pub async fn set_extension_config(
     id: String,
     values: serde_json::Value,
 ) -> Result<ExtensionConfig, String> {
+    if let Some(client) = core.remote_client() {
+        if !is_local_extension(&core, &id).await {
+            let Some(patch) = values.as_object() else {
+                return Err("les valeurs doivent être un objet".into());
+            };
+            let current = config_distante(&client, &id).await?;
+            let known = current.schema.as_object();
+            for (key, value) in patch {
+                if known.is_some_and(|k| !k.contains_key(key)) {
+                    tracing::warn!(key = %key, "réglage inconnu ignoré");
+                    continue;
+                }
+                client
+                    .set_extension_config(&id, key, value.clone())
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
+            return config_distante(&client, &id).await;
+        }
+    }
     let uid = Uuid::parse_str(&id).map_err(|e| e.to_string())?;
     let (root, current) = config_for(&core, uid).await?;
 

@@ -812,17 +812,38 @@ impl LocarynClient {
         }
     }
 
+    /// Écrire un réglage d'extension ; une valeur nulle ou vide l'efface.
     pub async fn set_extension_config(
         &self,
         name: &str,
-        values: serde_json::Value,
+        key: &str,
+        value: serde_json::Value,
     ) -> Result<serde_json::Value, SdkError> {
+        let body = serde_json::json!({ "key": key, "value": value });
         let resp = self
             .add_auth(
                 self.http
                     .post(self.url(&format!("/v1/extensions/{name}/config")))
-                    .json(&values),
+                    .json(&body),
             )
+            .send()
+            .await?;
+        if resp.status().is_success() {
+            Ok(resp.json().await?)
+        } else {
+            Err(Self::decode_error(resp).await)
+        }
+    }
+
+    /// Lire un asset texte d'une extension activée (ex. `dist/ui.js`).
+    pub async fn read_extension_asset(
+        &self,
+        extension_id: &str,
+        asset_path: &str,
+    ) -> Result<String, SdkError> {
+        let body = serde_json::json!({ "extension_id": extension_id, "asset_path": asset_path });
+        let resp = self
+            .add_auth(self.http.post(self.url("/v1/extensions/asset")).json(&body))
             .send()
             .await?;
         if resp.status().is_success() {

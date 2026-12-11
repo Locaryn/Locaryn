@@ -388,9 +388,11 @@ pub async fn sign_in(
     if let Some(reste) = server_url.trim().strip_prefix("http://") {
         let hote = reste.split(['/', ':']).next().unwrap_or_default();
         if !matches!(hote, "localhost" | "127.0.0.1" | "[") {
-            return Err("Adresse non chiffrée refusée : un serveur Locaryn se joint en \
+            return Err(
+                "Adresse non chiffrée refusée : un serveur Locaryn se joint en \
                  https://. Remplacez « http:// » par « https:// »."
-                .into());
+                    .into(),
+            );
         }
     }
 

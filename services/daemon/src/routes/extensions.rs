@@ -79,11 +79,29 @@ fn parse_scope(s: &str) -> Result<ExtensionScope, &'static str> {
     }
 }
 
+/// Le nom d'une extension, qu'on la désigne par son nom ou par son
+/// identifiant.
+///
+/// La liste renvoie l'un et l'autre, et le bureau en mode client garde
+/// l'identifiant : sans cette résolution, activer, retirer ou régler une
+/// extension du serveur depuis un autre poste échouait sans bruit.
+fn nom_canonique(s: &DaemonState, brut: String) -> String {
+    if s.extensions.get(&brut).is_some() {
+        return brut;
+    }
+    s.extensions
+        .list()
+        .into_iter()
+        .find(|e| e.id.to_string() == brut)
+        .map(|e| e.name)
+        .unwrap_or(brut)
+}
+
 fn parse_permission(s: &str) -> Result<Permission, &'static str> {
     match s {
         "shell" => Ok(Permission::Shell),
-        "files.read" => Ok(Permission::FilesRead),
-        "files.write" => Ok(Permission::FilesWrite),
+        "files.read" | "files_read" => Ok(Permission::FilesRead),
+        "files.write" | "files_write" => Ok(Permission::FilesWrite),
         "network" => Ok(Permission::Network),
         "extensions" => Ok(Permission::Extensions),
         "mcp" => Ok(Permission::Mcp),
@@ -872,6 +890,7 @@ pub async fn enable_extension(
     State(s): State<Arc<DaemonState>>,
     Path(name): Path<String>,
 ) -> Response {
+    let name = nom_canonique(&s, name);
     match s.extensions.enable(&name) {
         Ok(()) => {
             persist_enabled(&s, &name, true).await;
@@ -896,6 +915,7 @@ pub async fn activate_extension(
     State(s): State<Arc<DaemonState>>,
     Path(name): Path<String>,
 ) -> Response {
+    let name = nom_canonique(&s, name);
     let Some(entry) = s.extensions.get(&name) else {
         return (
             StatusCode::NOT_FOUND,
@@ -951,6 +971,7 @@ pub async fn disable_extension(
     State(s): State<Arc<DaemonState>>,
     Path(name): Path<String>,
 ) -> Response {
+    let name = nom_canonique(&s, name);
     match s.extensions.disable(&name) {
         Ok(()) => {
             persist_enabled(&s, &name, false).await;
@@ -970,6 +991,7 @@ pub async fn remove_extension(
     State(s): State<Arc<DaemonState>>,
     Path(name): Path<String>,
 ) -> Response {
+    let name = nom_canonique(&s, name);
     match s.extensions.remove(&name) {
         Ok(()) => {
             persist_removed(&s, &name).await;
@@ -1104,6 +1126,7 @@ pub async fn get_extension_permissions(
     State(s): State<Arc<DaemonState>>,
     Path(name): Path<String>,
 ) -> Response {
+    let name = nom_canonique(&s, name);
     match s.extensions.get(&name) {
         Some(entry) => {
             let json = serde_json::json!({
@@ -1140,6 +1163,7 @@ pub async fn set_extension_permission(
     Path(name): Path<String>,
     Json(body): Json<PermissionBody>,
 ) -> Response {
+    let name = nom_canonique(&s, name);
     let perm = match parse_permission(&body.permission) {
         Ok(p) => p,
         Err(msg) => {
@@ -1153,54 +1177,43 @@ pub async fn set_extension_permission(
         }
     };
 
-    if body.granted {
-        match s.extensions.grant_permission(&name, perm) {
-            Ok(()) => {
-                // `grant_permission` only touches the in-memory registry. Sans
-                // ce qui suit, la permission tenait le temps du processus :
-                // un redémarrage du démon la perdait, et `sync_mcp_servers`
-                // — qui lit `record.granted` **en base**, jamais le registre
-                // — ne voyait jamais un serveur MCP d'extension comme
-                // autorisé à démarrer sur une installation sans bureau
-                // (CLI, mobile, web, mode serveur).
-                if let Some(entry) = s.extensions.get(&name) {
-                    if let Some(rec) = find_record(&s, &name).await {
-                        if let Err(e) = s
-                            .storage
-                            .extensions
-                            .set_granted(rec.id, &entry.permissions.granted)
-                            .await
-                        {
-                            tracing::warn!(name, error = %e, "permission accordée mais non enregistrée en base");
-                        }
-                    }
-                }
-                sync_extension_runtime(&s).await;
-                (
-                    StatusCode::OK,
-                    Json(serde_json::json!({
-                        "status": "granted",
-                        "name": name,
-                        "permission": body.permission,
-                    })),
-                )
-                    .into_response()
-            }
-            Err(e) => registry_error_response(e).into_response(),
-        }
+    let resultat = if body.granted {
+        s.extensions.grant_permission(&name, perm)
     } else {
-        // Denying a permission is a no-op in the current registry (permissions
-        // are addition-only). We still return OK for API consistency.
-        (
-            StatusCode::OK,
-            Json(serde_json::json!({
-                "status": "denied",
-                "name": name,
-                "permission": body.permission,
-            })),
-        )
-            .into_response()
+        s.extensions.revoke_permission(&name, perm)
+    };
+    if let Err(e) = resultat {
+        return registry_error_response(e).into_response();
     }
+    // Le registre ne vit qu'en mémoire. Sans ce qui suit, la permission
+    // tenait le temps du processus : un redémarrage du démon la perdait, et
+    // `sync_mcp_servers` — qui lit `record.granted` **en base**, jamais le
+    // registre — ne voyait jamais un serveur MCP d'extension comme autorisé
+    // à démarrer sur une installation sans bureau (CLI, mobile, web, mode
+    // serveur). Un retrait suit le même chemin, sans quoi une permission
+    // refusée depuis un autre poste revenait au prochain démarrage.
+    if let Some(entry) = s.extensions.get(&name) {
+        if let Some(rec) = find_record(&s, &name).await {
+            if let Err(e) = s
+                .storage
+                .extensions
+                .set_granted(rec.id, &entry.permissions.granted)
+                .await
+            {
+                tracing::warn!(name, error = %e, "permission modifiée mais non enregistrée en base");
+            }
+        }
+    }
+    sync_extension_runtime(&s).await;
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({
+            "status": if body.granted { "granted" } else { "denied" },
+            "name": name,
+            "permission": body.permission,
+        })),
+    )
+        .into_response()
 }
 
 /// POST /v1/extensions/reload — hot-reload one extension by name in the body,
@@ -1320,7 +1333,7 @@ mod catalogue_tests {
 /// on ne sait plus lequel fait foi vaut moins que pas de réglage. Le ranger
 /// là a un autre mérite : retirer l'extension emporte ses réglages avec elle.
 fn fichier_de_reglages(dossier: &std::path::Path) -> std::path::PathBuf {
-    dossier.join(".data").join("config.json")
+    locaryn_extensions::reglages::config_file(dossier)
 }
 
 /// Tous les réglages, à plat, clés `extension.champ`.
@@ -1362,11 +1375,42 @@ pub async fn get_extension_config(State(s): State<Arc<DaemonState>>) -> Response
         .into_response()
 }
 
+/// GET /v1/extensions/{name}/config — le formulaire d'une extension et ses
+/// valeurs, tels que le bureau les montre pour une extension locale.
+pub async fn get_one_extension_config(
+    State(s): State<Arc<DaemonState>>,
+    Path(name): Path<String>,
+) -> Response {
+    let name = nom_canonique(&s, name);
+    let Some(dossier) = s
+        .extensions
+        .get(&name)
+        .and_then(|e| e.manifest_path.parent().map(|p| p.to_path_buf()))
+    else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({
+                "error": { "code": "not_found", "message": format!("extension inconnue : {name}") }
+            })),
+        )
+            .into_response();
+    };
+    let schema = locaryn_extensions::reglages::manifest_schema(&dossier);
+    let values = locaryn_extensions::reglages::read_values(&dossier, &schema);
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "schema": schema, "values": values })),
+    )
+        .into_response()
+}
+
 #[derive(serde::Deserialize)]
 pub struct ReglageBody {
     pub key: String,
+    /// Du texte depuis le téléphone ; le bureau envoie la valeur typée de son
+    /// formulaire (booléen, nombre), qu'on garde telle quelle.
     #[serde(default)]
-    pub value: String,
+    pub value: serde_json::Value,
 }
 
 /// POST /v1/extensions/{name}/config — écrire un réglage.
@@ -1375,6 +1419,7 @@ pub async fn set_extension_config(
     Path(name): Path<String>,
     Json(body): Json<ReglageBody>,
 ) -> Response {
+    let name = nom_canonique(&s, name);
     if body.key.trim().is_empty() {
         return (
             StatusCode::BAD_REQUEST,
@@ -1407,10 +1452,15 @@ pub async fn set_extension_config(
         .unwrap_or_default();
     // Une valeur vide efface le réglage : c'est ce que fait « Aucun » dans une
     // liste, et laisser une chaîne vide traîner ferait croire à un choix.
-    if body.value.is_empty() {
+    let vide = match &body.value {
+        serde_json::Value::Null => true,
+        serde_json::Value::String(t) => t.is_empty(),
+        _ => false,
+    };
+    if vide {
         valeurs.remove(&body.key);
     } else {
-        valeurs.insert(body.key.clone(), serde_json::Value::String(body.value));
+        valeurs.insert(body.key.clone(), body.value);
     }
 
     if let Some(parent) = chemin.parent() {

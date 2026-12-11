@@ -122,6 +122,16 @@ impl ExtensionRegistry {
         Ok(())
     }
 
+    /// Retirer une permission accordée.
+    pub fn revoke_permission(&self, name: &str, perm: Permission) -> Result<(), RegistryError> {
+        let mut by_name = self.by_name.write();
+        let e = by_name
+            .get_mut(name)
+            .ok_or_else(|| RegistryError::NotFound(name.into()))?;
+        e.permissions.granted.retain(|p| *p != perm);
+        Ok(())
+    }
+
     /// Hot-reload: re-read the manifest from disk and swap the entry.
     pub fn reload(&self, name: &str) -> Result<ExtensionEntry, RegistryError> {
         let path: PathBuf = {
