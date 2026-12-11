@@ -230,7 +230,7 @@ fn swap_into_place(staged: &Path, dest: &Path) -> Result<(), SupervisorError> {
     Ok(())
 }
 
-async fn download(
+pub(crate) async fn download(
     url: &str,
     dest: &Path,
     progress: Option<ProgressFn<'_>>,
@@ -308,7 +308,7 @@ fn extract_zip(archive: &Path, dir: &Path) -> Result<(), SupervisorError> {
 /// `dir`, le promoteur de binaires (`find_file` + `promote_siblings`) gère
 /// les sous-dossiers éventuels. Sous Unix, les permissions du tar (dont le
 /// bit exécutable) sont conservées.
-fn extract_tar_gz(archive: &Path, dir: &Path) -> Result<(), SupervisorError> {
+pub(crate) fn extract_tar_gz(archive: &Path, dir: &Path) -> Result<(), SupervisorError> {
     let file = std::fs::File::open(archive)?;
     let gz = flate2::read::GzDecoder::new(file);
     let mut tar = tar::Archive::new(gz);
@@ -387,7 +387,7 @@ fn link_entry<R: std::io::Read>(
 }
 
 /// Cherche un fichier par nom, en descendant au plus `depth` niveaux.
-fn find_file(dir: &Path, name: &str, depth: usize) -> Option<PathBuf> {
+pub(crate) fn find_file(dir: &Path, name: &str, depth: usize) -> Option<PathBuf> {
     if depth == 0 {
         return None;
     }

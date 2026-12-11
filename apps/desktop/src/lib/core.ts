@@ -1364,6 +1364,16 @@ export interface CoffreEntree {
 /** Issue d'une vérification d'identité (Windows Hello). */
 export type Verification = "verifiee" | "refusee" | "indisponible";
 
+/** MLX sur un Mac à puce Apple. */
+export interface MlxEtat {
+  disponible: boolean;
+  installe: boolean;
+  /** Jeton du moteur (`ext:mlx`). */
+  moteur: string;
+  memoireGpuGo: number;
+  conseilles: { repo: string; nom: string; taille_go: number; usage: string }[];
+}
+
 /** State of the managed llama.cpp runtime. */
 /**
  * Un moteur d'inférence : le runtime intégré, ou celui qu'une extension
@@ -2612,6 +2622,10 @@ export interface CoreApi {
   /** La valeur d'un secret, après vérification ; `null` si refusée. */
   coffreReveler(id: string): Promise<string | null>;
   coffreOublier(id: string): Promise<void>;
+  /** MLX sur ce Mac : possible, installé, modèles conseillés. */
+  mlxEtat(): Promise<MlxEtat>;
+  /** Installer MLX (Python privé + mlx-lm), étape par étape. */
+  mlxInstaller(onEtape?: (texte: string) => void): Promise<void>;
   /** Status of the managed llama.cpp runtime (installed / up to date). */
   llamaRuntimeStatus(): Promise<LlamaRuntimeStatus>;
   /** Download + install the pinned llama.cpp runtime, streaming progress. */
@@ -3277,6 +3291,12 @@ const tauriCore: CoreApi = {
   coffreListe: () => invoke<CoffreEntree[]>("coffre_liste"),
   coffreReveler: (id) => invoke<string | null>("coffre_reveler", { id }),
   coffreOublier: (id) => invoke<void>("coffre_oublier", { id }),
+  mlxEtat: () => invoke<MlxEtat>("mlx_etat"),
+  mlxInstaller: (onEtape) => {
+    const chan = new Channel<string>();
+    chan.onmessage = (t) => onEtape?.(t);
+    return invoke<void>("mlx_installer", { onEtape: chan });
+  },
   llamaRuntimeStatus: () => invoke<LlamaRuntimeStatus>("llama_runtime_status"),
   setupLlamaRuntime: (variant, onProgress) => {
     const chan = new Channel<{
@@ -5939,6 +5959,16 @@ Contenu de démonstration, avec **du gras** et une liste :
     return null;
   },
   async coffreOublier() {},
+  async mlxEtat() {
+    return {
+      disponible: false,
+      installe: false,
+      moteur: "ext:mlx",
+      memoireGpuGo: 0,
+      conseilles: [],
+    };
+  },
+  async mlxInstaller() {},
   async llamaRuntimeStatus() {
     return {
       installed: true,

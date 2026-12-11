@@ -31,6 +31,7 @@ use tokio::sync::Mutex;
 pub mod engine_manager;
 pub mod extension_engine;
 pub mod llama_runtime;
+pub mod mlx;
 pub mod runtime_install;
 pub mod tache_windows;
 
