@@ -21,8 +21,10 @@ use locaryn_shared_types::TrustLevel;
 use std::time::Instant;
 
 /// Dix tours ne suffisaient pas à une tâche menée par étapes : construire six
-/// éléments, plus lire l'état et vérifier, en prend déjà huit.
-const MAX_TOOL_ROUNDS: u32 = 20;
+/// éléments, plus lire l'état et vérifier, en prend déjà huit. Vingt coupaient
+/// encore une tâche qui part de zéro (installer les outils, créer le projet,
+/// le construire, le corriger) : 50, le bouton Stop restant là pour l'arrêter.
+const MAX_TOOL_ROUNDS: u32 = 50;
 
 /// Source de l'avis émis quand un tour finit sans réponse finale (limite
 /// d'actions atteinte, ou modèle arrêté). L'interface la reconnaît.
