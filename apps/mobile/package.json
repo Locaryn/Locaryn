@@ -13,7 +13,7 @@
     "build:aab": "tauri android build --aab"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.1.1",
+    "@tauri-apps/api": "~2.12.5",
     "@tauri-apps/plugin-barcode-scanner": "^2",
     "@tauri-apps/plugin-deep-link": "^2",
     "@tauri-apps/plugin-notification": "^2",

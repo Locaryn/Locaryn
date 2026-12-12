@@ -23,7 +23,7 @@ comment le construire/lancer en local.
 
 ## Prérequis
 
-- **Rust 1.83+** (via `rustup`; `rust-toolchain.toml` pinne la version).
+- **Rust 1.94+** (via `rustup`; `rust-toolchain.toml` pinne la version).
 - **Node 22+** et **pnpm 9+** (`corepack enable`).
 - **Tauri v2 prerequisites** (WebView2 runtime sur Win11 — déjà présent; sur Linux: `webkit2gtk-4.1`, `libayatana-appindicator3-dev`; sur macOS: Xcode CLT).
 - **Ollama** (optionnel, pour test local runtime).

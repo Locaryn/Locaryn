@@ -20,6 +20,7 @@ pub const EVENEMENT: &str = "web-permission-request";
 const FICHIER: &str = "permissions-web.json";
 
 /// Ce que l'interface affiche.
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Debug, Clone, Serialize)]
 pub struct DemandePermission {
     pub id: u64,

@@ -164,10 +164,10 @@ impl ProjectContextRepo {
             ));
         }
         let mut tx = self.pool.begin().await?;
-        let existing = sqlx::query_as::<_, ContextRow>(&format!(
+        let existing = sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLS} FROM project_context \
              WHERE project_id = ? AND scope = ? AND lower(title) = lower(?)"
-        ))
+        )))
         .bind(project_id)
         .bind(scope.as_str())
         .bind(title)
@@ -190,10 +190,10 @@ impl ProjectContextRepo {
                     details.push(detail.to_string());
                 }
                 let json = serde_json::to_string(&details).unwrap_or_else(|_| "[]".into());
-                sqlx::query_as::<_, ContextRow>(&format!(
+                sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
                     "UPDATE project_context SET details = ?, source = ?, updated_at = ? \
                      WHERE id = ? RETURNING {COLS}"
-                ))
+                )))
                 .bind(&json)
                 .bind(source)
                 .bind(&now)
@@ -210,11 +210,11 @@ impl ProjectContextRepo {
                     vec![detail.to_string()]
                 };
                 let json = serde_json::to_string(&details).unwrap_or_else(|_| "[]".into());
-                sqlx::query_as::<_, ContextRow>(&format!(
+                sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO project_context \
                      (id, project_id, scope, author, title, summary, details, source, created_at, updated_at) \
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING {COLS}"
-                ))
+                )))
                 .bind(Uuid::new_v4().to_string())
                 .bind(project_id)
                 .bind(scope.as_str())
@@ -252,11 +252,11 @@ impl ProjectContextRepo {
             .map(|s| format!("'{}'", s.as_str()))
             .collect::<Vec<_>>()
             .join(", ");
-        let rows = sqlx::query_as::<_, ContextRow>(&format!(
+        let rows = sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLS} FROM project_context \
              WHERE project_id = ? AND scope IN ({liste}) \
              ORDER BY updated_at DESC"
-        ))
+        )))
         .bind(project_id)
         .fetch_all(&self.pool)
         .await?;
@@ -265,9 +265,9 @@ impl ProjectContextRepo {
 
     /// Une fiche par son identifiant.
     pub async fn find(&self, id: &str) -> Result<ContextEntry, StorageError> {
-        let row = sqlx::query_as::<_, ContextRow>(&format!(
+        let row = sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLS} FROM project_context WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?
@@ -287,9 +287,9 @@ impl ProjectContextRepo {
         scope: ContextScope,
     ) -> Result<ContextEntry, StorageError> {
         let mut tx = self.pool.begin().await?;
-        let actuelle = sqlx::query_as::<_, ContextRow>(&format!(
+        let actuelle = sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLS} FROM project_context WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_optional(&mut *tx)
         .await?
@@ -312,9 +312,9 @@ impl ProjectContextRepo {
             )));
         }
 
-        let row = sqlx::query_as::<_, ContextRow>(&format!(
+        let row = sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
             "UPDATE project_context SET scope = ?, updated_at = ? WHERE id = ? RETURNING {COLS}"
-        ))
+        )))
         .bind(scope.as_str())
         .bind(chrono::Utc::now().to_rfc3339())
         .bind(id)
@@ -342,9 +342,9 @@ impl ProjectContextRepo {
         details: &[String],
     ) -> Result<ContextEntry, StorageError> {
         let json = serde_json::to_string(details).unwrap_or_else(|_| "[]".into());
-        let row = sqlx::query_as::<_, ContextRow>(&format!(
+        let row = sqlx::query_as::<_, ContextRow>(sqlx::AssertSqlSafe(format!(
             "UPDATE project_context SET details = ?, updated_at = ? WHERE id = ? RETURNING {COLS}"
-        ))
+        )))
         .bind(&json)
         .bind(chrono::Utc::now().to_rfc3339())
         .bind(id)

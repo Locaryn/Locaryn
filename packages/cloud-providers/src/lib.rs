@@ -37,7 +37,7 @@ use locaryn_auth::Keychain;
 use locaryn_extensions::manifest::CloudProviderManifest;
 use locaryn_storage::repos::ProviderRepo;
 use locaryn_storage::Storage;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 pub mod catalog;
@@ -519,9 +519,6 @@ pub async fn select(host: &Host<'_>, provider_id: &str, model: &str) -> Result<(
     tracing::info!(fournisseur = %p.id, %model, "modèle distant activé");
     Ok(())
 }
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Rien {}
 
 #[cfg(test)]
 mod tests {
