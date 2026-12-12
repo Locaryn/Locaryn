@@ -37,6 +37,14 @@ struct Cli {
     /// terminal qui ne l'affiche pas bien, ou une sortie redirigée.
     #[arg(long, global = true, env = "LOCARYN_PLAIN")]
     plain: bool,
+    /// Run one request non-interactively in the current directory, print the
+    /// answer, and exit (`locaryn -p "fix the failing test"`).
+    #[arg(short = 'p', long = "print", value_name = "PROMPT")]
+    print: Option<String>,
+    /// Approve every tool call without asking (for scripts and benchmarks).
+    /// A command that writes outside the project is still refused.
+    #[arg(long)]
+    yes: bool,
     /// Without a subcommand, Locaryn opens its agent in the current directory.
     #[command(subcommand)]
     cmd: Option<Cmd>,
@@ -389,9 +397,22 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
+    if let Some(prompt) = cli.print {
+        // `locaryn -p "…"` : une demande, sa réponse sur la sortie standard.
+        let session_id = resolve_session(&client, None, true).await?;
+        let reglage = Tour {
+            show_reasoning: false,
+            auto_yes: cli.yes,
+            silencieux: true,
+        };
+        let reponse = run_turn(&client, &session_id, &prompt, &reglage).await?;
+        println!("{}", reponse.trim());
+        return Ok(());
+    }
+
     let Some(cmd) = cli.cmd else {
         // Bare `locaryn`: the agent, working in the current directory.
-        return converse(&client, None, None, true, plain).await;
+        return converse(&client, None, None, true, plain, cli.yes).await;
     };
 
     match cmd {
@@ -481,7 +502,9 @@ async fn main() -> anyhow::Result<()> {
             }
         }
         Cmd::Cores { action } => cores_cmd(action, &client).await,
-        Cmd::Chat { resume, agent } => converse(&client, resume, agent, false, plain).await,
+        Cmd::Chat { resume, agent } => {
+            converse(&client, resume, agent, false, plain, cli.yes).await
+        }
         Cmd::Provider { action } => match action {
             ProviderCmd::List => {
                 let ps = client.list_providers().await?;
@@ -955,7 +978,7 @@ pub(crate) async fn resolve_session(
 ) -> anyhow::Result<String> {
     if let Some(id) = resume {
         let s = client.get_session(&id).await?;
-        println!("reprise de la session {}", s.id);
+        eprintln!("reprise de la session {}", s.id);
         return Ok(s.id.to_string());
     }
 
@@ -996,7 +1019,7 @@ pub(crate) async fn resolve_session(
 
     let project = match project {
         Some(p) => {
-            println!("projet : {} ({})", p.name, p.path);
+            eprintln!("projet : {} ({})", p.name, p.path);
             p
         }
         None => {
@@ -1011,7 +1034,7 @@ pub(crate) async fn resolve_session(
                     locaryn_shared_types::TrustLevel::Untrusted,
                 )
                 .await?;
-            println!("nouveau projet : {} ({})", p.name, p.path);
+            eprintln!("nouveau projet : {} ({})", p.name, p.path);
             p
         }
     };
@@ -1031,35 +1054,34 @@ async fn converse(
     agent: Option<String>,
     agentic: bool,
     plain: bool,
+    auto_yes: bool,
 ) -> anyhow::Result<()> {
-    use futures::StreamExt;
-    use locaryn_agent_runtime::reasoning::{peek, split_reasoning};
     use std::io::IsTerminal as _;
 
-    let session_id = resolve_session(client, resume, agentic).await?;
+    let mut session_id = resolve_session(client, resume, agentic).await?;
     // Un vrai terminal : l'interface (cadre de saisie, ligne d'état, outils
-    // résumés). Sinon, ou avec --plain, la boucle texte ci-dessous.
-    if !plain && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() {
+    // résumés). Sinon, avec --plain, ou avec --yes (scripts), la boucle texte
+    // ci-dessous.
+    if !plain && !auto_yes && std::io::stdout().is_terminal() && std::io::stdin().is_terminal() {
         return ecran::converser(client, session_id, agentic).await;
     }
     if let Some(a) = &agent {
         println!("[agent : {a}]");
     }
     if agentic {
-        println!(
-            "Agent Locaryn — il peut lire et modifier les fichiers de ce dossier.\n\
-             /exit pour quitter, /think pour voir le raisonnement\n"
-        );
+        println!("Agent Locaryn — il peut lire et modifier les fichiers de ce dossier.");
     } else {
-        println!(
-            "Conversation simple — aucun accès à vos fichiers.\n\
-             /exit pour quitter, /think pour voir le raisonnement\n"
-        );
+        println!("Conversation simple — aucun accès à vos fichiers.");
     }
+    println!("/aide pour les commandes · Ctrl+C arrête la réponse en cours\n");
 
     // Off by default: on a reasoning model the scratchpad is several times the
     // length of the reply, and it is not what the user asked for.
-    let mut show_reasoning = false;
+    let mut reglage = Tour {
+        show_reasoning: false,
+        auto_yes,
+        silencieux: false,
+    };
     let mut lines = std::io::BufReader::new(std::io::stdin()).lines();
 
     loop {
@@ -1071,12 +1093,21 @@ async fn converse(
             continue;
         }
         match line.as_str() {
-            "/exit" | "/quit" => break,
+            "/exit" | "/quit" | "/quitter" => break,
+            "/aide" | "/help" => {
+                println!(
+                    "  /nouveau   nouvelle conversation\n  \
+                     /think     afficher ou masquer le raisonnement\n  \
+                     /oui       accepter les outils sans demander (bascule)\n  \
+                     /quitter   quitter\n"
+                );
+                continue;
+            }
             "/think" => {
-                show_reasoning = !show_reasoning;
+                reglage.show_reasoning = !reglage.show_reasoning;
                 println!(
                     "raisonnement : {}\n",
-                    if show_reasoning {
+                    if reglage.show_reasoning {
                         "affiché"
                     } else {
                         "masqué"
@@ -1084,79 +1115,176 @@ async fn converse(
                 );
                 continue;
             }
+            "/oui" | "/yes" => {
+                reglage.auto_yes = !reglage.auto_yes;
+                println!(
+                    "outils : {}\n",
+                    if reglage.auto_yes {
+                        "acceptés sans demander"
+                    } else {
+                        "accord demandé"
+                    }
+                );
+                continue;
+            }
+            "/nouveau" | "/new" | "/clear" => {
+                session_id = resolve_session(client, None, agentic).await?;
+                println!("nouvelle conversation\n");
+                continue;
+            }
             _ => {}
         }
+        run_turn(client, &session_id, &line, &reglage).await?;
+    }
+    Ok(())
+}
 
-        let mut stream = client.send_message(&session_id, &line).await?;
-        // Accumulate rather than printing tokens directly: a `<think>` block
-        // only reveals itself once its tag is complete, so raw passthrough
-        // would leak the opening tag before we could suppress it.
-        let mut full = String::new();
-        let mut printed = 0usize;
-        let mut thinking_shown = false;
+/// Comment un tour s'affiche et se décide.
+struct Tour {
+    show_reasoning: bool,
+    /// Accepter les appels d'outils sans demander.
+    auto_yes: bool,
+    /// Mode `-p` : rien que la réponse sur la sortie standard, la trace des
+    /// outils sur l'erreur standard.
+    silencieux: bool,
+}
 
-        while let Some(ev) = stream.next().await {
-            match ev? {
-                locaryn_events::StreamEvent::Token { text } => {
-                    full.push_str(&text);
-                    let split = split_reasoning(&full);
+/// Un tour : envoyer, afficher le flux, répondre aux accords. Ctrl+C arrête
+/// la réponse en cours sans quitter. Rend la réponse, sans le raisonnement.
+async fn run_turn(
+    client: &LocarynClient,
+    session_id: &str,
+    line: &str,
+    reglage: &Tour,
+) -> anyhow::Result<String> {
+    use futures::StreamExt;
+    use locaryn_agent_runtime::reasoning::{peek, split_reasoning};
 
-                    if split.in_progress && !show_reasoning {
-                        // One rewritten status line, so the scratchpad shows
-                        // activity without scrolling the terminal away.
-                        let p = peek(&split.reasoning, 68);
-                        print!("\r\x1b[2K  réflexion… {p}");
-                        std::io::Write::flush(&mut std::io::stdout())?;
-                        thinking_shown = true;
-                        continue;
-                    }
-                    if thinking_shown {
-                        print!("\r\x1b[2K");
-                        thinking_shown = false;
-                        if show_reasoning && !split.reasoning.is_empty() {
-                            println!("[raisonnement]\n{}\n", split.reasoning);
-                        }
-                    }
-                    // Emit only what is new, so re-splitting never reprints.
-                    if split.answer.len() > printed {
-                        print!("{}", &split.answer[printed..]);
-                        std::io::Write::flush(&mut std::io::stdout())?;
-                        printed = split.answer.len();
+    let mut stream = client.send_message(session_id, line).await?;
+    // Accumulate rather than printing tokens directly: a `<think>` block
+    // only reveals itself once its tag is complete, so raw passthrough
+    // would leak the opening tag before we could suppress it.
+    let mut full = String::new();
+    let mut printed = 0usize;
+    let mut thinking_shown = false;
+    let mut outils: std::collections::HashMap<String, String> = Default::default();
+    let afficher = !reglage.silencieux;
+
+    loop {
+        let ev = tokio::select! {
+            ev = stream.next() => ev,
+            _ = tokio::signal::ctrl_c() => {
+                let _ = client.cancel_session(session_id).await;
+                eprintln!("\n  (arrêté)");
+                break;
+            }
+        };
+        let Some(ev) = ev else { break };
+        match ev? {
+            locaryn_events::StreamEvent::Token { text } => {
+                full.push_str(&text);
+                if !afficher {
+                    continue;
+                }
+                let split = split_reasoning(&full);
+
+                if split.in_progress && !reglage.show_reasoning {
+                    // One rewritten status line, so the scratchpad shows
+                    // activity without scrolling the terminal away.
+                    let p = peek(&split.reasoning, 68);
+                    print!("\r\x1b[2K  réflexion… {p}");
+                    std::io::Write::flush(&mut std::io::stdout())?;
+                    thinking_shown = true;
+                    continue;
+                }
+                if thinking_shown {
+                    print!("\r\x1b[2K");
+                    thinking_shown = false;
+                    if reglage.show_reasoning && !split.reasoning.is_empty() {
+                        println!("[raisonnement]\n{}\n", split.reasoning);
                     }
                 }
-                locaryn_events::StreamEvent::ToolCall { tool, .. } => {
-                    if thinking_shown {
-                        print!("\r\x1b[2K");
-                        thinking_shown = false;
-                    }
-                    println!("\n  · {tool}");
+                // Emit only what is new, so re-splitting never reprints.
+                if split.answer.len() > printed {
+                    print!("{}", &split.answer[printed..]);
+                    std::io::Write::flush(&mut std::io::stdout())?;
+                    printed = split.answer.len();
                 }
-                // Sans ceci, un noyau ou un moteur qui échoue ne laissait qu'une
-                // réponse vide : le message d'erreur existait, la CLI le jetait.
-                locaryn_events::StreamEvent::Log {
-                    level: locaryn_events::LogLevel::Warn | locaryn_events::LogLevel::Error,
-                    msg,
-                    ..
-                } => {
-                    if thinking_shown {
-                        print!("\r\x1b[2K");
-                        thinking_shown = false;
-                    }
-                    eprintln!("\n  ! {msg}");
+            }
+            locaryn_events::StreamEvent::ToolCall {
+                call_id,
+                tool,
+                args,
+                ..
+            } => {
+                if thinking_shown {
+                    print!("\r\x1b[2K");
+                    thinking_shown = false;
                 }
-                locaryn_events::StreamEvent::ToolApproval {
-                    call_id,
-                    tool,
-                    args,
-                    reason,
-                    diff,
-                    is_remote,
-                    ..
-                } => {
-                    if thinking_shown {
-                        print!("\r\x1b[2K");
-                        thinking_shown = false;
+                eprintln!("\n  · {tool} {}", resume_args(&args));
+                outils.insert(call_id, tool);
+            }
+            locaryn_events::StreamEvent::ToolResult {
+                call_id,
+                ok,
+                output,
+                ..
+            } => {
+                if !ok {
+                    let nom = outils.get(&call_id).cloned().unwrap_or_default();
+                    let premiere: String = output
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .chars()
+                        .take(160)
+                        .collect();
+                    eprintln!("    ✗ {nom} : {premiere}");
+                }
+            }
+            // Sans ceci, un noyau ou un moteur qui échoue ne laissait qu'une
+            // réponse vide : le message d'erreur existait, la CLI le jetait.
+            locaryn_events::StreamEvent::Log {
+                level: locaryn_events::LogLevel::Warn | locaryn_events::LogLevel::Error,
+                msg,
+                ..
+            } => {
+                if thinking_shown {
+                    print!("\r\x1b[2K");
+                    thinking_shown = false;
+                }
+                eprintln!("\n  ! {msg}");
+            }
+            locaryn_events::StreamEvent::ToolApproval {
+                call_id,
+                tool,
+                args,
+                reason,
+                diff,
+                is_remote,
+                hors_projet,
+                ..
+            } => {
+                if thinking_shown {
+                    print!("\r\x1b[2K");
+                    thinking_shown = false;
+                }
+                if let (true, Some(chemin)) = (reglage.auto_yes, &hors_projet) {
+                    // `--yes` accepte ce qui reste dans le projet. Écrire
+                    // ailleurs se décide à la main : relancer sans `--yes`.
+                    eprintln!(
+                        "  ! refusé : la commande écrirait hors du projet ({chemin}). \
+                         Relancez sans --yes pour en décider."
+                    );
+                    if let Err(e) = client.answer_approval(&call_id, &tool, false, "once").await {
+                        eprintln!("    refus non transmis : {e}");
                     }
+                } else if reglage.auto_yes {
+                    if let Err(e) = client.answer_approval(&call_id, &tool, true, "once").await {
+                        eprintln!("    accord non transmis : {e}");
+                    }
+                } else {
                     ask_approval(
                         client,
                         &call_id,
@@ -1168,17 +1296,40 @@ async fn converse(
                     )
                     .await?;
                 }
-                locaryn_events::StreamEvent::MessageEnd { .. } => {
-                    if thinking_shown {
-                        print!("\r\x1b[2K");
-                    }
+            }
+            locaryn_events::StreamEvent::MessageEnd { .. } => {
+                if thinking_shown {
+                    print!("\r\x1b[2K");
+                }
+                if afficher {
                     println!("\n");
                 }
-                _ => {}
             }
+            _ => {}
         }
     }
-    Ok(())
+    Ok(split_reasoning(&full).answer.to_string())
+}
+
+/// Les arguments d'un appel d'outil, en une ligne courte : le chemin ou la
+/// commande d'abord, c'est ce qu'on veut voir défiler.
+fn resume_args(args: &serde_json::Value) -> String {
+    let cle = ["path", "file", "command", "cmd", "pattern", "query", "url"]
+        .iter()
+        .find_map(|k| args.get(*k).and_then(|v| v.as_str()));
+    let texte = match cle {
+        Some(v) => v.to_string(),
+        None => match serde_json::to_string(args).unwrap_or_default() {
+            t if t == "{}" => String::new(),
+            t => t,
+        },
+    };
+    let court: String = texte.chars().take(100).collect();
+    if texte.chars().count() > 100 {
+        format!("{court}…")
+    } else {
+        court
+    }
 }
 
 /// Poser la question d'un appel d'outil à la personne au clavier, et
