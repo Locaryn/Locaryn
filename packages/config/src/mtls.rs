@@ -382,6 +382,9 @@ pub fn ensure_server_cert(
     std::fs::create_dir_all(cert_path.parent().unwrap()).context("création du dossier tls")?;
     let _ = std::fs::write(&noms_path, noms.join("\n"));
     std::fs::write(&cert_path, cert_pem).context("écriture du certificat serveur")?;
+    // Sous Windows, `restrict` a laissé l'ancienne clé en lecture seule : la
+    // réémettre pour une nouvelle adresse échouait sur « accès refusé ».
+    rendre_inscriptible(&key_path);
     std::fs::write(&key_path, key_pem).context("écriture de la clé serveur")?;
     restrict(&key_path);
     tracing::info!("certificat serveur émis par l'autorité locale");
