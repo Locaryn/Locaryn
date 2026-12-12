@@ -33,6 +33,7 @@ import { useContextStatus } from "../hooks/useContextStatus";
 import { ouvrirExtrait } from "../lib/apercuPage";
 import { ATTACH_TEXT_EVENT, type AttachedText } from "../lib/attachText";
 import { attentionPourVue } from "../lib/attention";
+import { avantDelai } from "../lib/avantDelai";
 import { FREE_CHAT_PATH } from "../lib/constants";
 import {
   ACTIVE_MODEL_CHANGED,
