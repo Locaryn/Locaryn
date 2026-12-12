@@ -1192,13 +1192,24 @@ async fn run_turn(
                 reason,
                 diff,
                 is_remote,
+                hors_projet,
                 ..
             } => {
                 if thinking_shown {
                     print!("\r\x1b[2K");
                     thinking_shown = false;
                 }
-                if reglage.auto_yes {
+                if let (true, Some(chemin)) = (reglage.auto_yes, &hors_projet) {
+                    // `--yes` accepte ce qui reste dans le projet. Écrire
+                    // ailleurs se décide à la main : relancer sans `--yes`.
+                    eprintln!(
+                        "  ! refusé : la commande écrirait hors du projet ({chemin}). \
+                         Relancez sans --yes pour en décider."
+                    );
+                    if let Err(e) = client.answer_approval(&call_id, &tool, false, "once").await {
+                        eprintln!("    refus non transmis : {e}");
+                    }
+                } else if reglage.auto_yes {
                     if let Err(e) = client.answer_approval(&call_id, &tool, true, "once").await {
                         eprintln!("    accord non transmis : {e}");
                     }

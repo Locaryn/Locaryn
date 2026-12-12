@@ -172,9 +172,12 @@ pub async fn execute_tool_call(
             is_remote: ctx.remote_target.is_some(),
             project_id: ctx.project_id,
         };
+        let hors_projet = crate::tools::hors_du_projet(tool, &args, &ctx.project_path);
+        // Un « toujours » accordé à `run_command` ne couvre pas une commande
+        // qui écrit hors du projet : elle est redemandée à chaque fois.
         let already = match approval {
-            Some(handle) => handle.0.already_allowed(&request).await,
-            None => false,
+            Some(handle) if hors_projet.is_none() => handle.0.already_allowed(&request).await,
+            _ => false,
         };
 
         let outcome = if already {
@@ -194,6 +197,7 @@ pub async fn execute_tool_call(
                     reason: decision.reason.clone(),
                     diff: decision.diff.clone(),
                     is_remote: ctx.remote_target.is_some(),
+                    hors_projet: hors_projet.clone(),
                 })
                 .await;
             match (dispatch_trust, tool_spec) {
@@ -209,9 +213,14 @@ pub async fn execute_tool_call(
 
         match outcome {
             crate::approval::ApprovalOutcome::Allow => None,
-            crate::approval::ApprovalOutcome::Deny { reason } => {
-                Some(format!("Tool '{tool}' was denied by the user. {reason}."))
-            }
+            crate::approval::ApprovalOutcome::Deny { reason } => Some(match &hors_projet {
+                // Dire au modèle pourquoi, sinon il retente la même commande.
+                Some(chemin) => format!(
+                    "Tool '{tool}' was denied: the command writes outside the project ({chemin}). \
+                     Work inside the project root with relative paths. {reason}."
+                ),
+                None => format!("Tool '{tool}' was denied by the user. {reason}."),
+            }),
         }
     } else {
         None

@@ -133,7 +133,7 @@ pub fn builtin_tools() -> Vec<ToolSpec> {
         },
         ToolSpec {
             name: "search".into(),
-            description: "Search the project workspace with ripgrep. Use this tool to find function definitions, variable usages, or text patterns across all files when you don't know the exact file path.".into(),
+            description: "Search the project by file path and by content (regex; all-lowercase means case-insensitive; .gitignore is respected). Use it to find a file when you only know part of its name, and to find definitions, usages or text across files. `glob` narrows the files, e.g. \"*.py\" or \"src/**\".".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -428,7 +428,12 @@ pub fn approval_decision(input: &ApprovalInput<'_>) -> ApprovalDecision {
     // connecteur, un logiciel ou un script venu du web, dont rien ne garantit
     // la provenance) et agir sur une machine distante.
     let installation = est_une_installation(spec, input.args);
-    if input.ctx.trust == TrustLevel::Autonomous && !is_remote && !installation {
+    let hors_projet = hors_du_projet(&spec.name, input.args, &input.ctx.project_path);
+    if input.ctx.trust == TrustLevel::Autonomous
+        && !is_remote
+        && !installation
+        && hors_projet.is_none()
+    {
         return ApprovalDecision {
             call_id: String::new(),
             tool: spec.name.clone(),
@@ -472,7 +477,12 @@ pub fn approval_decision(input: &ApprovalInput<'_>) -> ApprovalDecision {
         declared_risk: declared,
         escalated_to_critical: escalated,
         needs_user_consent: true,
-        reason: if installation && input.ctx.trust == TrustLevel::Autonomous {
+        reason: if let Some(chemin) = &hors_projet {
+            format!(
+                "Cette commande écrit hors du projet ({chemin}). Elle est redemandée à chaque \
+                 fois, même en niveau autonome."
+            )
+        } else if installation && input.ctx.trust == TrustLevel::Autonomous {
             "Installation : le niveau autonome demande toujours avant d'ajouter un morph, \
              un skill, un connecteur ou un logiciel venu du web."
                 .to_string()
@@ -493,6 +503,203 @@ pub fn approval_decision(input: &ApprovalInput<'_>) -> ApprovalDecision {
             declared, is_remote, input.ctx.trust, effective, escalated
         ),
     }
+}
+
+/// Le chemin hors du projet qu'une commande shell modifierait, s'il y en a un.
+///
+/// Comparé à OpenCode sur les mêmes tâches, un modèle s'est trompé de dossier :
+/// `cd` vers un autre répertoire, puis `cp todo.py` dedans. `read_file` et
+/// `write_file` refusent de sortir du projet ; `run_command` le laissait faire
+/// sans rien demander, même en niveau autonome. On ne cherche pas à
+/// interpréter le shell : on repère les gestes qui écrivent (`cd` qui sort,
+/// redirection `>`, commandes de fichiers usuelles) vers un chemin qu'on sait
+/// résoudre. Ce qu'on ne sait pas résoudre (`$VAR`, sous-shell) n'est pas
+/// signalé : l'accord habituel de `run_command` s'applique.
+#[must_use]
+pub fn hors_du_projet(tool: &str, args: &serde_json::Value, root: &Path) -> Option<String> {
+    if tool != "run_command" || root.as_os_str().is_empty() {
+        return None;
+    }
+    let commande = args.get("command").and_then(|v| v.as_str())?;
+    let racine = normaliser(&std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()));
+    let mut ici = racine.clone();
+    for segment in segments_shell(commande) {
+        let mots = &segment;
+        let Some(premier) = mots.first() else {
+            continue;
+        };
+        let programme = premier
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(premier)
+            .to_ascii_lowercase();
+        let programme = programme.trim_end_matches(".exe");
+        // Redirections, quel que soit le programme.
+        let mut i = 0;
+        while i < mots.len() {
+            let m = &mots[i];
+            let cible = if m == ">" || m == ">>" || m == "1>" || m == "2>" || m == "&>" {
+                mots.get(i + 1).map(String::as_str)
+            } else {
+                m.strip_prefix(">>")
+                    .or_else(|| m.strip_prefix('>'))
+                    .filter(|c| !c.is_empty() && !c.starts_with('&'))
+            };
+            if let Some(c) = cible {
+                if let Some(p) = resoudre(c, &ici) {
+                    if !p.starts_with(&racine) && !est_peripherique(&p) {
+                        return Some(p.display().to_string());
+                    }
+                }
+            }
+            i += 1;
+        }
+        let arguments: Vec<&str> = mots[1..]
+            .iter()
+            .map(String::as_str)
+            // Les options (`-r`, `/Y` sous Windows) et les redirections ne
+            // sont pas des chemins ; `/tmp/x` en est un.
+            .filter(|a| !est_option(a))
+            .collect();
+        match programme {
+            "cd" | "pushd" | "chdir" => {
+                let dest = arguments.first().copied().unwrap_or("~");
+                match resoudre(dest, &ici) {
+                    Some(p) if !p.starts_with(&racine) => return Some(p.display().to_string()),
+                    Some(p) => ici = p,
+                    None => {}
+                }
+            }
+            // La destination seule : copier depuis ailleurs vers le projet ne
+            // sort de rien.
+            "cp" | "mv" | "install" | "rsync" | "copy" | "move" | "xcopy" | "robocopy" | "ln" => {
+                if let Some(p) = arguments.last().and_then(|d| resoudre(d, &ici)) {
+                    if !p.starts_with(&racine) {
+                        return Some(p.display().to_string());
+                    }
+                }
+            }
+            "rm" | "rmdir" | "mkdir" | "touch" | "tee" | "chmod" | "chown" | "truncate" | "del"
+            | "erase" | "rd" | "md" | "shred" | "unlink" => {
+                for a in &arguments {
+                    if let Some(p) = resoudre(a, &ici) {
+                        if !p.starts_with(&racine) && !est_peripherique(&p) {
+                            return Some(p.display().to_string());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Les commandes d'une ligne de shell, chacune découpée en mots.
+fn segments_shell(commande: &str) -> Vec<Vec<String>> {
+    let mut segments = Vec::new();
+    let mut mots: Vec<String> = Vec::new();
+    let mut mot = String::new();
+    let mut guillemet: Option<char> = None;
+    let mut car = commande.chars().peekable();
+    let finir_mot = |mot: &mut String, mots: &mut Vec<String>| {
+        if !mot.is_empty() {
+            mots.push(std::mem::take(mot));
+        }
+    };
+    while let Some(c) = car.next() {
+        match guillemet {
+            Some(q) if c == q => guillemet = None,
+            Some(_) => mot.push(c),
+            None => match c {
+                '\'' | '"' => guillemet = Some(c),
+                ' ' | '\t' => finir_mot(&mut mot, &mut mots),
+                ';' | '\n' | '|' | '&' => {
+                    // `2>&1` et `&>` restent des redirections.
+                    if c == '&' && (mot.ends_with('>') || car.peek() == Some(&'>')) {
+                        mot.push(c);
+                        continue;
+                    }
+                    finir_mot(&mut mot, &mut mots);
+                    if !mots.is_empty() {
+                        segments.push(std::mem::take(&mut mots));
+                    }
+                }
+                _ => mot.push(c),
+            },
+        }
+    }
+    finir_mot(&mut mot, &mut mots);
+    if !mots.is_empty() {
+        segments.push(mots);
+    }
+    segments
+}
+
+/// Un chemin écrit dans une commande, rendu absolu et sans `..`. `None`
+/// quand on ne sait pas le résoudre sans exécuter le shell.
+fn resoudre(brut: &str, ici: &Path) -> Option<PathBuf> {
+    if brut.is_empty() || brut.contains('$') || brut.contains('`') || brut.contains('%') {
+        // `$HOME` et `%USERPROFILE%` désignent la maison : on les résout.
+        let maison = brut
+            .strip_prefix("$HOME")
+            .or_else(|| brut.strip_prefix("${HOME}"))
+            .or_else(|| brut.strip_prefix("%USERPROFILE%"));
+        let reste = maison?;
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+        return Some(normaliser(
+            &PathBuf::from(home).join(reste.trim_start_matches(['/', '\\'])),
+        ));
+    }
+    if brut.contains('*') || brut.contains('?') {
+        // Un motif : on juge son dossier.
+        let dossier = Path::new(brut).parent()?;
+        if dossier.as_os_str().is_empty() {
+            return Some(ici.to_path_buf());
+        }
+        return resoudre(&dossier.to_string_lossy(), ici);
+    }
+    let chemin = if brut == "~" || brut.starts_with("~/") {
+        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
+        PathBuf::from(home).join(brut.trim_start_matches('~').trim_start_matches('/'))
+    } else {
+        let p = Path::new(brut);
+        if p.is_absolute() || brut.starts_with('/') || brut.starts_with('\\') {
+            p.to_path_buf()
+        } else {
+            ici.join(p)
+        }
+    };
+    Some(normaliser(&chemin))
+}
+
+/// Retirer `.` et `..` sans toucher au disque (le chemin n'existe pas forcément).
+fn normaliser(chemin: &Path) -> PathBuf {
+    let mut sortie = PathBuf::new();
+    for partie in chemin.components() {
+        match partie {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                sortie.pop();
+            }
+            autre => sortie.push(autre.as_os_str()),
+        }
+    }
+    sortie
+}
+
+fn est_option(mot: &str) -> bool {
+    mot.starts_with('-')
+        || mot.starts_with('>')
+        || mot.starts_with("1>")
+        || mot.starts_with("2>")
+        || mot.starts_with("&>")
+        || (mot.starts_with('/') && mot.len() <= 2)
+}
+
+/// `/dev/null` et ses cousins : y écrire ne laisse rien.
+fn est_peripherique(p: &Path) -> bool {
+    p.starts_with("/dev") || p.as_os_str().eq_ignore_ascii_case("nul")
 }
 
 /// Outils de l'application qui y ajoutent quelque chose de durable.
@@ -1126,55 +1333,160 @@ fn quiet_command(program: &str) -> tokio::process::Command {
 }
 
 async fn exec_search(args: &serde_json::Value, project_root: &Path) -> ToolResult {
-    let pattern = match args.get("pattern").and_then(|v| v.as_str()) {
-        Some(p) => p,
-        None => return err("missing required argument: pattern"),
+    let Some(pattern) = args.get("pattern").and_then(|v| v.as_str()) else {
+        return err("missing required argument: pattern");
     };
-    let glob = args.get("glob").and_then(|v| v.as_str());
+    let pattern = pattern.to_string();
+    let glob = args
+        .get("glob")
+        .and_then(|v| v.as_str())
+        .filter(|g| !g.trim().is_empty())
+        .map(str::to_string);
+    let root = project_root.to_path_buf();
+    tokio::task::spawn_blocking(move || rechercher(&root, &pattern, glob.as_deref()))
+        .await
+        .unwrap_or_else(|e| err(&format!("search error: {e}")))
+}
 
-    // Try ripgrep first.
-    let mut cmd = quiet_command("rg");
-    cmd.arg("--line-number").arg("--max-count").arg("50");
+/// Fichiers parcourus au plus, lignes et chemins rendus au plus.
+const RECHERCHE_FICHIERS_MAX: usize = 20_000;
+const RECHERCHE_LIGNES_MAX: usize = 200;
+const RECHERCHE_CHEMINS_MAX: usize = 100;
+/// Au-delà, un fichier n'est pas lu : c'est presque toujours un artefact.
+const RECHERCHE_TAILLE_MAX: u64 = 1024 * 1024;
+
+/// Chercher dans le projet, par nom de fichier et par contenu.
+///
+/// `search` n'interrogeait que le contenu, alors que la consigne disait au
+/// modèle de l'appeler pour connaître l'arborescence : chercher
+/// `test_todo` ne trouvait pas `test_todo.py`, et le modèle partait fouiller
+/// la machine entière (`find /`). Il passait aussi par `rg`, puis `grep`,
+/// absents d'un Windows ordinaire : l'outil n'y rendait qu'une erreur.
+/// La recherche est donc faite ici, en respectant `.gitignore`.
+fn rechercher(root: &Path, pattern: &str, glob: Option<&str>) -> ToolResult {
+    // Casse intelligente, comme ripgrep : un motif tout en minuscules ignore
+    // la casse. Un motif qui n'est pas une expression valide est cherché tel
+    // quel.
+    let insensible = !pattern.chars().any(char::is_uppercase);
+    let construire = |source: &str| {
+        regex::RegexBuilder::new(source)
+            .case_insensitive(insensible)
+            .size_limit(1 << 20)
+            .build()
+    };
+    let re = match construire(pattern) {
+        Ok(re) => re,
+        Err(_) => match construire(&regex::escape(pattern)) {
+            Ok(re) => re,
+            Err(e) => return err(&format!("search error: {e}")),
+        },
+    };
+
+    let mut marche = ignore::WalkBuilder::new(root);
+    marche.require_git(false).follow_links(false);
     if let Some(g) = glob {
-        cmd.arg("-g").arg(g);
+        let mut filtre = ignore::overrides::OverrideBuilder::new(root);
+        if let Err(e) = filtre.add(g) {
+            return err(&format!("invalid glob {g:?}: {e}"));
+        }
+        match filtre.build() {
+            Ok(f) => {
+                marche.overrides(f);
+            }
+            Err(e) => return err(&format!("invalid glob {g:?}: {e}")),
+        }
     }
-    cmd.arg("--").arg(pattern).current_dir(project_root);
-    match cmd.output().await {
-        Ok(out) => {
-            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-            if stdout.is_empty() && !out.status.success() {
-                ToolResult {
-                    ok: false,
-                    output: "no matches found".into(),
-                    artifact: None,
-                }
+
+    let mut chemins = Vec::new();
+    let mut lignes = Vec::new();
+    let mut parcourus = 0usize;
+    let mut tronque = false;
+    for entree in marche.build().flatten() {
+        if !entree.file_type().is_some_and(|t| t.is_file()) {
+            continue;
+        }
+        parcourus += 1;
+        if parcourus > RECHERCHE_FICHIERS_MAX {
+            tronque = true;
+            break;
+        }
+        let relatif = entree
+            .path()
+            .strip_prefix(root)
+            .unwrap_or(entree.path())
+            .to_string_lossy()
+            .replace('\\', "/");
+        if re.is_match(&relatif) {
+            if chemins.len() < RECHERCHE_CHEMINS_MAX {
+                chemins.push(relatif.clone());
             } else {
-                ToolResult {
-                    ok: true,
-                    output: stdout,
-                    artifact: None,
-                }
+                tronque = true;
             }
         }
-        Err(_) => {
-            // Fallback: grep -rn
-            let mut gcmd = quiet_command("grep");
-            gcmd.arg("-rn")
-                .arg("--max-count=50")
-                .arg(pattern)
-                .arg(".")
-                .current_dir(project_root);
-            match gcmd.output().await {
-                Ok(go) => ToolResult {
-                    ok: true,
-                    output: String::from_utf8_lossy(&go.stdout).to_string(),
-                    artifact: None,
-                },
-                Err(e) => err(&format!(
-                    "search error: ripgrep not found and grep failed: {e}"
-                )),
-            }
+        if lignes.len() >= RECHERCHE_LIGNES_MAX {
+            tronque = true;
+            continue;
         }
+        if entree
+            .metadata()
+            .map(|m| m.len() > RECHERCHE_TAILLE_MAX)
+            .unwrap_or(true)
+        {
+            continue;
+        }
+        let Ok(octets) = std::fs::read(entree.path()) else {
+            continue;
+        };
+        // Un octet nul au début : fichier binaire, rien à y lire.
+        if octets.iter().take(8192).any(|&o| o == 0) {
+            continue;
+        }
+        let texte = String::from_utf8_lossy(&octets);
+        for (n, ligne) in texte.lines().enumerate() {
+            if !re.is_match(ligne) {
+                continue;
+            }
+            if lignes.len() >= RECHERCHE_LIGNES_MAX {
+                tronque = true;
+                break;
+            }
+            let extrait: String = ligne.trim_end().chars().take(300).collect();
+            lignes.push(format!("{relatif}:{}:{extrait}", n + 1));
+        }
+    }
+
+    if chemins.is_empty() && lignes.is_empty() {
+        return ToolResult {
+            ok: false,
+            output: format!("no matches found (searched {parcourus} files by path and content)"),
+            artifact: None,
+        };
+    }
+    let mut sortie = String::new();
+    if !chemins.is_empty() {
+        sortie.push_str("files whose path matches:\n");
+        for c in &chemins {
+            sortie.push_str(c);
+            sortie.push('\n');
+        }
+    }
+    if !lignes.is_empty() {
+        if !sortie.is_empty() {
+            sortie.push('\n');
+        }
+        sortie.push_str("matching lines (path:line:text):\n");
+        for l in &lignes {
+            sortie.push_str(l);
+            sortie.push('\n');
+        }
+    }
+    if tronque {
+        sortie.push_str("\n(results truncated — narrow the pattern or pass a glob)\n");
+    }
+    ToolResult {
+        ok: true,
+        output: sortie,
+        artifact: None,
     }
 }
 
@@ -1243,6 +1555,142 @@ pub fn ollama_tools_json(specs: &[ToolSpec]) -> serde_json::Value {
 
 #[cfg(test)]
 mod tests {
+
+    fn hors(commande: &str, racine: &std::path::Path) -> Option<String> {
+        super::hors_du_projet(
+            "run_command",
+            &serde_json::json!({ "command": commande }),
+            racine,
+        )
+    }
+
+    #[test]
+    fn une_commande_qui_ecrit_hors_du_projet_est_reperee() {
+        let dossier = std::env::temp_dir().join(format!("locaryn-hors-{}", uuid::Uuid::new_v4()));
+        let racine = dossier.join("projet");
+        std::fs::create_dir_all(&racine).unwrap();
+        let autre = dossier.join("autre");
+        let autre = autre.display();
+
+        // Ce qui reste dans le projet passe.
+        for ok in [
+            "ls -la",
+            "python -m pytest -q 2>&1",
+            "cp todo.py sauvegarde.py",
+            "cd sous && touch a.txt",
+            "cat /etc/os-release",
+            "cp /etc/hosts copie.txt",
+            "echo x > /dev/null",
+            "grep -r foo . | head -5",
+            "rm -rf build",
+        ] {
+            assert_eq!(hors(ok, &racine), None, "{ok}");
+        }
+        // Ce qui écrit ailleurs est repéré.
+        for ko in [
+            format!("cd {autre} && python -m pytest"),
+            format!("cp todo.py {autre}/todo.py"),
+            format!("echo x > {autre}/f.txt"),
+            format!("echo x >>{autre}/f.txt"),
+            "rm -rf ../voisin".to_string(),
+            "cd .. && touch fichier".to_string(),
+            format!("mkdir -p '{autre}/a b'"),
+            "touch ~/note.txt".to_string(),
+        ] {
+            assert!(hors(&ko, &racine).is_some(), "{ko}");
+        }
+        // Un autre outil n'est pas concerné.
+        assert_eq!(
+            super::hors_du_projet(
+                "read_file",
+                &serde_json::json!({ "command": "rm -rf /" }),
+                &racine
+            ),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&dossier);
+    }
+
+    #[test]
+    fn hors_du_projet_redemande_meme_en_autonome() {
+        let racine = std::env::temp_dir();
+        let spec = super::builtin_tools()
+            .into_iter()
+            .find(|t| t.name == "run_command")
+            .unwrap();
+        let ctx = super::ToolContext {
+            project_id: uuid::Uuid::nil(),
+            project_path: racine.join("projet-autonome"),
+            trust: locaryn_shared_types::TrustLevel::Autonomous,
+            session_id: uuid::Uuid::nil(),
+            remote_target: None,
+        };
+        let decision = |cmd: &str| {
+            super::approval_decision(&super::ApprovalInput {
+                spec: &spec,
+                args: &serde_json::json!({ "command": cmd }),
+                ctx: &ctx,
+                agent_reason: None,
+            })
+        };
+        assert!(!decision("ls").needs_user_consent);
+        let ailleurs = decision("rm -rf ../autre");
+        assert!(ailleurs.needs_user_consent);
+        assert!(ailleurs.reason.contains("hors du projet"));
+    }
+
+    #[tokio::test]
+    async fn search_trouve_un_fichier_par_son_nom_et_respecte_gitignore() {
+        let racine = std::env::temp_dir().join(format!("locaryn-search-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(racine.join("src")).unwrap();
+        std::fs::create_dir_all(racine.join("build")).unwrap();
+        std::fs::write(
+            racine.join("test_todo.py"),
+            "from todo import ListeTaches\n",
+        )
+        .unwrap();
+        std::fs::write(
+            racine.join("src/calc.py"),
+            "def Moyenne(x):\n    return 0\n",
+        )
+        .unwrap();
+        std::fs::write(racine.join("build/test_todo.py"), "copie\n").unwrap();
+        std::fs::write(racine.join(".gitignore"), "build/\n").unwrap();
+
+        let r = super::exec_search(&serde_json::json!({ "pattern": "test_todo" }), &racine).await;
+        assert!(r.ok, "{}", r.output);
+        assert!(
+            r.output.contains("files whose path matches:\ntest_todo.py"),
+            "{}",
+            r.output
+        );
+        assert!(
+            !r.output.contains("build/"),
+            "gitignore respecté : {}",
+            r.output
+        );
+
+        // Casse intelligente : en minuscules, la casse est ignorée.
+        let r = super::exec_search(&serde_json::json!({ "pattern": "moyenne" }), &racine).await;
+        assert!(
+            r.output.contains("src/calc.py:1:def Moyenne(x):"),
+            "{}",
+            r.output
+        );
+        let r = super::exec_search(
+            &serde_json::json!({ "pattern": "moyenne(", "glob": "*.md" }),
+            &racine,
+        )
+        .await;
+        assert!(
+            !r.ok,
+            "motif invalide cherché tel quel, filtré par glob : {}",
+            r.output
+        );
+
+        let _ = std::fs::remove_dir_all(&racine);
+    }
+
     /// Une seule definition : `builtin_tools` reprend `question_tool`, et la
     /// boucle peut l'offrir seule hors d'un projet. Deux specs divergentes
     /// donneraient au modele une description differente selon qu'un projet est

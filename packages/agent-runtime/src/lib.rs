@@ -182,7 +182,8 @@ pub fn tool_discipline_prompt() -> String {
      Some tools may be available to read or change files in a project. Use them only when the \
      request is actually about files or code:\n\
      - When you do use a tool: never guess a file's contents — call `read_file`; never assume \
-       the layout — call `search`; use paths relative to the project root. If a file is \
+       the layout — call `search` (it matches file names as well as contents); use paths \
+       relative to the project root and stay inside it. If a file is \
        missing, the tool says so — do not invent it. Never claim you cannot do something a \
        listed tool does — call it.\n\
      - When the request is not about files or code, answer it directly. Do not turn an \

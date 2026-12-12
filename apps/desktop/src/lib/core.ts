@@ -278,6 +278,8 @@ export interface ToolApprovalRequest {
   diff: string | null;
   /** True if the call crosses the machine boundary. Drives the banner. */
   is_remote: boolean;
+  /** Chemin hors du projet que la commande modifierait : redemandé à chaque fois. */
+  hors_projet?: string | null;
 }
 
 /** What the frontend sends back to `approve_tool_call` IPC. */
@@ -1295,6 +1297,7 @@ export type StreamEvent =
       reason: string;
       diff: string | null;
       is_remote: boolean;
+      hors_projet?: string | null;
     }
   | { type: "tool_result"; call_id: string; ok: boolean; output: string }
   | { type: "artifact"; artifact_id: string; kind: string; path: string }

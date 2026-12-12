@@ -43,6 +43,10 @@ pub enum StreamEvent {
         /// True when this call crosses the machine boundary (SSH, MCP HTTP,
         /// network-aware extensions). Drives an extra banner in the modal.
         is_remote: bool,
+        /// Le chemin hors du projet que la commande modifierait. Un accord
+        /// automatique (`--yes`, « toujours ») ne vaut pas pour elle.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hors_projet: Option<String>,
     },
     ToolResult {
         call_id: String,
