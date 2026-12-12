@@ -61,6 +61,32 @@ ignore = [
     "RUSTSEC-2026-0367",
     "RUSTSEC-2026-0368",
     "RUSTSEC-2026-0369",
+    # RUSTSEC-2026-0429 / 0545 / 0548 — même copie de zip 4.6.1, celle de
+    # tauri-plugin-updater : symlink à taille démesurée dans `extract`, code
+    # d'authentification AES non vérifié, noms du `ZipStreamReader`. Même
+    # raisonnement que ci-dessus (paquet signé vérifié avant lecture), et
+    # l'updater n'ouvre ni entrée AES ni flux `ZipStreamReader`. L'updater
+    # 2.12, passé à zip 9, demande Rust 1.90 : à retirer avec cette montée.
+    "RUSTSEC-2026-0429",
+    "RUSTSEC-2026-0545",
+    "RUSTSEC-2026-0548",
+    # RUSTSEC-2026-0459 — SQLite < 3.54 (embarqué par libsqlite3-sys 0.30, via
+    # sqlx 0.8) peut rendre de la mémoire non initialisée quand on ouvre une
+    # base avec un fichier `-wal` forgé à côté. Locaryn n'ouvre que ses propres
+    # bases, dans son dossier de données : un attaquant capable d'y écrire a
+    # déjà la main sur le compte. Le correctif passe par sqlx 0.9, qui exige
+    # Rust 1.94 : à retirer avec cette montée.
+    "RUSTSEC-2026-0459",
+    # RUSTSEC-2026-0495 — le serveur d'agent SSH de russh ignore la contrainte
+    # « confirmer » (`ssh-add -c`). Locaryn est client SSH et ne lance aucun
+    # serveur d'agent (`russh::keys::agent::server` n'est pas utilisé) : non
+    # concerné. russh 0.65, corrigé, exige Rust 1.89 : à retirer avec la
+    # montée de version.
+    "RUSTSEC-2026-0495",
+    # RUSTSEC-2026-0543 — chrono n'est plus maintenu ; aucun correctif publié,
+    # aucune faille connue. Il traverse onze crates et sqlx (fonctionnalité
+    # `chrono`) : le remplacer par `jiff` ou `time` est un chantier à part.
+    "RUSTSEC-2026-0543",
 ]
 # Portée du contrôle des paquets non maintenus : `workspace` ne signale que
 # nos dépendances directes. `all` remonterait des transitives sur lesquelles
