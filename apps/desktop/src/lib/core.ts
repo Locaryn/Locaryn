@@ -312,6 +312,8 @@ export interface ToolApprovalRequest {
   is_remote: boolean;
   /** Une installation : le niveau Autonome la demande quand même. */
   installation?: boolean;
+  /** Chemin hors du projet que la commande modifierait : redemandé à chaque fois. */
+  hors_projet?: string | null;
 }
 
 /** What the frontend sends back to `approve_tool_call` IPC. */
@@ -1447,6 +1449,7 @@ export type StreamEvent =
       diff: string | null;
       is_remote: boolean;
       installation?: boolean;
+      hors_projet?: string | null;
     }
   | { type: "tool_result"; call_id: string; ok: boolean; output: string }
   /** Ce qu'un outil d'extension écrit pendant qu'il tourne, au fil de l'eau. */

@@ -1588,6 +1588,7 @@ ${d.texte}`
         diff: ev.diff,
         is_remote: ev.is_remote,
         installation: ev.installation === true,
+        hors_projet: ev.hors_projet ?? null,
       });
       // Une bannière du système, parce que c'est le seul cas où ne pas
       // prévenir **arrête le travail** : l'agent reste garé tant que personne
