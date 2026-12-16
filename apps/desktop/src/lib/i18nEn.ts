@@ -1181,6 +1181,8 @@ export const EN_EXACT: Record<string, string> = {
   "Mode aperçu navigateur : la mise à jour automatique est désactivée.":
     "Browser preview mode: automatic update is disabled.",
   "Mode de connexion": "Connection mode",
+  "Mode économe : activé, il retire aussi l'instantané du projet joint à chaque message (liste et contenu des petits fichiers). Moins de jetons par requête sur un gros projet, mais davantage d'allers-retours.":
+    "Saving mode: when on, it also drops the project snapshot attached to each message (file list and small files' contents). Fewer tokens per request on a large project, but more round trips.",
   "Mode sans limite — responsabilité": "Unlimited mode — responsibility",
   "Modifications non enregistrées.": "Unsaved changes.",
   "Module complet avec intégration UI, slots déclaratifs et moteurs IA":

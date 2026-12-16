@@ -75,6 +75,47 @@ Contrairement aux solutions cloisonnées ou dépendantes du cloud propriétaire,
 
 ---
 
+## 📈 Banc d'essai du harness
+
+Le harness, c'est la boucle qui fait travailler le modèle : ce qu'on lui envoie, les outils qu'il peut appeler, et la façon dont il enchaîne les étapes. On le mesure avec un banc reproductible, dans [`scripts/banc-harness/`](scripts/banc-harness/) :
+
+- 4 petites tâches Python : corriger un bug, écrire une fonction, renommer dans tout un paquet, créer un module à partir de rien ;
+- 3 essais par tâche, avec le même modèle (`nemotron-3.5-lightning-30b-a3b` sur NVIDIA NIM) ;
+- les tests d'origine sont remis en place après chaque essai : un agent qui réécrit les tests ne compte pas comme une réussite.
+
+### Locaryn face à OpenCode (11/12/2026)
+
+| | Locaryn | OpenCode |
+| :--- | :---: | :---: |
+| Réussite | 11/12 | 11/12 |
+| Durée médiane par tâche | **20,0 s** | 22,4 s |
+| Requêtes par tâche | 11,2 | **7,8** |
+| Jetons en entrée par tâche | **25 816** | 67 101 |
+| Jetons en sortie par tâche | **2 756** | 3 736 |
+
+Locaryn envoyait déjà 2,6 fois moins de contexte, mais faisait plus d'allers-retours. Son seul échec est une erreur 502 de l'API au bout de 1,6 s, pas une erreur du modèle.
+
+### Les deux modes de Locaryn (16/12/2026)
+
+Depuis, Locaryn a deux modes :
+
+- **Par défaut**, chaque message part avec un instantané du projet : la liste des fichiers, puis le contenu des petits fichiers. Sa taille est bornée à un huitième de la fenêtre du modèle, et à 8 000 jetons au plus. L'instantané n'est envoyé que si le projet permet de lire sans demander (Confiance, Autonome ou Sans limite) : en « Prudent », chaque lecture attend l'accord de la personne, et l'instantané passerait par-dessus. Le modèle est aussi invité à grouper dans une même réponse les appels qui ne dépendent pas les uns des autres.
+- **Le mode économe** (réglage « Alléger les outils ») n'envoie pas l'instantané : le modèle découvre le projet lui-même avec `search` et `read_file`.
+
+| | Par défaut | Mode économe |
+| :--- | :---: | :---: |
+| Réussite | 12/12 | 12/12 |
+| Allers-retours de l'agent par tâche | **5,8** | 9,8 |
+| Jetons en entrée par tâche | **25 804** | 42 610 |
+| Jetons en sortie par tâche | 4 416 | **2 348** |
+| Durée médiane par tâche | 21,5 s | 21,0 s |
+
+Le mode par défaut fait 41 % d'allers-retours en moins, et consomme aussi 39 % de jetons en moins : chaque requête évitée est une relecture de l'historique en moins. Sur ces petits projets, l'instantané pèse quelques centaines de jetons. Le mode économe ne devient intéressant que sur un gros projet, où l'instantané atteint son plafond et repartirait à chaque requête.
+
+Ce que ces chiffres ne disent pas : l'échantillon est petit (12 essais par série), et la durée dépend surtout de la latence de l'API. Les deux tableaux ne viennent pas de la même version de Locaryn, ils ne se comparent donc pas ligne à ligne. Le détail de chaque essai est dans [`scripts/banc-harness/RESULTATS.md`](scripts/banc-harness/RESULTATS.md).
+
+---
+
 ## 🏛 Architecture Unifiée
 
 ```

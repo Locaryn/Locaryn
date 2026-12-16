@@ -456,6 +456,33 @@ pub async fn run_openai_tool_loop(
     // L'état de l'hôte suit le message du tour, jamais l'invite système : le
     // début du prompt reste en cache quand la page change.
     let message = message_avec_etat(&input.message, page_ouverte.as_ref(), &all_tools, &differes);
+    // Ce que le modèle voit du projet avant son premier appel : moins de
+    // `search` et de `read_file`, donc moins d'allers-retours. Le mode économe
+    // (« Alléger les outils ») s'en passe. Seulement si lire est permis sans
+    // demander : en « Prudent », chaque lecture attend l'accord de la
+    // personne, et l'instantané passerait par-dessus.
+    let lecture_libre = all_tools
+        .iter()
+        .find(|t| t.name == "read_file")
+        .is_some_and(|t| !crate::tools::requires_approval(t, trust));
+    let instantane = match (&input.project_path, input.trim_tools) {
+        (Some(racine), false) if lecture_libre => {
+            match crate::apercu_projet::budget_octets(contexte_serveur) {
+                Some(budget) => {
+                    let racine = racine.clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::apercu_projet::instantane(&racine, budget)
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                }
+                None => None,
+            }
+        }
+        _ => None,
+    };
+    let message = crate::apercu_projet::joindre(&message, instantane.as_deref());
     // OpenAI vision: images go in `content` as an array of parts.
     let user_content: serde_json::Value = if input.images.is_empty() {
         serde_json::json!(message)

@@ -70,7 +70,8 @@ pub struct AssistanceConfig {
     /// Alléger les outils offerts au modèle quand ils pèsent dans sa fenêtre
     /// (descriptions raccourcies, outils sans rapport avec la demande
     /// retirés). Désactivé par défaut : le modèle reçoit tous les outils de
-    /// ses connecteurs et sait ce qu'il a à disposition.
+    /// ses connecteurs et sait ce qu'il a à disposition. Activé, il coupe
+    /// aussi l'instantané du projet joint à chaque message (mode économe).
     #[serde(default)]
     pub trim_tools: bool,
     /// Couper l'apprentissage automatique de la mémoire. Faux par défaut : le

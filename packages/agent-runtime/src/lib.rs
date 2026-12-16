@@ -3,6 +3,7 @@
 //! tool dispatch, approval gating, and streaming. The skeleton defines the
 //! interfaces so other crates can compile against them.
 
+pub mod apercu_projet;
 pub mod approval;
 pub mod approval_gate;
 pub mod arg_schema;
@@ -141,7 +142,8 @@ pub struct AgentInput {
     pub gpu: Option<gpu::GpuArbiterHandle>,
     /// Alléger les outils offerts dès qu'ils pèsent dans la fenêtre (réglage
     /// « Alléger les outils », pour les petits modèles). Faux par défaut :
-    /// le modèle reçoit tous les outils de ses connecteurs.
+    /// le modèle reçoit tous les outils de ses connecteurs. Vrai coupe aussi
+    /// l'instantané du projet ([`apercu_projet`]) : le mode économe.
     pub trim_tools: bool,
     /// Outils garantis : toujours offerts, allégés au besoin mais jamais
     /// différés derrière `charger_outils` — ceux d'un connecteur désigné par
@@ -200,6 +202,9 @@ pub fn tool_discipline_prompt() -> String {
        relative to the project root and stay inside it. If a file is \
        missing, the tool says so — do not invent it. Never claim you cannot do something a \
        listed tool does — call it.\n\
+     - Batch independent calls: when several tool calls do not depend on each other's \
+       results (reading several files, editing several files), make them all in the same \
+       response instead of one per turn. Every turn costs a full round trip.\n\
      - When the request is not about files or code, answer it directly. Do not turn an \
        ordinary question into a file operation, and do not mention the tools.\n\n\
      Pick the lightest tool that does the job:\n\
