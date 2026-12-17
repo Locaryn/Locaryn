@@ -160,6 +160,16 @@ release/
 └── locaryn-servers-<variant>-<target>.tar.gz  # or .zip on Windows
 ```
 
+## Diagnostics (Windows)
+
+`scripts\windows\traquer-consoles.ps1` finds where flashing console (CMD) windows come from. It records every console window that appears, even for a few milliseconds, with the process that owns it and its whole parent chain, and it lists every program started by Locaryn or a morph. It changes nothing; the report goes to `%TEMP%`.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\windows\traquer-consoles.ps1 -Secondes 120
+```
+
+Start Locaryn while it runs. Run it as administrator to also catch processes that live only a few milliseconds.
+
 ## Known limitations
 
 - Cross-compilation is not supported; build on each target OS for native artifacts (Windows `.exe`/`.msi`, Linux `.deb`/`.AppImage`, macOS `.app`/`.dmg`).

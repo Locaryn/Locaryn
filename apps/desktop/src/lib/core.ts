@@ -6,6 +6,7 @@
 // tested without the Rust shell. The active mode is exposed as `coreMode`.
 
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { demanderConfirmation, empreinteDemandee } from "./confirmEmpreinte";
 
 export type TrustLevel = "trusted" | "autonomous" | "unrestricted" | "untrusted" | "sandbox";
 export type ConnectionMode = "auto" | "remote" | "local";
@@ -311,6 +312,8 @@ export interface ToolApprovalRequest {
   is_remote: boolean;
   /** Une installation : le niveau Autonome la demande quand même. */
   installation?: boolean;
+  /** Chemin hors du projet que la commande modifierait : redemandé à chaque fois. */
+  hors_projet?: string | null;
 }
 
 /** What the frontend sends back to `approve_tool_call` IPC. */
@@ -863,6 +866,8 @@ export interface ServerStatus {
   url: string;
   accounts: number;
   fingerprint: string | null;
+  /** Empreinte de l'autorité, à comparer depuis un autre PC. */
+  authority_fingerprint?: string | null;
   /** Why it cannot start right now, if it cannot. */
   blocker: string | null;
 }
@@ -1347,6 +1352,28 @@ export interface HfModelSelection {
   label?: string | null;
 }
 
+/** Une entrée du coffre : ce qui s'affiche d'un secret, jamais sa valeur. */
+export interface CoffreEntree {
+  id: string;
+  nature: string;
+  debut: string;
+  longueur: number;
+  ajoute: number;
+}
+
+/** Issue d'une vérification d'identité (Windows Hello). */
+export type Verification = "verifiee" | "refusee" | "indisponible";
+
+/** MLX sur un Mac à puce Apple. */
+export interface MlxEtat {
+  disponible: boolean;
+  installe: boolean;
+  /** Jeton du moteur (`ext:mlx`). */
+  moteur: string;
+  memoireGpuGo: number;
+  conseilles: { repo: string; nom: string; taille_go: number; usage: string }[];
+}
+
 /** State of the managed llama.cpp runtime. */
 /**
  * Un moteur d'inférence : le runtime intégré, ou celui qu'une extension
@@ -1444,6 +1471,7 @@ export type StreamEvent =
       diff: string | null;
       is_remote: boolean;
       installation?: boolean;
+      hors_projet?: string | null;
     }
   | { type: "tool_result"; call_id: string; ok: boolean; output: string }
   /** Ce qu'un outil d'extension écrit pendant qu'il tourne, au fil de l'eau. */
@@ -2586,6 +2614,18 @@ export interface CoreApi {
   stopInferenceEngine(engine: string): Promise<void>;
   /** La fin du journal d'un moteur d'extension — pourquoi il n'a pas démarré. */
   inferenceEngineLog(engine: string, lines?: number): Promise<string>;
+  /** Demander au système de vérifier l'identité (Windows Hello). */
+  verifierIdentite(raison: string): Promise<Verification>;
+  /** Ranger un secret au trousseau du système. */
+  coffreGarder(valeur: string, nature: string): Promise<CoffreEntree>;
+  coffreListe(): Promise<CoffreEntree[]>;
+  /** La valeur d'un secret, après vérification ; `null` si refusée. */
+  coffreReveler(id: string): Promise<string | null>;
+  coffreOublier(id: string): Promise<void>;
+  /** MLX sur ce Mac : possible, installé, modèles conseillés. */
+  mlxEtat(): Promise<MlxEtat>;
+  /** Installer MLX (Python privé + mlx-lm), étape par étape. */
+  mlxInstaller(onEtape?: (texte: string) => void): Promise<void>;
   /** Status of the managed llama.cpp runtime (installed / up to date). */
   llamaRuntimeStatus(): Promise<LlamaRuntimeStatus>;
   /** Download + install the pinned llama.cpp runtime, streaming progress. */
@@ -2614,6 +2654,7 @@ export interface CoreApi {
     adresse: string,
     identifiant: string,
     motDePasse: string,
+    empreinte?: string,
   ): Promise<ServeurModeles>;
   serveurModelesRetirer(id: string): Promise<void>;
   /** Enregistrer une clé dans le trousseau du système. Elle n'en ressort pas. */
@@ -3020,8 +3061,22 @@ const tauriCore: CoreApi = {
   revokeApiKey: (id) => invoke<void>("revoke_api_key", { id }),
   provisioning: () => invoke<Provisioning | null>("provisioning"),
 
-  signIn: (serverUrl, username, password) =>
-    invoke<ServerSession>("sign_in", { serverUrl, username, password }),
+  signIn: async (serverUrl, username, password) => {
+    const essai = (empreinte: string | null) =>
+      invoke<ServerSession>("sign_in", { serverUrl, username, password, empreinte });
+    try {
+      return await essai(null);
+    } catch (e) {
+      // Premier contact avec un serveur saisi à la main : comparer son
+      // empreinte avant que le mot de passe parte.
+      const empreinte = empreinteDemandee(e);
+      if (!empreinte) throw e;
+      if (!(await demanderConfirmation(empreinte))) {
+        throw new Error("Connexion annulée : l'empreinte n'a pas été confirmée.");
+      }
+      return essai(empreinte);
+    }
+  },
   announcePairing: (serverUrl, deviceLabel) =>
     invoke<boolean>("announce_pairing", { serverUrl, deviceLabel }),
   confirmPairing: (serverUrl, pairingCode, deviceLabel) =>
@@ -3231,6 +3286,17 @@ const tauriCore: CoreApi = {
   stopInferenceEngine: (engine) => invoke<void>("stop_inference_engine", { engine }),
   inferenceEngineLog: (engine, lines) =>
     invoke<string>("inference_engine_log", { engine, lines: lines ?? null }),
+  verifierIdentite: (raison) => invoke<Verification>("verifier_identite", { raison }),
+  coffreGarder: (valeur, nature) => invoke<CoffreEntree>("coffre_garder", { valeur, nature }),
+  coffreListe: () => invoke<CoffreEntree[]>("coffre_liste"),
+  coffreReveler: (id) => invoke<string | null>("coffre_reveler", { id }),
+  coffreOublier: (id) => invoke<void>("coffre_oublier", { id }),
+  mlxEtat: () => invoke<MlxEtat>("mlx_etat"),
+  mlxInstaller: (onEtape) => {
+    const chan = new Channel<string>();
+    chan.onmessage = (t) => onEtape?.(t);
+    return invoke<void>("mlx_installer", { onEtape: chan });
+  },
   llamaRuntimeStatus: () => invoke<LlamaRuntimeStatus>("llama_runtime_status"),
   setupLlamaRuntime: (variant, onProgress) => {
     const chan = new Channel<{
@@ -3256,8 +3322,13 @@ const tauriCore: CoreApi = {
   checkModelFit: (model) => invoke<ModelFit>("check_model_fit", { model }),
   cloudProviders: () => invoke<CloudProvider[]>("cloud_providers"),
   serveursModeles: () => invoke<ServeurModeles[]>("serveurs_modeles"),
-  serveurModelesAjouter: (adresse, identifiant, motDePasse) =>
-    invoke<ServeurModeles>("serveur_modeles_ajouter", { adresse, identifiant, motDePasse }),
+  serveurModelesAjouter: (adresse, identifiant, motDePasse, empreinte) =>
+    invoke<ServeurModeles>("serveur_modeles_ajouter", {
+      adresse,
+      identifiant,
+      motDePasse,
+      empreinte: empreinte ?? null,
+    }),
   serveurModelesRetirer: (id) => invoke<void>("serveur_modeles_retirer", { id }),
   cloudProviderSetKey: (provider, key) => invoke<void>("cloud_provider_set_key", { provider, key }),
   cloudProviderClearKey: (provider) => invoke<void>("cloud_provider_clear_key", { provider }),
@@ -5875,6 +5946,29 @@ Contenu de démonstration, avec **du gras** et une liste :
   async inferenceEngineLog() {
     return "";
   },
+  async verifierIdentite() {
+    return "indisponible" as const;
+  },
+  async coffreGarder(valeur: string, nature: string) {
+    return { id: "demo", nature, debut: valeur.slice(0, 4), longueur: valeur.length, ajoute: 0 };
+  },
+  async coffreListe() {
+    return [];
+  },
+  async coffreReveler() {
+    return null;
+  },
+  async coffreOublier() {},
+  async mlxEtat() {
+    return {
+      disponible: false,
+      installe: false,
+      moteur: "ext:mlx",
+      memoireGpuGo: 0,
+      conseilles: [],
+    };
+  },
+  async mlxInstaller() {},
   async llamaRuntimeStatus() {
     return {
       installed: true,

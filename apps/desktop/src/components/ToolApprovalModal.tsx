@@ -140,7 +140,14 @@ export function ToolApprovalModal({
   // qui allait arriver.
   const installation =
     approval.reason.startsWith("Installation") || INSTALL_TOOLS.has(approval.tool);
-  const titre = installation ? "Installation à autoriser" : "Autorisation demandée";
+  // Une commande qui écrit hors du projet se décide à chaque fois : on ne
+  // propose pas de l'autoriser pour la session ou pour toujours.
+  const horsProjet = approval.hors_projet ?? null;
+  const titre = installation
+    ? "Installation à autoriser"
+    : horsProjet
+      ? "Commande hors du projet"
+      : "Autorisation demandée";
   // Ce qui s'installe, dit par son nom plutôt que par l'outil qui l'installe.
   const source =
     installation && approval.args && typeof approval.args === "object"
@@ -177,7 +184,9 @@ export function ToolApprovalModal({
     });
   }
 
-  const scopeOptions: RiskScope[] = ["once", "session", "project", "always"];
+  const scopeOptions: RiskScope[] = horsProjet
+    ? ["once"]
+    : ["once", "session", "project", "always"];
   const args = approval.diff ? null : readableArgs(approval.args);
   // Un risque critique exige une confirmation saisie, et un blocage dur montre
   // pourquoi : dans ces deux cas rien ne se replie.
@@ -210,6 +219,11 @@ export function ToolApprovalModal({
               <span className="locaryn-approval-level">{RISK_LABEL[approval.risk]}</span>
             )}
             {isRemote && <span className="locaryn-approval-level is-remote">Distant</span>}
+            {horsProjet && (
+              <span className="locaryn-approval-level is-remote" title={horsProjet}>
+                Hors projet
+              </span>
+            )}
           </div>
           <p className={`locaryn-approval-reason${expanded ? " is-open" : ""}`}>
             {installName ? (

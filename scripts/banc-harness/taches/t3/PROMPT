@@ -1,0 +1,1 @@
+Renomme la fonction calc_ttc en prix_ttc dans tout le package boutique, et ajoute-lui un paramètre taux (0.2 par défaut). L'ancien nom doit disparaître. Les tests de test_boutique.py doivent passer : lance-les pour vérifier.

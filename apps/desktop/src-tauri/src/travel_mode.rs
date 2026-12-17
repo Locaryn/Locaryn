@@ -20,6 +20,7 @@
 //! square; that is the entire interaction, and it is deliberate — every IP
 //! shown on screen is one the person has to understand, remember, or mistype.
 
+use crate::hote_local::AvecHote as _;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -121,7 +122,7 @@ async fn daemon(path: &str) -> Result<reqwest::RequestBuilder, String> {
     let cfg = locaryn_config::load(None).map_err(|e| e.to_string())?;
     let port = cfg.daemon.port;
     let client = crate::server_mode::client_local(std::time::Duration::from_secs(90))?;
-    Ok(client.get(format!("https://127.0.0.1:{port}{path}")))
+    Ok(client.get(format!("https://127.0.0.1:{port}{path}")).hote())
 }
 
 fn not_running() -> String {
@@ -158,6 +159,7 @@ pub async fn set_travel_mode(args: SetTravel) -> Result<TravelStatus, String> {
     let client = crate::server_mode::client_local(std::time::Duration::from_secs(90))?;
     let resp = client
         .post(format!("https://127.0.0.1:{port}/v1/travel"))
+        .hote()
         .json(&serde_json::json!({ "provider": args.provider }))
         .send()
         .await
@@ -360,6 +362,7 @@ pub async fn set_micro_model(model: Option<String>) -> Result<MicroModel, String
                 .post(format!(
                     "https://127.0.0.1:{port}/v1/assistance/micro-model"
                 ))
+                .hote()
                 .json(&serde_json::json!({ "model": choix }))
                 .send()
                 .await;
@@ -545,6 +548,7 @@ pub async fn reject_pairing() -> Result<bool, String> {
     let client = crate::server_mode::client_local(std::time::Duration::from_secs(30))?;
     let resp = client
         .post(format!("https://127.0.0.1:{port}/v1/pairing/reject"))
+        .hote()
         .send()
         .await
         .map_err(|_| not_running())?;
@@ -666,6 +670,7 @@ pub async fn merge_sessions(session_id: String, source_id: String) -> Result<(),
         .post(format!(
             "https://127.0.0.1:{port}/v1/sessions/{session_id}/merge"
         ))
+        .hote()
         .json(&serde_json::json!({ "source_id": source_id }))
         .send()
         .await
@@ -694,6 +699,7 @@ pub async fn run_composer_tool(tool: String, text: String) -> Result<String, Str
     let client = crate::server_mode::client_local(std::time::Duration::from_secs(180))?;
     let resp = client
         .post(format!("https://127.0.0.1:{port}/v1/tools/{tool}"))
+        .hote()
         .json(&serde_json::json!({ "text": text }))
         .send()
         .await

@@ -148,12 +148,39 @@ fn depuis_la_boucle_locale(req: &Request<Body>) -> bool {
 fn suivi_depuis_cette_machine(req: &Request<Body>) -> bool {
     let chemin = req.uri().path();
     let suivi = chemin.starts_with("/v1/sessions/") && chemin.ends_with("/live");
+    // La boucle seule ne prouve rien : le tunnel du mode voyage arrive de
+    // 127.0.0.1. Il faut aussi le secret de l'hôte (voir `crate::hote`).
     suivi
         && req.method() == axum::http::Method::GET
+        && crate::hote::est_hote(req.headers())
         && req
             .extensions()
             .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
             .is_some_and(|c| c.0.ip().to_canonical().is_loopback())
+}
+
+/// Ce qu'un compte « membre » ne peut pas faire : tout ce qui exécute un
+/// programme sur l'hôte (serveurs MCP, extensions, moteurs), l'expose
+/// (mode voyage), ou change sa configuration, son niveau de confiance et ses
+/// modèles pour tous. Lire et converser reste ouvert à chacun.
+///
+/// Sans cette liste, un membre — un proche appairé avec son téléphone —
+/// déclarait un serveur MCP, c'est-à-dire faisait lancer la commande de son
+/// choix sur la machine hôte, ou passait l'assistance en « tout autoriser ».
+fn reserve_admin(methode: &axum::http::Method, chemin: &str) -> bool {
+    use axum::http::Method;
+    let lecture = methode == Method::GET || methode == Method::HEAD;
+    chemin.starts_with("/v1/mcp/")
+        || chemin.starts_with("/v1/travel")
+        || (chemin.starts_with("/v1/supervisor/") && !lecture)
+        || (chemin.starts_with("/v1/extensions") && !lecture)
+        || chemin.starts_with("/v1/extensions/config")
+        || (chemin.starts_with("/v1/extensions/") && chemin.ends_with("/config"))
+        || (chemin.starts_with("/v1/cores") && !lecture)
+        || (chemin.starts_with("/v1/providers") && !lecture)
+        || (chemin.starts_with("/v1/assistance/") && !lecture)
+        || chemin == "/v1/models/pull"
+        || (chemin.starts_with("/v1/models/") && methode == Method::DELETE)
 }
 
 /// Extract a bearer token from the `Authorization` header — or from
@@ -250,6 +277,15 @@ pub async fn require_token(
     }
 
     match state.users.token_owner_with_id(&token).await {
+        Ok(Some((user, _, _)))
+            if user.role != Role::Admin && reserve_admin(req.method(), &chemin) =>
+        {
+            tracing::info!(user = %user.username, path = %chemin, "réservé à un administrateur");
+            interdit(
+                "admin_required",
+                "Réservé à un compte administrateur de ce serveur.",
+            )
+        }
         Ok(Some((user, kind, token_id))) => {
             if kind == TokenKind::Api {
                 // Une clé d'API ne sert que les modèles : confiée à un
@@ -582,6 +618,26 @@ pub async fn create_api_token(
             (
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({ "error": "token_issue_failed" })),
+            )
+                .into_response()
+        }
+    }
+}
+
+/// DELETE /v1/auth/session — se déconnecter : le jeton présenté cesse de
+/// valoir ici et maintenant, au lieu de rester valable 30 à 180 jours dans un
+/// fichier effacé.
+pub async fn revoke_current(State(state): State<Arc<AuthState>>, req: Request<Body>) -> Response {
+    let Some(token) = bearer(&req) else {
+        return unauthorised("Jeton manquant.");
+    };
+    match state.users.revoke_plaintext(&token).await {
+        Ok(r) => (StatusCode::OK, Json(serde_json::json!({ "revoked": r }))).into_response(),
+        Err(e) => {
+            tracing::error!(error = %e, "déconnexion impossible");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(serde_json::json!({ "error": "revoke_failed" })),
             )
                 .into_response()
         }
@@ -1073,6 +1129,29 @@ mod tests {
         assert_eq!(r.status(), StatusCode::FORBIDDEN);
         let r = create_api_token(State(etat), Some(axum::extract::Extension(admin)), corps()).await;
         assert_eq!(r.status(), StatusCode::CREATED);
+    }
+
+    #[test]
+    fn un_membre_ne_touche_pas_a_ce_qui_execute_ou_expose() {
+        use axum::http::Method;
+        let admin = |m: Method, p: &str| reserve_admin(&m, p);
+        assert!(admin(Method::POST, "/v1/mcp/servers"));
+        assert!(admin(Method::GET, "/v1/mcp/servers"));
+        assert!(admin(Method::POST, "/v1/travel"));
+        assert!(admin(Method::POST, "/v1/extensions/install"));
+        assert!(admin(Method::GET, "/v1/extensions/config"));
+        assert!(admin(Method::POST, "/v1/providers"));
+        assert!(admin(Method::POST, "/v1/assistance/default-trust"));
+        assert!(admin(Method::POST, "/v1/models/pull"));
+        assert!(admin(Method::DELETE, "/v1/models/qwen"));
+        assert!(admin(Method::POST, "/v1/supervisor/start"));
+        // Lire et converser reste ouvert.
+        assert!(!admin(Method::GET, "/v1/extensions"));
+        assert!(!admin(Method::GET, "/v1/providers"));
+        assert!(!admin(Method::GET, "/v1/supervisor/status"));
+        assert!(!admin(Method::POST, "/v1/sessions"));
+        assert!(!admin(Method::POST, "/v1/chat/completions"));
+        assert!(!admin(Method::GET, "/v1/projects"));
     }
 
     #[test]

@@ -273,6 +273,11 @@ export function ConnectorsSettings() {
             petits modèles, qui se perdent dans des listes de commandes. Pour retirer un outil
             précis, utilisez « Configurer » sur son connecteur.
           </p>
+          <p>
+            Mode économe : activé, il retire aussi l'instantané du projet joint à chaque message
+            (liste et contenu des petits fichiers). Moins de jetons par requête sur un gros projet,
+            mais davantage d'allers-retours.
+          </p>
         </div>
         <button
           type="button"

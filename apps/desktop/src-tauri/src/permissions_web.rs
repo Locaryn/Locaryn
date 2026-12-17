@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager};
 use crate::Core;
 
 /// L'événement reçu par l'interface.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const EVENEMENT: &str = "web-permission-request";
 const FICHIER: &str = "permissions-web.json";
 
@@ -72,6 +73,7 @@ fn ecrire(dossier: &Path, memoire: &Memoire) -> Result<(), String> {
 }
 
 /// La décision retenue pour cette origine et ce type, s'il y en a une.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn decision_retenue(app: &AppHandle, origine: &str, type_: &str) -> Option<bool> {
     let core = app.try_state::<Core>()?;
     lire(&core.data_dir)
@@ -92,6 +94,7 @@ fn retenir(app: &AppHandle, origine: &str, type_: &str, autoriser: bool) -> Resu
 /// `https://site.fr/page?x` → `https://site.fr`. Les pages de l'app elle-même
 /// (`tauri://`, `http://tauri.localhost`, le serveur de développement) n'ont
 /// pas d'origine à montrer : c'est Locaryn qui demande.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn origine_de(uri: &str) -> String {
     let Ok(url) = url::Url::parse(uri) else {
         return String::new();

@@ -28,12 +28,13 @@ mod routes;
 
 use std::collections::HashMap;
 mod acces_public;
-mod fournisseur_actif;
 mod adresse_locale;
 mod auth;
 mod chat_gpu;
 mod connexions;
+mod fournisseur_actif;
 mod frein_connexion;
+mod hote;
 mod live;
 mod media;
 mod mtls;
@@ -250,6 +251,11 @@ async fn main() -> anyhow::Result<()> {
         .data_dir
         .clone()
         .unwrap_or_else(locaryn_config::default_data_dir);
+    // Le secret de l'application de cette machine, renouvelé à chaque
+    // démarrage (voir `hote`).
+    if let Err(e) = hote::initialiser(&data_dir) {
+        tracing::warn!(error = %e, "secret de l'hôte impossible à écrire");
+    }
     let data_dir_for_tls = data_dir.clone();
     // The self-hosted web client lives under {data_dir}/web; the daemon serves
     // it on the same origin as the API (no CORS, no mixed content). When the
@@ -486,7 +492,8 @@ async fn main() -> anyhow::Result<()> {
         )
         .route(
             "/v1/extensions/:name/config",
-            post(routes::extensions::set_extension_config),
+            get(routes::extensions::get_one_extension_config)
+                .post(routes::extensions::set_extension_config),
         )
         .route(
             "/v1/extensions/:name/permissions",
@@ -642,6 +649,7 @@ async fn main() -> anyhow::Result<()> {
                 )
                 .route("/v1/auth/tokens/:id", delete(auth::revoke_token))
                 .route("/v1/auth/devices", get(connexions::appareils))
+                .route("/v1/auth/session", delete(auth::revoke_current))
                 .route("/v1/users", get(auth::list_users).post(auth::create_user))
                 .route("/v1/users/:id", delete(auth::delete_user))
                 .with_state(auth_state.clone()),
@@ -696,11 +704,22 @@ async fn main() -> anyhow::Result<()> {
         // with the separate self-signed certificate it rejected the handshake,
         // and the phone reported « le serveur ne répond pas » on every scan,
         // although the server was listening on the right address.
-        let names = vec![
+        let mut names = vec![
             "localhost".to_string(),
             "127.0.0.1".to_string(),
             local_ip_string(),
         ];
+        // Le nom de la machine et sa forme mDNS : « pc-salon » et
+        // « pc-salon.local » se saisissent plus facilement qu'une IP.
+        if let Some(machine) = std::env::var("COMPUTERNAME")
+            .or_else(|_| std::env::var("HOSTNAME"))
+            .ok()
+            .map(|h| h.trim().to_lowercase())
+            .filter(|h| !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        {
+            names.push(format!("{machine}.local"));
+            names.push(machine);
+        }
         // Le port Internet sert la même application ; il ne s'ouvre qu'au
         // premier code Internet demandé.
         port_strict::preparer(
@@ -956,8 +975,30 @@ async fn api_not_found() -> Response {
         .into_response()
 }
 
-async fn health(State(s): State<Arc<DaemonState>>) -> Json<Health> {
-    let active = s.storage.providers.active().await.ok().flatten();
+async fn health(State(s): State<Arc<DaemonState>>, headers: axum::http::HeaderMap) -> Json<Health> {
+    // Public pour la découverte, mais le modèle actif et son chemin (souvent
+    // le nom du compte Windows, l'adresse d'un fournisseur) ne vont qu'à qui
+    // est authentifié.
+    let jeton = headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| {
+            v.strip_prefix("Bearer ")
+                .or_else(|| v.strip_prefix("bearer "))
+        })
+        .map(str::trim)
+        .filter(|t| !t.is_empty());
+    let identifie = !s.auth_required
+        || hote::est_hote(&headers)
+        || match jeton {
+            Some(t) => s.users.user_for_token(t).await.ok().flatten().is_some(),
+            None => false,
+        };
+    let active = if identifie {
+        s.storage.providers.active().await.ok().flatten()
+    } else {
+        None
+    };
     let provider_summary = active.as_ref().map(|p| ProviderSummary {
         kind: p.kind,
         engine: p.engine.clone(),

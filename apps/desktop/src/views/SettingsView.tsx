@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AboutSettings } from "../components/AboutSettings";
 import { ApiKeysSettings } from "../components/ApiKeysSettings";
 import { CautionSettings } from "../components/CautionSettings";
+import { CoffreSettings } from "../components/CoffreSettings";
 import { ConnectionSettings } from "../components/ConnectionSettings";
 import { ConnectorsSettings } from "../components/ConnectorsSettings";
 import { DecisionSettings } from "../components/DecisionSettings";
@@ -668,7 +669,12 @@ export function SettingsView({
 
           {section === "phone" && <PhoneSimpleSettings />}
 
-          {section === "secrets" && <SecretsSettings />}
+          {section === "secrets" && (
+            <>
+              <SecretsSettings />
+              <CoffreSettings />
+            </>
+          )}
           {section === "storage" && <StorageSettings onOpenMarketplace={onOpenMarketplace} />}
 
           {section === "about" && <AboutSettings />}

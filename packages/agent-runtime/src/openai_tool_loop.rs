@@ -456,6 +456,33 @@ pub async fn run_openai_tool_loop(
     // L'état de l'hôte suit le message du tour, jamais l'invite système : le
     // début du prompt reste en cache quand la page change.
     let message = message_avec_etat(&input.message, page_ouverte.as_ref(), &all_tools, &differes);
+    // Ce que le modèle voit du projet avant son premier appel : moins de
+    // `search` et de `read_file`, donc moins d'allers-retours. Le mode économe
+    // (« Alléger les outils ») s'en passe. Seulement si lire est permis sans
+    // demander : en « Prudent », chaque lecture attend l'accord de la
+    // personne, et l'instantané passerait par-dessus.
+    let lecture_libre = all_tools
+        .iter()
+        .find(|t| t.name == "read_file")
+        .is_some_and(|t| !crate::tools::requires_approval(t, trust));
+    let instantane = match (&input.project_path, input.trim_tools) {
+        (Some(racine), false) if lecture_libre => {
+            match crate::apercu_projet::budget_octets(contexte_serveur) {
+                Some(budget) => {
+                    let racine = racine.clone();
+                    tokio::task::spawn_blocking(move || {
+                        crate::apercu_projet::instantane(&racine, budget)
+                    })
+                    .await
+                    .ok()
+                    .flatten()
+                }
+                None => None,
+            }
+        }
+        _ => None,
+    };
+    let message = crate::apercu_projet::joindre(&message, instantane.as_deref());
     // OpenAI vision: images go in `content` as an array of parts.
     let user_content: serde_json::Value = if input.images.is_empty() {
         serde_json::json!(message)
@@ -1609,11 +1636,48 @@ async fn post_json(
     body: &serde_json::Value,
     bearer: Option<&str>,
 ) -> Result<reqwest::Response, reqwest::Error> {
-    let mut req = client.post(url);
-    if let Some(t) = bearer {
-        req = req.bearer_auth(t);
+    // Un fournisseur en ligne renvoie parfois un 502 ou un 429 passager : la
+    // tâche s'arrêtait net au premier, là où la même requête passait une
+    // seconde plus tard. On renvoie deux fois, en respectant `Retry-After`.
+    // Un 500 n'est pas relancé : sur un moteur local, il dit le plus souvent
+    // une fenêtre pleine ou une entrée refusée, que renvoyer ne change pas.
+    let mut essai = 0u32;
+    loop {
+        let mut req = client.post(url);
+        if let Some(t) = bearer {
+            req = req.bearer_auth(t);
+        }
+        let resp = req.json(body).send().await?;
+        let status = resp.status().as_u16();
+        if essai >= RELANCES_PASSAGERES || !matches!(status, 429 | 502 | 503 | 504) {
+            return Ok(resp);
+        }
+        let attente = delai_de_relance(essai, resp.headers());
+        tracing::warn!(
+            status,
+            essai,
+            ?attente,
+            "refus passager du moteur — nouvel essai"
+        );
+        tokio::time::sleep(attente).await;
+        essai += 1;
     }
-    req.json(body).send().await
+}
+
+/// Nouveaux essais après un refus passager (429, 502, 503, 504).
+const RELANCES_PASSAGERES: u32 = 2;
+
+/// L'attente avant un nouvel essai : `Retry-After` s'il est donné (borné à
+/// dix secondes), sinon 1 s puis 3 s.
+fn delai_de_relance(essai: u32, entetes: &reqwest::header::HeaderMap) -> std::time::Duration {
+    let annonce = entetes
+        .get(reqwest::header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.trim().parse::<u64>().ok());
+    match annonce {
+        Some(s) => std::time::Duration::from_secs(s.min(10)),
+        None => std::time::Duration::from_secs(1 + 2 * u64::from(essai)),
+    }
 }
 
 /// Le moteur a refusé de traduire un schéma d'outil en grammaire
@@ -2164,6 +2228,66 @@ mod tests_annonce {
 
 #[cfg(test)]
 mod tests {
+
+    /// Un faux moteur qui répond, dans l'ordre, chacun des statuts donnés.
+    async fn moteur_qui_repond(
+        statuts: Vec<u16>,
+    ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let ecoute = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let adresse = format!(
+            "http://{}/v1/chat/completions",
+            ecoute.local_addr().unwrap()
+        );
+        let compte = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c = compte.clone();
+        tokio::spawn(async move {
+            for statut in statuts {
+                let Ok((mut flux, _)) = ecoute.accept().await else {
+                    return;
+                };
+                let mut tampon = [0u8; 4096];
+                let _ = flux.read(&mut tampon).await;
+                c.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let reponse = format!(
+                    "HTTP/1.1 {statut} X\r\nretry-after: 0\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{{}}"
+                );
+                let _ = flux.write_all(reponse.as_bytes()).await;
+            }
+        });
+        (adresse, compte)
+    }
+
+    #[tokio::test]
+    async fn un_refus_passager_est_relance() {
+        let (url, compte) = moteur_qui_repond(vec![502, 429, 200]).await;
+        let client = reqwest::Client::new();
+        let r = post_json(&client, &url, &serde_json::json!({}), None)
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 200);
+        assert_eq!(compte.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
+
+    #[tokio::test]
+    async fn une_erreur_franche_n_est_pas_relancee() {
+        let (url, compte) = moteur_qui_repond(vec![500, 200]).await;
+        let client = reqwest::Client::new();
+        let r = post_json(&client, &url, &serde_json::json!({}), None)
+            .await
+            .unwrap();
+        assert_eq!(r.status().as_u16(), 500);
+        assert_eq!(compte.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn le_delai_suit_retry_after_borne() {
+        let mut h = reqwest::header::HeaderMap::new();
+        assert_eq!(delai_de_relance(0, &h).as_secs(), 1);
+        assert_eq!(delai_de_relance(1, &h).as_secs(), 3);
+        h.insert(reqwest::header::RETRY_AFTER, "120".parse().unwrap());
+        assert_eq!(delai_de_relance(0, &h).as_secs(), 10);
+    }
     use super::*;
 
     fn outil(nom: &str) -> crate::tools::ToolSpec {

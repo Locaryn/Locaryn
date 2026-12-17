@@ -142,12 +142,21 @@ pub async fn serveur_modeles_ajouter(
     adresse: String,
     identifiant: String,
     mot_de_passe: String,
+    empreinte: Option<String>,
 ) -> Result<cloud::serveurs::ServeurModeles, String> {
     let h = host(&core);
     let ce_poste = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .unwrap_or_else(|_| "ce PC".into());
-    let s = cloud::serveurs::ajouter(&h, &adresse, &identifiant, &mot_de_passe, &ce_poste).await?;
+    let s = cloud::serveurs::ajouter(
+        &h,
+        &adresse,
+        &identifiant,
+        &mot_de_passe,
+        &ce_poste,
+        empreinte.as_deref(),
+    )
+    .await?;
     // Le catalogue tout de suite : le sélecteur s'ouvre plein.
     if let Ok(p) = cloud::find(&h, &s.id).await {
         if let Err(e) = cloud::models(&h, &p, true).await {
@@ -166,7 +175,7 @@ pub async fn serveur_modeles_ajouter(
 pub async fn serveur_modeles_retirer(core: State<'_, Core>, id: String) -> Result<(), String> {
     let h = host(&core);
     let actif = core.storage.providers.active().await.ok().flatten();
-    cloud::serveurs::retirer(&h, &id)?;
+    cloud::serveurs::retirer(&h, &id).await?;
     let servait = actif
         .as_ref()
         .and_then(locaryn_storage::repos::ProviderRepo::cloud_provider_of)
@@ -555,8 +564,11 @@ pub async fn cloud_provider_open_dashboard(
     }
 
     let mut command = if cfg!(target_os = "windows") {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", "", &url]);
+        // Pas `cmd /C start` : cmd lit `&`, `|` et `^` dans l'URL comme des
+        // opérateurs, et `https://x/?a=1&calc.exe` lançait un programme.
+        // L'ouvreur d'URL de Windows reçoit l'adresse telle quelle.
+        let mut c = std::process::Command::new("rundll32");
+        c.args(["url.dll,FileProtocolHandler", &url]);
         c
     } else if cfg!(target_os = "macos") {
         let mut c = std::process::Command::new("open");

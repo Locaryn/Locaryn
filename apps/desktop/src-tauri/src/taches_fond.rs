@@ -228,12 +228,18 @@ pub async fn cible_ponctuelle(core: &Core, provider: &str, model: &str) -> Resul
 async fn fournisseur_autorise(core: &Core, tache: Tache) -> Option<Cible> {
     for (fournisseur, reglages) in lire(&core.data_dir) {
         let a = reglages.pour(tache);
-        let Some(modele) = a.modele.as_deref().filter(|m| a.actif && !m.trim().is_empty()) else {
+        let Some(modele) = a
+            .modele
+            .as_deref()
+            .filter(|m| a.actif && !m.trim().is_empty())
+        else {
             continue;
         };
         match cible_ponctuelle(core, &fournisseur, modele).await {
             Ok(c) => return Some(c),
-            Err(e) => tracing::info!(%fournisseur, raison = %e, "fournisseur autorisé inutilisable"),
+            Err(e) => {
+                tracing::info!(%fournisseur, raison = %e, "fournisseur autorisé inutilisable")
+            }
         }
     }
     None
