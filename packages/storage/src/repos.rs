@@ -2114,9 +2114,9 @@ impl ExtensionRepo {
     }
 
     pub async fn list(&self) -> Result<Vec<ExtensionRecord>, StorageError> {
-        let rows = sqlx::query_as::<_, ExtensionRow>(&format!(
+        let rows = sqlx::query_as::<_, ExtensionRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {EXT_COLS} FROM extensions ORDER BY name ASC"
-        ))
+        )))
         .fetch_all(&self.pool)
         .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -2127,9 +2127,9 @@ impl ExtensionRepo {
     }
 
     pub async fn get(&self, id: Uuid) -> Result<Option<ExtensionRecord>, StorageError> {
-        let row = sqlx::query_as::<_, ExtensionRow>(&format!(
+        let row = sqlx::query_as::<_, ExtensionRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {EXT_COLS} FROM extensions WHERE id = ?"
-        ))
+        )))
         .bind(id.to_string())
         .fetch_optional(&self.pool)
         .await?;
@@ -2144,9 +2144,9 @@ impl ExtensionRepo {
         name: &str,
         scope: ExtensionScope,
     ) -> Result<Option<ExtensionRecord>, StorageError> {
-        let row = sqlx::query_as::<_, ExtensionRow>(&format!(
+        let row = sqlx::query_as::<_, ExtensionRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {EXT_COLS} FROM extensions WHERE name = ? AND scope = ?"
-        ))
+        )))
         .bind(name)
         .bind(scope_token(scope))
         .fetch_optional(&self.pool)
@@ -2164,9 +2164,9 @@ impl ExtensionRepo {
         let now = chrono::Utc::now().to_rfc3339();
         let mut tx = self.pool.begin().await?;
 
-        let existing = sqlx::query_as::<_, ExtensionRow>(&format!(
+        let existing = sqlx::query_as::<_, ExtensionRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {EXT_COLS} FROM extensions WHERE name = ? AND scope = ?"
-        ))
+        )))
         .bind(&new.name)
         .bind(scope_token(new.scope))
         .fetch_optional(&mut *tx)
@@ -2229,7 +2229,7 @@ impl ExtensionRepo {
                 "DELETE FROM extension_permissions \
                  WHERE extension_id = ? AND permission NOT IN ({placeholders})"
             );
-            let mut del = sqlx::query(&prune_sql).bind(id.to_string());
+            let mut del = sqlx::query(sqlx::AssertSqlSafe(prune_sql)).bind(id.to_string());
             for p in &requested {
                 del = del.bind(*p);
             }

@@ -103,20 +103,21 @@ impl FigureRepo {
     }
 
     pub async fn list(&self) -> Result<Vec<Figure>, StorageError> {
-        let rows = sqlx::query_as::<_, FigureRow>(&format!(
+        let rows = sqlx::query_as::<_, FigureRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLONNES} FROM figures ORDER BY lower(name)"
-        ))
+        )))
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.into_iter().map(Figure::from).collect())
     }
 
     pub async fn get(&self, id: &str) -> Result<Figure, StorageError> {
-        let row =
-            sqlx::query_as::<_, FigureRow>(&format!("SELECT {COLONNES} FROM figures WHERE id = ?"))
-                .bind(id)
-                .fetch_optional(&self.pool)
-                .await?;
+        let row = sqlx::query_as::<_, FigureRow>(sqlx::AssertSqlSafe(format!(
+            "SELECT {COLONNES} FROM figures WHERE id = ?"
+        )))
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await?;
         row.map(Figure::from)
             .ok_or_else(|| StorageError::NotFound(format!("figure {id}")))
     }
@@ -148,9 +149,9 @@ impl FigureRepo {
             ));
         }
 
-        let existante = sqlx::query_as::<_, FigureRow>(&format!(
+        let existante = sqlx::query_as::<_, FigureRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {COLONNES} FROM figures WHERE lower(name) = lower(?)"
-        ))
+        )))
         .bind(name)
         .fetch_optional(&self.pool)
         .await?;
@@ -182,9 +183,9 @@ impl FigureRepo {
         }
 
         let id = Uuid::new_v4().to_string();
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "INSERT INTO figures ({COLONNES}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        ))
+        )))
         .bind(&id)
         .bind(name)
         .bind(description)

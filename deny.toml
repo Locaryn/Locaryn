@@ -35,54 +35,9 @@ wildcards = "deny"
 # lever le blocage. Le laisser ici faisait échouer la CI sur la configuration
 # elle-même, pas sur une dépendance.
 yanked = "deny"
-# RUSTSEC-2023-0071 — « Marvin Attack » : récupération de clé par canal
-# temporel dans `rsa`. L'avis dit lui-même « No safe upgrade is available ».
-#
-# Le paquet arrive par la fonctionnalité `rsa` de russh, et retirer cette
-# fonctionnalité le fait bien disparaître de l'arbre — au prix de
-# l'authentification par clé RSA. Les clés `id_rsa` restent très répandues, en
-# entreprise notamment : les couper silencieusement casserait des connexions
-# qui fonctionnent aujourd'hui.
-#
-# Risque résiduel assumé : l'attaque exige de mesurer un grand nombre
-# d'opérations privées chronométrées sur la machine de l'utilisateur. À
-# réexaminer dès qu'un correctif amont existe, ou le jour où abandonner RSA
-# devient acceptable pour les utilisateurs.
+# RUSTSEC-2023-0071 (« Marvin Attack », rsa < 0.10) ne s'applique plus :
+# russh 0.66 tire rsa 0.10.
 ignore = [
-    "RUSTSEC-2023-0071",
-    # RUSTSEC-2026-0367 / 0368 / 0369 — `ZipArchive::extract` de zip < 9
-    # (bits SUID, liens symboliques hors du dossier). Nos crates sont en zip 9
-    # et n'appellent pas `extract` ; seule la copie de tauri-plugin-updater
-    # (zip 4.6.1, aucune 2.x corrigée) reste en 4.x. Elle n'ouvre que le
-    # paquet de mise à jour de Locaryn, dont la signature (minisign, clé de
-    # tauri.conf.json) est vérifiée avant toute extraction : une archive
-    # piégée devrait d'abord être signée par notre clé. À retirer dès qu'une
-    # version de l'updater passe à zip 9.
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
-    # RUSTSEC-2026-0429 / 0545 / 0548 — même copie de zip 4.6.1, celle de
-    # tauri-plugin-updater : symlink à taille démesurée dans `extract`, code
-    # d'authentification AES non vérifié, noms du `ZipStreamReader`. Même
-    # raisonnement que ci-dessus (paquet signé vérifié avant lecture), et
-    # l'updater n'ouvre ni entrée AES ni flux `ZipStreamReader`. L'updater
-    # 2.12, passé à zip 9, demande Rust 1.90 : à retirer avec cette montée.
-    "RUSTSEC-2026-0429",
-    "RUSTSEC-2026-0545",
-    "RUSTSEC-2026-0548",
-    # RUSTSEC-2026-0459 — SQLite < 3.54 (embarqué par libsqlite3-sys 0.30, via
-    # sqlx 0.8) peut rendre de la mémoire non initialisée quand on ouvre une
-    # base avec un fichier `-wal` forgé à côté. Locaryn n'ouvre que ses propres
-    # bases, dans son dossier de données : un attaquant capable d'y écrire a
-    # déjà la main sur le compte. Le correctif passe par sqlx 0.9, qui exige
-    # Rust 1.94 : à retirer avec cette montée.
-    "RUSTSEC-2026-0459",
-    # RUSTSEC-2026-0495 — le serveur d'agent SSH de russh ignore la contrainte
-    # « confirmer » (`ssh-add -c`). Locaryn est client SSH et ne lance aucun
-    # serveur d'agent (`russh::keys::agent::server` n'est pas utilisé) : non
-    # concerné. russh 0.65, corrigé, exige Rust 1.89 : à retirer avec la
-    # montée de version.
-    "RUSTSEC-2026-0495",
     # RUSTSEC-2026-0543 — chrono n'est plus maintenu ; aucun correctif publié,
     # aucune faille connue. Il traverse onze crates et sqlx (fonctionnalité
     # `chrono`) : le remplacer par `jiff` ou `time` est un chantier à part.

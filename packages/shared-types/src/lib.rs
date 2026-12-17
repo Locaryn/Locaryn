@@ -1081,7 +1081,7 @@ pub fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
     if s.is_empty() {
         return Ok(Vec::new());
     }
-    if s.len() % 4 != 0 {
+    if !s.len().is_multiple_of(4) {
         return Err("longueur base64 invalide (attendu un multiple de 4)".into());
     }
 
