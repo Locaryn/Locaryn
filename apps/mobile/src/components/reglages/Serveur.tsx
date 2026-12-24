@@ -73,8 +73,8 @@ export function Serveur({ status }: { status: MobileStatus | null }) {
         )}
       </LigneReglage>
       <p className="lo-note">
-        Pour en rejoindre un autre, déconnectez-vous puis scannez son code depuis l'écran de
-        connexion.
+        Pour en changer, déconnectez-vous : l'écran de connexion propose les serveurs déjà connus et
+        en ajoute d'autres.
       </p>
       <Notifications />
     </>

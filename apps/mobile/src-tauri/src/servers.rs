@@ -110,6 +110,16 @@ impl Store {
     pub fn active_server(&self) -> Option<&KnownServer> {
         self.active.as_ref().and_then(|k| self.get(k))
     }
+
+    /// Reprendre un serveur déjà connu. Un identifiant inconnu ne change rien :
+    /// le téléphone resterait sinon sans serveur actif.
+    pub fn choisir(&mut self, key_id: &str) -> Result<(), String> {
+        if self.get(key_id).is_none() {
+            return Err("Ce serveur n'est plus enregistré sur cet appareil.".into());
+        }
+        self.active = Some(key_id.to_string());
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -138,6 +148,17 @@ mod tests {
         s.upsert(server("k2"));
         assert_eq!(s.active.as_deref(), Some("k1"));
         assert_eq!(s.servers.len(), 2);
+    }
+
+    #[test]
+    fn on_reprend_un_serveur_connu_et_jamais_un_inconnu() {
+        let mut s = Store::default();
+        s.upsert(server("k1"));
+        s.upsert(server("k2"));
+        s.choisir("k2").unwrap();
+        assert_eq!(s.active.as_deref(), Some("k2"));
+        assert!(s.choisir("disparu").is_err());
+        assert_eq!(s.active.as_deref(), Some("k2"));
     }
 
     #[test]

@@ -163,7 +163,20 @@ impl LocarynClient {
         contenu: &str,
         questions: bool,
     ) -> Result<FluxReponse, SdkError> {
-        let corps = serde_json::json!({ "content": contenu, "questions": questions });
+        // Ses conversations sont celles du service : une réponse que rien ne
+        // garderait vaut moins qu'un refus.
+        self.envoyer(
+            session_id,
+            serde_json::json!({ "content": contenu, "questions": questions, "must_exist": true }),
+        )
+        .await
+    }
+
+    pub(crate) async fn envoyer(
+        &self,
+        session_id: &str,
+        corps: serde_json::Value,
+    ) -> Result<FluxReponse, SdkError> {
         let reponse = self
             .add_auth(
                 self.http

@@ -33,10 +33,6 @@ export function guetterInstallation(): void {
   });
 }
 
-export function ouvrirInvitation(): void {
-  installation.changer((i) => ({ ...i, ouverte: true }));
-}
-
 /** La réponse est retenue : la question ne revient pas d'elle-même. */
 export function fermerInvitation(): void {
   rememberDismissed();

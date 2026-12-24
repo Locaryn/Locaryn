@@ -3,6 +3,7 @@ import { useState } from "react";
 import { type FigureDraft, api } from "../../lib/core";
 import { useCoucheRetour } from "../../lib/navigation";
 import { Champ } from "../Champ";
+import { Confirmation } from "../Confirmation";
 import { Echec } from "../Lignes";
 import { Screen } from "../Screen";
 
@@ -12,16 +13,70 @@ type Props = {
   onFermer: () => void;
 };
 
+/** De quoi comparer deux brouillons ; un champ vidé vaut un champ jamais rempli. */
+const empreinte = (f: FigureDraft): string =>
+  JSON.stringify(f, (_cle, valeur: string | boolean | object | null) => valeur ?? "");
+
+type Poser = <K extends keyof FigureDraft>(cle: K) => (v: FigureDraft[K]) => void;
+
+function ChampsFigure({ c, poser }: { c: FigureDraft; poser: Poser }) {
+  return (
+    <>
+      <Champ nom="Nom" placeholder="relecteur" value={c.name} onChange={poser("name")} />
+      <Champ
+        nom="Description"
+        placeholder="Une phrase pour la retrouver"
+        value={c.description}
+        onChange={poser("description")}
+      />
+      <Champ
+        nom="Consignes"
+        aide="Ce que le modèle reçoit avant chaque conversation."
+        lignes={6}
+        value={c.instructions}
+        onChange={poser("instructions")}
+      />
+      <Champ
+        nom="Modèle"
+        placeholder="Celui de l'application"
+        value={c.model ?? ""}
+        onChange={poser("model")}
+      />
+      <Champ
+        nom="Ouverture"
+        aide="Une première phrase, envoyée d'office."
+        value={c.opening ?? ""}
+        onChange={poser("opening")}
+      />
+      <Champ
+        nom="Outils"
+        aide="Séparés par des virgules. Vide : tous ceux de l'application."
+        placeholder="generate_image, generate_speech"
+        autoCapitalize="none"
+        value={c.tools}
+        onChange={poser("tools")}
+      />
+      <LigneBascule
+        nom="Mémoire"
+        aide="La figure lit ce que le serveur retient de vous."
+        actif={c.usesMemory}
+        onChange={poser("usesMemory")}
+      />
+    </>
+  );
+}
+
 /** Écrire une figure, neuve ou non : un nom et des consignes suffisent. */
 export function EditeurFigure({ figure, onEnregistree, onFermer }: Props) {
   const [c, setC] = useState(figure);
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [abandon, setAbandon] = useState(false);
   const neuve = figure.name === "";
-  const poser = <K extends keyof FigureDraft>(cle: K) => {
-    return (v: FigureDraft[K]) => setC((avant) => ({ ...avant, [cle]: v }));
-  };
-  useCoucheRetour(true, onFermer);
+  const poser: Poser = (cle) => (v) => setC((avant) => ({ ...avant, [cle]: v }));
+  const quitter = () => (empreinte(c) === empreinte(figure) ? onFermer() : setAbandon(true));
+  // Le retour consomme sa couche : la demande la relâche, y renoncer la repose.
+  useCoucheRetour(!abandon, quitter);
 
   async function enregistrer() {
     setOccupe(true);
@@ -41,7 +96,7 @@ export function EditeurFigure({ figure, onEnregistree, onFermer }: Props) {
   }
 
   return (
-    <Screen title={neuve ? "Nouvelle figure" : figure.name} onBack={onFermer}>
+    <Screen title={neuve ? "Nouvelle figure" : figure.name} onBack={quitter}>
       <form
         className="lm-champs"
         onSubmit={(e) => {
@@ -49,46 +104,7 @@ export function EditeurFigure({ figure, onEnregistree, onFermer }: Props) {
           if (!occupe) void enregistrer();
         }}
       >
-        <Champ nom="Nom" placeholder="relecteur" value={c.name} onChange={poser("name")} />
-        <Champ
-          nom="Description"
-          placeholder="Une phrase pour la retrouver"
-          value={c.description}
-          onChange={poser("description")}
-        />
-        <Champ
-          nom="Consignes"
-          aide="Ce que le modèle reçoit avant chaque conversation."
-          lignes={6}
-          value={c.instructions}
-          onChange={poser("instructions")}
-        />
-        <Champ
-          nom="Modèle"
-          placeholder="Celui de l'application"
-          value={c.model ?? ""}
-          onChange={poser("model")}
-        />
-        <Champ
-          nom="Ouverture"
-          aide="Une première phrase, envoyée d'office."
-          value={c.opening ?? ""}
-          onChange={poser("opening")}
-        />
-        <Champ
-          nom="Outils"
-          aide="Séparés par des virgules. Vide : tous ceux de l'application."
-          placeholder="generate_image, generate_speech"
-          autoCapitalize="none"
-          value={c.tools}
-          onChange={poser("tools")}
-        />
-        <LigneBascule
-          nom="Mémoire"
-          aide="La figure lit ce que le serveur retient de vous."
-          actif={c.usesMemory}
-          onChange={poser("usesMemory")}
-        />
+        <ChampsFigure c={c} poser={poser} />
         {erreur && <Echec texte={erreur} />}
         <button
           type="submit"
@@ -99,6 +115,15 @@ export function EditeurFigure({ figure, onEnregistree, onFermer }: Props) {
           {neuve ? "Créer la figure" : "Enregistrer"}
         </button>
       </form>
+      {abandon && (
+        <Confirmation
+          titre="Abandonner les changements ?"
+          texte="Ce que vous avez écrit ne sera pas gardé."
+          action="Abandonner"
+          onConfirmer={async () => onFermer()}
+          onFermer={() => setAbandon(false)}
+        />
+      )}
     </Screen>
   );
 }

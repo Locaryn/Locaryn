@@ -50,6 +50,7 @@ export function FeuilleFigure(props: Props) {
         action="Retirer"
         onConfirmer={() => api.deleteFigure(figure.id).then(onRetiree)}
         onFermer={onFermer}
+        onRetour={() => setRetirer(false)}
       />
     );
   }

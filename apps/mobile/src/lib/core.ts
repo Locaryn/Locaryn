@@ -5,6 +5,8 @@ import { demoCore } from "./demo";
 import { signalerErreur, signalerReponse } from "./reachability";
 
 export interface MobileStatus {
+  /** L'identité du serveur : deux peuvent porter le même nom. */
+  server_key: string | null;
   server_name: string | null;
   travelling: boolean;
   signed_in: boolean;
@@ -17,6 +19,14 @@ export interface DiscoveredServer {
   ip: string;
   port: number;
   version?: string | null;
+}
+
+/** Un serveur que ce téléphone a déjà rejoint. */
+export interface ServeurConnu {
+  key_id: string;
+  name: string;
+  address: string;
+  active: boolean;
 }
 
 /** Une capacité reconnue par le serveur : id, label français, description. */
@@ -37,6 +47,24 @@ export interface ToolApprovalRequest {
   reason?: string;
   diff?: string;
   is_remote?: boolean;
+  /** Le chemin que la commande modifierait hors du projet : l'accord ne vaut
+   *  alors que pour cette fois. */
+  hors_projet?: string | null;
+  /** Le sous-agent qui le demande, si ce n'est pas la conversation. */
+  agent?: { id: string; nom: string };
+}
+
+/** Où en est un sous-agent de la conversation, tant que son équipe travaille. */
+export interface SousAgent {
+  id: string;
+  nom: string;
+  etape: string | null;
+  etat: "en_cours" | "attend_un_accord" | "fini" | "echec";
+  /** Combien d'outils il a utilisés, et le dernier. */
+  actions: number;
+  outil: { tool: string; args: unknown } | null;
+  accord: ToolApprovalRequest | null;
+  secondes: number;
 }
 
 export interface ToolApprovalDecision {
@@ -45,6 +73,9 @@ export interface ToolApprovalDecision {
   tool: string;
   allow: boolean;
   scope: RiskScope;
+  /** Le sous-agent concerné. Reste ici : le service retrouve la demande par
+   *  son seul `call_id`. */
+  agent?: string;
 }
 
 export interface UserProfile {
@@ -550,6 +581,9 @@ const core = {
   registerAddress: (address: string) => invoke<MobileStatus>("register_address", { address }),
   /** Recherche les serveurs Locaryn sur le réseau local. */
   discoverServers: () => invoke<DiscoveredServer[]>("discover_servers"),
+  /** Les serveurs déjà rejoints, pour y revenir sans les rescanner. */
+  knownServers: () => invoke<ServeurConnu[]>("known_servers"),
+  selectServer: (keyId: string) => invoke<MobileStatus>("select_server", { keyId }),
   /** Reprendre le serveur actif à une nouvelle adresse : même autorité, même
    *  session, même historique — seule l'adresse change. */
   reconnectActiveServer: (address: string) =>
@@ -740,8 +774,11 @@ const core = {
   createServerUser: (username: string, password: string, isAdmin = false) =>
     invoke<void>("create_server_user", { username, password, isAdmin }),
   deleteServerUser: (userId: string) => invoke<void>("delete_server_user", { userId }),
+  /** Faux : la demande était déjà close, tranchée ailleurs. */
   approveToolCall: (decision: ToolApprovalDecision) =>
-    invoke<void>("approve_tool_call", { decision }),
+    invoke<boolean>("approve_tool_call", { decision }),
+  /** L'équipe de sous-agents au travail ; vide quand il n'y en a pas. */
+  subAgents: (id: string) => invoke<SousAgent[]>("list_sub_agents", { id }),
   /** Les questions du modèle en attente, toutes conversations confondues. */
   attention: () => invoke<AttentionItem[]>("list_attention"),
   /** Répondre à l'une d'elles ; `null` la passe. */

@@ -12,6 +12,10 @@ export function useFil(suivre: boolean) {
   const [courante, setCourante] = useState<string | null>(null);
   const [ouverture, setOuverture] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  /** L'erreur montrée vient de la lecture : la suivante, réussie, l'efface.
+   *  Celle d'un envoi reste jusqu'au prochain, sinon elle passait en trois
+   *  secondes sans qu'on ait pu la lire. */
+  const lectureRatee = useRef(false);
   const couranteRef = useRef<string | null>(null);
   /** Les tours du serveur déjà montrés. `null` : une réponse vient de se jouer
    *  ici, son compte se reprendra à la prochaine lecture. */
@@ -27,6 +31,7 @@ export function useFil(suivre: boolean) {
       suivreConversation(id);
       setMessages([]);
       setErreur(null);
+      lectureRatee.current = false;
       setOuverture(true);
       try {
         const tours = await api.loadConversation(id);
@@ -34,7 +39,9 @@ export function useFil(suivre: boolean) {
         setMessages(tours.map(messageRelu));
         connus.current = tours.length;
       } catch (e) {
-        if (couranteRef.current === id) setErreur(texteErreur(e));
+        if (couranteRef.current !== id) return;
+        lectureRatee.current = true;
+        setErreur(texteErreur(e));
       } finally {
         if (couranteRef.current === id) setOuverture(false);
       }
@@ -63,7 +70,8 @@ export function useFil(suivre: boolean) {
       const tours = await api.loadConversation(id);
       if (couranteRef.current !== id || connus.current !== avant) return;
       connus.current = tours.length;
-      setErreur(null);
+      if (lectureRatee.current) setErreur(null);
+      lectureRatee.current = false;
       if (avant === null || tours.length === avant) return;
       const neufs = tours.map(messageRelu);
       setMessages((m) => (tours.length < avant ? neufs : [...m, ...neufs.slice(avant)]));

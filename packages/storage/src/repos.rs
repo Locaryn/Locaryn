@@ -2386,6 +2386,19 @@ pub struct Storage {
 }
 
 impl Storage {
+    /// La permission en vigueur dans une conversation : son exception d'abord,
+    /// sinon celle du projet qui la porte. `None` si l'une est illisible.
+    pub async fn session_trust(&self, session: Uuid) -> Option<TrustLevel> {
+        let session = self.sessions.get(session).await.ok()?;
+        match session.trust_override {
+            Some(t) => Some(t),
+            None => {
+                let projet = self.projects.get(session.project_id).await.ok()?;
+                Some(projet.trust_level)
+            }
+        }
+    }
+
     pub fn new(pool: SqlitePool) -> Self {
         Self {
             projects: ProjectRepo::new(pool.clone()),
@@ -2805,6 +2818,27 @@ mod fournisseurs_distants_tests {
 #[cfg(test)]
 mod rewind_tests {
     use super::*;
+
+    /// L'exception de la conversation l'emporte sur son projet, et s'efface.
+    #[tokio::test]
+    async fn la_permission_d_une_conversation_suit_ses_reglages() {
+        let s = Storage::new(crate::open_in_memory().await.unwrap());
+        let p = s
+            .projects
+            .create("/tmp/p", "p", TrustLevel::Untrusted)
+            .await
+            .unwrap();
+        let id = s.sessions.create(p.id, None).await.unwrap().id;
+        assert_eq!(s.session_trust(id).await, Some(TrustLevel::Untrusted));
+        for (pose, vue) in [
+            (Some(TrustLevel::Autonomous), TrustLevel::Autonomous),
+            (None, TrustLevel::Untrusted),
+        ] {
+            s.sessions.set_trust_override(id, pose).await.unwrap();
+            assert_eq!(s.session_trust(id).await, Some(vue));
+        }
+        assert_eq!(s.session_trust(Uuid::new_v4()).await, None);
+    }
 
     #[tokio::test]
     async fn modifier_retire_le_dernier_message_et_sa_suite() {

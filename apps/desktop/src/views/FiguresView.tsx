@@ -153,7 +153,12 @@ export function FiguresView({ onOpenSession, onNewWithFigure }: Props) {
 
       <section className="lo-volet">
         <div className="lo-volet-contenu">
-          <button type="button" className="lo-volet-retour" onClick={() => setVoletOuvert(false)}>
+          <button
+            type="button"
+            data-echap
+            className="lo-volet-retour"
+            onClick={() => setVoletOuvert(false)}
+          >
             <Icon name="back" size={16} /> Figures
           </button>
           <header className="lo-page-tete">

@@ -7,25 +7,38 @@ import {
   formatTokens,
   nomCourt,
 } from "@locaryn/ui-core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { ErreurService } from "../lib/http";
 import type { MesureContexte } from "../lib/types";
 
 const NIVEAUX: ChoixDeLigne<TrustLevel>[] = TRUST_LEVELS.map((n) => ({
   id: n.value,
   label: n.label,
   hint: n.hint,
+  danger: n.value === "unrestricted",
 }));
+
+/** Le service ne connaît pas cette conversation, ou son adresse est abîmée. */
+const inconnue = (e: unknown) =>
+  e instanceof ErreurService && (e.statut === 404 || e.statut === 400);
 
 /** Ce que le modèle peut faire ici. Avant le premier message, le choix attend
  *  la conversation qu'il réglera. */
-export function useAutorisation(id: string | null) {
+export function useAutorisation(id: string | null, onAbsente: () => void) {
+  const absente = useRef(onAbsente);
+  absente.current = onAbsente;
   const [niveau, setNiveau] = useState<TrustLevel | null>(null);
   const [choisi, setChoisi] = useState<TrustLevel | null>(null);
   useEffect(() => {
     let actuel = true;
     const lecture = id ? api.sessionTrust(id).then((t) => t.effective) : api.defaultTrust();
-    lecture.then((n) => actuel && setNiveau(n), echecVisible("Lecture des autorisations"));
+    const echouer = (e: unknown) => {
+      if (!actuel) return;
+      if (id && inconnue(e)) absente.current();
+      else echecVisible("Lecture des autorisations")(e);
+    };
+    lecture.then((n) => actuel && setNiveau(n), echouer);
     return () => {
       actuel = false;
     };
@@ -83,6 +96,7 @@ export function LigneSaisie(props: Props) {
           choix={NIVEAUX}
           onChange={onNiveau}
           alerte={niveau === "unrestricted"}
+          toujoursLisible
         />
       )}
       <span className="locaryn-composer-ligne-espace" />

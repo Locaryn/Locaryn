@@ -1,3 +1,4 @@
+import { type Entree, agir, pousser, reculer, sommet } from "@locaryn/ui-core";
 import { useCallback, useEffect, useState } from "react";
 
 /** Les écrans autres que la conversation. */
@@ -33,6 +34,19 @@ export function ecrireRoute(r: Route): string {
   return r.projet ? `#/projet/${encodeURIComponent(r.projet)}` : "#/";
 }
 
+/**
+ * Écrit l'adresse. Remplacer un écran par celui d'où l'on vient, c'est reculer :
+ * sinon le même écran se suit deux fois, et un retour semble ne rien faire.
+ */
+function ecrireAdresse(adresse: string, remplacer: boolean): void {
+  const ici = window.location.hash || "#/";
+  if (adresse === ici) return;
+  const { rang, avant } = sommet();
+  if (!remplacer) pousser({ avant: ici }, adresse);
+  else if (avant === adresse) reculer(1);
+  else window.history.replaceState({ rang, avant } satisfies Entree, "", adresse);
+}
+
 export function useRoute(): [Route, (r: Route, remplacer?: boolean) => void] {
   const [route, setRoute] = useState(() => lireRoute(window.location.hash));
   useEffect(() => {
@@ -41,10 +55,7 @@ export function useRoute(): [Route, (r: Route, remplacer?: boolean) => void] {
     return () => window.removeEventListener("popstate", suivre);
   }, []);
   const aller = useCallback((r: Route, remplacer = false) => {
-    const adresse = ecrireRoute(r);
-    if (adresse !== (window.location.hash || "#/")) {
-      window.history[remplacer ? "replaceState" : "pushState"](null, "", adresse);
-    }
+    agir(() => ecrireAdresse(ecrireRoute(r), remplacer));
     setRoute(r);
   }, []);
   return [route, aller];

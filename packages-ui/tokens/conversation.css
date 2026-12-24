@@ -1084,6 +1084,10 @@ button.locaryn-outil-ligne:hover {
 .locaryn-composer-card:focus-within {
   border-color: var(--border-strong);
 }
+/* On écrit ici. Les boutons de la carte ont leur propre contour. */
+.locaryn-composer-card:has(.locaryn-composer-input:focus) {
+  border-color: var(--accent);
+}
 .locaryn-saisie {
   display: flex;
   align-items: flex-end;
@@ -1274,6 +1278,14 @@ button.locaryn-outil-ligne:hover {
   transform-origin: bottom left;
   animation: locaryn-menu-haut var(--dur-med) var(--ease-out);
 }
+/* Une explication se lit en entier, mise en garde comprise : le menu s'élargit
+   avant de défiler. */
+.locaryn-menu-haut {
+  width: max-content;
+  min-width: min(300px, calc(100vw - 32px));
+  max-width: min(420px, calc(100vw - 32px));
+  max-height: min(460px, 75vh);
+}
 @keyframes locaryn-menu-haut {
   from {
     opacity: 0;
@@ -1323,12 +1335,8 @@ button.locaryn-outil-ligne:hover {
   font-size: var(--text-xs);
   line-height: 1.35;
 }
-/* La phrase entière est dans l'infobulle. */
-.locaryn-menu-texte small {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+.locaryn-menu-choix.is-danger .locaryn-menu-texte > span {
+  color: var(--danger);
 }
 .locaryn-ws-item-hint {
   overflow: hidden;
@@ -1872,8 +1880,15 @@ button.locaryn-outil-ligne:hover {
   .locaryn-slash {
     width: calc(100% - 2 * var(--space-3));
   }
-  /* Les réglages gardent leur icône ; le modèle garde son nom. */
-  .locaryn-composer-ligne .locaryn-reglage .locaryn-reglage-valeur,
+  /* Les réglages gardent leur icône ; le modèle garde son nom, et ce qu'il peut
+     faire reste écrit en entier : c'est le nom qui se coupe. */
+  .locaryn-reglage.is-lisible {
+    flex: none;
+  }
+  .locaryn-composer-ligne
+    .locaryn-reglage:not(.is-lisible)
+    > .locaryn-reglage-bouton
+    > .locaryn-reglage-valeur,
   .locaryn-composer-ligne .locaryn-ws .locaryn-reglage-valeur {
     display: none;
   }

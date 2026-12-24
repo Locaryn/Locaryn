@@ -38,6 +38,7 @@ export function ConfirmerServeur({ apercu, occupe, reussi, onConfirmer, onAnnule
       <Porte
         titre="Se connecter à ce serveur ?"
         texte="Le code vient d'être lu. Rien n'est encore enregistré."
+        onRetour={inactif ? undefined : onAnnuler}
       >
         <div className="lm-lignes">
           <LigneReglage nom={apercu.organisation || "Serveur Locaryn"} aide={apercu.serverUrl} />

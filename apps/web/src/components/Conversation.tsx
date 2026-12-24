@@ -24,6 +24,7 @@ import { useMagasin } from "../lib/magasin";
 import { Accord } from "./Accord";
 import { Fil } from "./Fil";
 import { FileAttente } from "./FileAttente";
+import { Installation } from "./Installation";
 import { LigneSaisie, useAutorisation } from "./LigneSaisie";
 import { type Brouillon, Saisie, lirePieces } from "./Saisie";
 
@@ -118,6 +119,7 @@ function Accueil({ projet, onIdee }: { projet: string | null; onIdee: (t: string
           <Icon name="arrow-right" size={16} />
         </button>
       ))}
+      <Installation />
     </div>
   );
 }
@@ -135,14 +137,16 @@ interface Props {
   projet: { id: string; name: string } | null;
   onCreee: (id: string) => void;
   onModeles: () => void;
+  /** Supprimée depuis un autre appareil, ou jamais connue. */
+  onAbsente: () => void;
 }
 
-export function Conversation({ id, projet, onCreee, onModeles }: Props) {
+export function Conversation({ id, projet, onCreee, onModeles, onAbsente }: Props) {
   const fil = id ? filDe(id) : FIL_VIDE;
   const etat = useMagasin(fil);
   const [brouillon, setBrouillon] = useBrouillon(id ?? "accueil");
   const [creation, setCreation] = useState(false);
-  const autorisation = useAutorisation(id);
+  const autorisation = useAutorisation(id, onAbsente);
   const modele = useModele();
   const tactile = useMedia(TACTILE);
   useOuverture(id);

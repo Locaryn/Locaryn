@@ -11,7 +11,7 @@ import { FeuilleRanger, NouveauProjet } from "./FeuilleRanger";
 export type Menu =
   | { quoi: "conversation"; conversation: Conversation }
   | { quoi: "ranger"; ids: string[]; titre: string; depuis?: Conversation }
-  | { quoi: "effacer"; ids: string[] }
+  | { quoi: "effacer"; ids: string[]; depuis?: Conversation }
   | { quoi: "projet" };
 
 function combien(n: number): string {
@@ -49,6 +49,9 @@ type Props = {
 export function FeuillesHistorique(props: Props) {
   const { menu, setMenu, projets, gestes } = props;
   const fermer = () => setMenu(null);
+  /** Une feuille ouverte depuis le menu d'une conversation y revient. */
+  const versMenu = (depuis?: Conversation) =>
+    depuis && (() => setMenu({ quoi: "conversation", conversation: depuis }));
   const archiver = (id: string) =>
     void gestes.pourChacune([id], (x) => api.archiveConversation(x, true)).then(fermer);
 
@@ -67,6 +70,7 @@ export function FeuillesHistorique(props: Props) {
         action="Effacer"
         onConfirmer={() => gestes.pourChacune(menu.ids, (id) => api.deleteConversation(id))}
         onFermer={fermer}
+        onRetour={versMenu(menu.depuis)}
       />
     );
   }
@@ -77,7 +81,7 @@ export function FeuillesHistorique(props: Props) {
         titre={titre}
         projets={projets}
         occupe={gestes.occupe}
-        onRetour={depuis && (() => setMenu({ quoi: "conversation", conversation: depuis }))}
+        onRetour={versMenu(depuis)}
         onChoisir={(p) => gestes.pourChacune(ids, (id) => api.moveConversation(id, p)).then(fermer)}
         onFermer={fermer}
       />
@@ -112,7 +116,7 @@ export function FeuillesHistorique(props: Props) {
         icone="trash"
         nom="Effacer"
         ton="danger"
-        onClick={() => setMenu({ quoi: "effacer", ids: [id] })}
+        onClick={() => setMenu({ quoi: "effacer", ids: [id], depuis: conversation })}
       />
     </Feuille>
   );

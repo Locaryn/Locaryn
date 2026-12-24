@@ -22,7 +22,7 @@ export const PRESENTATION_WEB: PresentationStep[] = [
   },
   {
     scene: "extensions",
-    title: "Des extensions pour aller plus loin",
+    title: "Des morphs pour aller plus loin",
     body: "Les capacités installées sur l'ordinateur (image, voix, outils) sont disponibles ici. Le modèle peut aussi en installer, avec votre accord.",
   },
 ];

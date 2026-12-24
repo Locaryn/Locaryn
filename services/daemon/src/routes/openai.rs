@@ -1147,6 +1147,22 @@ mod api_tests {
         serde_json::from_slice(&bytes).unwrap_or(Value::Null)
     }
 
+    /// Écrire dans une conversation effacée ailleurs : le modèle répondait, et
+    /// rien n'était gardé. Un identifiant abîmé se traite pareil.
+    #[tokio::test]
+    async fn on_n_ecrit_pas_dans_une_conversation_effacee() {
+        let (base, _) = fausse_passerelle().await;
+        let (state, _racine) = service("absente", &base).await;
+        let inconnue = uuid::Uuid::new_v4().to_string();
+        for id in [inconnue.as_str(), "pas-un-identifiant"] {
+            let (statut, Json(corps)) = crate::session_existante(&state, id)
+                .await
+                .expect_err("inconnue");
+            assert_eq!(statut, StatusCode::NOT_FOUND);
+            assert_eq!(corps["error"]["code"], "session_not_found");
+        }
+    }
+
     /// La liste réunit ce que la machine sert : les poids locaux et les
     /// modèles routés, ces derniers préfixés par leur fournisseur.
     #[tokio::test]

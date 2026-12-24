@@ -1,7 +1,6 @@
 import { LoProgress, Presentation, texteErreur, watchSystemMode } from "@locaryn/ui-core";
 import { useCallback, useEffect, useState } from "react";
 import { Coque } from "./components/Coque";
-import { Installation } from "./components/Installation";
 import { SignIn } from "./components/SignIn";
 import { api } from "./lib/api";
 import { SESSION_FINIE, lireSession } from "./lib/http";
@@ -60,7 +59,6 @@ export function App() {
   return (
     <>
       <Coque />
-      <Installation />
       <Presentation steps={PRESENTATION_WEB} storageKey={PRESENTATION_KEY} />
     </>
   );

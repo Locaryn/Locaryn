@@ -10,15 +10,15 @@ import { FeuilleExtension } from "./extensions/FeuilleExtension";
 
 type Onglet = "installees" | "catalogue";
 const ONGLETS = [
-  { value: "installees", label: "Installées" },
+  { value: "installees", label: "Installés" },
   { value: "catalogue", label: "Catalogue" },
 ] as const;
 
 const GENRES = [
-  { value: "all", label: "Toutes", convient: () => true },
+  { value: "all", label: "Tous", convient: () => true },
   {
     value: "extensions",
-    label: "Extensions",
+    label: "Morphs",
     convient: (e: PhoneExtension) => e.kind !== "core" && e.kind !== "plugin",
   },
   {
@@ -87,8 +87,8 @@ function Installees({
     return (
       <p className="lo-vide">
         {liste.length === 0
-          ? "Aucune extension. Le catalogue en propose."
-          : "Aucune extension ne correspond."}
+          ? "Aucun morph. Le catalogue en propose."
+          : "Aucun morph ne correspond."}
       </p>
     );
   }
@@ -97,7 +97,7 @@ function Installees({
       key={e.name}
       nom={e.display_name || e.name}
       aide={e.description}
-      valeur={e.enabled ? "Active" : "Éteinte"}
+      valeur={e.enabled ? "Actif" : "Éteint"}
       onClick={() => onOuvrir(e.name)}
     />
   ));
@@ -126,7 +126,7 @@ export function Extensions({ onBack, onChanged }: Props) {
 
   return (
     <Screen
-      title="Extensions"
+      title="Morphs"
       onBack={onBack}
       action={
         <button
@@ -143,7 +143,7 @@ export function Extensions({ onBack, onChanged }: Props) {
         <ChoixReglage label="Liste" valeur={onglet} options={ONGLETS} onChange={setOnglet} />
       </div>
       <div className="lm-filtres">
-        <Recherche valeur={cherche} onChange={setCherche} invite="Chercher une extension" />
+        <Recherche valeur={cherche} onChange={setCherche} invite="Chercher un morph" />
         <select
           className="locaryn-select"
           aria-label={installees ? "Genre" : "Origine"}
@@ -166,7 +166,7 @@ export function Extensions({ onBack, onChanged }: Props) {
         />
       )}
       {installees && erreur && <Echec texte={erreur} onReprendre={() => void lire()} />}
-      {installees && !erreur && !liste && <SqueletteListe quoi="Lecture des extensions" />}
+      {installees && !erreur && !liste && <SqueletteListe quoi="Lecture des morphs" />}
       {installees && liste && (
         <Installees liste={liste} cherche={cherche} genre={genre} onOuvrir={setOuverte} />
       )}
@@ -182,8 +182,8 @@ export function Extensions({ onBack, onChanged }: Props) {
       )}
       {source && (
         <FormulaireSource
-          titre="Installer une extension"
-          texte="Un dépôt GitHub, ou l'adresse d'un paquet d'extension."
+          titre="Installer un morph"
+          texte="Un dépôt GitHub, ou l'adresse d'un paquet de morph."
           nom="Source"
           exemple="organisation/depot"
           action="Installer"

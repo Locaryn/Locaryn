@@ -59,6 +59,17 @@ export {
   type PresentationScene,
   type PresentationStep,
 } from "./presentation";
+export {
+  type Entree,
+  agir,
+  ecouteurs,
+  enAttente,
+  pousser,
+  reculer,
+  sommet,
+  useCoucheRetour,
+} from "./retour";
+export { garderDedans } from "./garder-focus";
 
 export {
   codeLanguage,

@@ -84,8 +84,15 @@ function actionsDe(p: Project, a: Actions): { nom: string; icone: IconName; fair
   ];
 }
 
-function MenuProjet({ projet, actions }: { projet: Project; actions: Actions }) {
-  const { menu, ouvrir, fermer } = useMenuUnique<{ x: number; y: number }>();
+type MenuPlace = ReturnType<typeof useMenuUnique<{ x: number; y: number }>>;
+
+/** Le bouton « … » d'un projet et son menu, que le clic droit ouvre aussi. */
+function MenuProjet({
+  projet,
+  actions,
+  place,
+}: { projet: Project; actions: Actions; place: MenuPlace }) {
+  const { menu, ouvrir, fermer } = place;
   const basculer = (e: MouseEvent<HTMLButtonElement>) => {
     if (menu) return fermer();
     const r = e.currentTarget.getBoundingClientRect();
@@ -136,38 +143,72 @@ function Ajout({ nom, onClick }: { nom: string; onClick: () => void }) {
   );
 }
 
+/** Le nom d'un projet : un clic le déplie, un clic droit ouvre son menu. */
+function NomDuProjet({
+  projet,
+  deplie,
+  vise,
+  compte,
+  onClick,
+  onMenu,
+}: {
+  projet: Project;
+  deplie: boolean;
+  /** Il recevrait la conversation en main. */
+  vise: boolean;
+  compte: number;
+  onClick: () => void;
+  onMenu: MenuPlace["ouvrir"];
+}) {
+  return (
+    <button
+      type="button"
+      className={`lc-ligne${vise ? " is-cible" : ""}`}
+      title={projet.path}
+      aria-expanded={deplie}
+      data-drop="project"
+      data-drop-id={projet.id}
+      onClick={onClick}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
+      <Icon name={deplie ? "folder-open" : "folder-simple"} size={16} />
+      <span className="lc-ligne-nom" data-no-translate>
+        {projet.name}
+      </span>
+      {compte > 0 && (
+        <span className="lc-compte" data-no-translate>
+          {compte}
+        </span>
+      )}
+    </button>
+  );
+}
+
 /** Un projet ; le sien ouvert montre ses conversations en retrait. */
 function LigneProjet({ projet, ...p }: Props & { projet: Project }) {
   const actif = projet.id === p.actif?.id;
   const [replie, setReplie] = useState(false);
+  const place = useMenuUnique<{ x: number; y: number }>();
   const sessions = p.sessionsDe(projet);
   const deplie = actif && !replie;
   return (
     <li>
       <div className="lc-session">
-        <button
-          type="button"
-          className={`lc-ligne${p.cible === projet.id ? " is-cible" : ""}`}
-          title={projet.path}
-          aria-expanded={deplie}
-          data-drop="project"
-          data-drop-id={projet.id}
+        <NomDuProjet
+          projet={projet}
+          deplie={deplie}
+          vise={p.cible === projet.id}
+          compte={sessions.length}
+          onMenu={place.ouvrir}
           onClick={() => {
             setReplie(deplie);
             if (!actif) p.onSelect(projet);
           }}
-        >
-          <Icon name={deplie ? "folder-open" : "folder-simple"} size={16} />
-          <span className="lc-ligne-nom" data-no-translate>
-            {projet.name}
-          </span>
-          {sessions.length > 0 && (
-            <span className="lc-compte" data-no-translate>
-              {sessions.length}
-            </span>
-          )}
-        </button>
-        <MenuProjet projet={projet} actions={p} />
+        />
+        <MenuProjet projet={projet} actions={p} place={place} />
       </div>
       {deplie && (
         <ul className="lc-liste lc-retrait">

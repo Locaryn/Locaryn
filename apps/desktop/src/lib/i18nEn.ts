@@ -388,8 +388,6 @@ export const EN_EXACT: Record<string, string> = {
     "No exception: this conversation follows the project's setting, or the one for new conversations.",
   "Aucune extension installée ne revendique ces poids. Ils occupent de la place sans servir.":
     "No installed extension claims these weights. They take up space without being used.",
-  "Aucune extension, plugin ou noyau installé. Ouvrez « Découvrir » pour parcourir les catalogues, ou installez un paquet depuis un dépôt.":
-    "No extension, plugin or core installed. Open “Discover” to browse catalogs, or install a package from a repository.",
   "Aucune fiche pour ce projet.": "No note for this project.",
   "Aucune figure. Écrivez-en une : un nom, et ce que le modèle doit faire.":
     "No figure. Write one: a name, and what the model should do.",
@@ -694,7 +692,6 @@ export const EN_EXACT: Record<string, string> = {
   "Découverte et installation de modèles locaux & HuggingFace":
     "Discover and install local & HuggingFace models",
   "Découverte sur le réseau": "Network discovery",
-  Découvrir: "Discover",
   "Décrire le projet": "Describe the project",
   "Décrivez ce qu'il faut changer dans le champ ci-dessous, ou ouvrez une fiche pour la corriger directement.":
     "Describe what to change in the field below, or open a note to fix it directly.",
@@ -1321,7 +1318,6 @@ export const EN_EXACT: Record<string, string> = {
   "Passerelle de démonstration": "Demo gateway",
   "Passerelle technique d'outils pour les modèles de langage":
     "Technical tool gateway for language models",
-  "Performance et permissions": "Performance and permissions",
   "Permet d'inspecter les tables et schémas SQL pour ce projet.":
     "Lets you inspect SQL tables and schemas for this project.",
   "Permet de tester de grands modèles sur très petit matériel.":
@@ -2627,8 +2623,8 @@ export const EN_EXACT: Record<string, string> = {
   "Importer un ZIP": "Import a ZIP",
   "Tout est à jour": "Everything is up to date",
   "Morphs et skills": "Morphs and skills",
-  "Rien d'installé pour l'instant. « Découvrir » montre ce qui existe.":
-    "Nothing installed yet. “Discover” shows what exists.",
+  "Rien d'installé pour l'instant. « Catalogue » montre ce qui existe.":
+    "Nothing installed yet. “Catalog” shows what exists.",
   "Un autre cerveau pour les conversations qui le choisissent : leurs messages partent chez son fournisseur.":
     "Another brain for the conversations that choose it: their messages go to its provider.",
   "Rechercher un paquet": "Search packages",
@@ -3488,7 +3484,7 @@ export const EN_EXACT: Record<string, string> = {
   "accéder à une fonction de l'appareil": "access a device feature",
   "Refusez si vous ne savez pas pourquoi elle le demande.":
     "Refuse if you do not know why it is asking.",
-  "Une extension de Locaryn": "A Locaryn extension",
+  "Un morph de Locaryn": "A Locaryn morph",
   "pour ce site": "for this site",
   "pour Locaryn": "for Locaryn",
   Micro: "Microphone",
@@ -3806,7 +3802,7 @@ export const EN_PATTERNS: Record<string, string> = {
   "{} pièce(s) jointe(s)": "{} attachment(s)",
   "~{} jetons utilisés — maximum inconnu tant qu'aucun modèle n'est chargé (maintenir pour compresser)":
     "~{} tokens used — maximum unknown while no model is loaded (hold to compress)",
-  "~{} / {} tokens utilisés — maintenir pour compresser": "~{} / {} tokens used — hold to compress",
+  "~{} / {} jetons utilisés — maintenir pour compresser": "~{} / {} tokens used — hold to compress",
   "Contexte : ~{} jetons utilisés, maximum inconnu tant qu'aucun modèle n'est chargé. Maintenir pour compresser la conversation.":
     "Context: ~{} tokens used, maximum unknown while no model is loaded. Hold to compress the conversation.",
   "Contexte : ~{} sur {} jetons. Maintenir pour compresser la conversation.":
@@ -3832,6 +3828,9 @@ export const EN_PATTERNS: Record<string, string> = {
   "éjection dans {}": "ejecting in {}",
   "Charger {}": "Load {}",
   "{} jetons/s": "{} tokens/s",
+  "{} jetons/s · {} jetons": "{} tokens/s · {} tokens",
+  "Autorisation : {}": "Permission: {}",
+  "Réflexion : {}": "Reasoning: {}",
   "Cache {} jetons": "Cache {} tokens",
   "Trop lourd pour la VRAM au niveau « prudent » : {} Go à poser sur la carte, {} Go libres dont {} Go restent réservés au système. Le modèle déborderait sur la RAM.{}":
     "Too heavy for VRAM at the “safe” level: {} GB to put on the card, {} GB free of which {} GB stay reserved for the system. The model would spill into RAM.{}",
@@ -4187,4 +4186,8 @@ export const EN_PATTERNS: Record<string, string> = {
     "{} is not installed. Locaryn can install it in {} — several hundred megabytes and a few minutes.",
   "{} Conseillé ici : {}.": "{} Recommended here: {}.",
   "{n} minutes": "{} minutes",
+  "Mémoire et contexte": "Memory and context",
+  Vitesse: "Speed",
+  "Très grands modèles": "Very large models",
+  "Prudence et décisions": "Caution and decisions",
 };

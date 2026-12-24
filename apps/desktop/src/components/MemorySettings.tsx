@@ -1,5 +1,5 @@
 import { Icon } from "@locaryn/ui-core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type MemoryEntry, type MemoryGroup, core } from "../lib/core";
 import { dateBreve } from "../lib/dates";
 import { confirmer } from "../lib/dialog";
@@ -38,6 +38,24 @@ function updatedOn(iso: string): string {
   return dateBreve(iso);
 }
 
+function voletAffiche(): HTMLElement | null {
+  return document.querySelector<HTMLElement>(".lo-volet");
+}
+
+/** Une fiche s'ouvre en haut ; la liste revient là où on l'avait laissée. */
+function useDefilementDesFiches(ficheId: string | null): () => void {
+  const liste = useRef(0);
+  const precedente = useRef(ficheId);
+  useLayoutEffect(() => {
+    if (precedente.current === ficheId) return;
+    precedente.current = ficheId;
+    voletAffiche()?.scrollTo({ top: ficheId ? 0 : liste.current, behavior: "instant" });
+  }, [ficheId]);
+  return () => {
+    liste.current = voletAffiche()?.scrollTop ?? 0;
+  };
+}
+
 export function MemorySettings() {
   const [entries, setEntries] = useState<MemoryEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +90,12 @@ export function MemorySettings() {
   }, [entries]);
 
   const ouverte = entries.find((e) => e.id === openId) ?? null;
+  const retenirListe = useDefilementDesFiches(ouverte?.id ?? null);
+
+  function ouvrirFiche(id: string) {
+    retenirListe();
+    setOpenId(id);
+  }
 
   const forget = useCallback(async (entry: MemoryEntry) => {
     setForgetting(entry.id);
@@ -186,7 +210,7 @@ export function MemorySettings() {
             </button>
           </form>
           {commandFeedback && <p className="lo-regle-aide">{commandFeedback}</p>}
-          <Fiches grouped={grouped} onOpen={setOpenId} />
+          <Fiches grouped={grouped} onOpen={ouvrirFiche} />
           <GroupeReglages>
             <LigneReglage nom="Tout oublier" aide={`${entries.length} fiches en mémoire.`}>
               <button
@@ -290,7 +314,7 @@ function MemoryDetail({
     <>
       <LigneReglage
         nom={
-          <button type="button" className="lo-retour" onClick={onBack}>
+          <button type="button" className="lo-retour" data-echap onClick={onBack}>
             <Icon name="back" size={16} /> Toutes les fiches
           </button>
         }
@@ -309,7 +333,7 @@ function MemoryDetail({
           onBlur={enregistrerTitre}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur();
-            if (e.key === "Escape") {
+            if (e.key === "Escape" && titre !== entry.title) {
               e.preventDefault();
               setTitre(entry.title);
             }

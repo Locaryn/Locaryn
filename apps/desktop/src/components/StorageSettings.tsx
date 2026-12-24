@@ -17,6 +17,9 @@ type Props = {
  *  fail. Worth flagging before the user starts a 20 GB download. */
 const LOW_SPACE_BYTES = 10 * 1024 ** 3;
 
+/** La seule occupation qui se nettoie d'ici (`storage_root.rs`). */
+const TEMPORAIRES = "tmp";
+
 /**
  * Where Locaryn keeps its bulky data, and how to move it elsewhere.
  *
@@ -234,6 +237,7 @@ export function StorageSettings({ onOpenMarketplace }: Props) {
           <button
             type="button"
             className="locaryn-btn-ghost"
+            data-echap
             disabled={busy}
             onClick={() => setPendingRoot(null)}
           >
@@ -330,16 +334,28 @@ function Occupation({
         <LigneReglage
           key={e.key}
           nom={e.label}
-          compacte
+          compacte={e.key !== TEMPORAIRES}
           aide={
             e.outside_root ? (
               <>
                 <span>Hors du dossier de stockage :</span> <span data-no-translate>{e.path}</span>
               </>
+            ) : e.key === TEMPORAIRES ? (
+              "Restes de téléchargements et de générations."
             ) : null
           }
         >
           <span className="lo-valeur">{e.exists ? formatBytes(e.size_bytes) : "—"}</span>
+          {e.key === TEMPORAIRES && (
+            <button
+              type="button"
+              className="locaryn-btn-ghost"
+              disabled={busy}
+              onClick={onNettoyer}
+            >
+              Nettoyer
+            </button>
+          )}
         </LigneReglage>
       ))}
       <LigneReglage
@@ -356,11 +372,6 @@ function Occupation({
         }
       >
         <span className="lo-valeur">{info ? formatBytes(info.db_bytes) : "—"}</span>
-      </LigneReglage>
-      <LigneReglage nom="Fichiers temporaires" aide="Restes de téléchargements et de générations.">
-        <button type="button" className="locaryn-btn-ghost" disabled={busy} onClick={onNettoyer}>
-          Nettoyer
-        </button>
       </LigneReglage>
     </GroupeReglages>
   );

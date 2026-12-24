@@ -12,7 +12,7 @@
 // avertissement.
 
 import { garderDansLaFenetre } from "@locaryn/ui-core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { ACTIVITE_SIGNALEE } from "../hooks/useSignalActivite";
 import {
   type InferenceConfig,
@@ -160,6 +160,44 @@ function titreAffiche(modele: string): string {
   return /\.(gguf|safetensors)$/i.test(modele) ? decrireModele(modele).titre : modele;
 }
 
+/** Le focus revient à la ligne qui ouvre le panneau. */
+function rendreLeFocus(boite: HTMLElement | null): void {
+  boite?.querySelector<HTMLElement>(".locaryn-res-name")?.focus();
+}
+
+/**
+ * Le panneau recouvre l'écran : il ne reste pas ouvert par inadvertance. Un
+ * clic dehors ou le focus qui en sort le ferment ; Échap aussi, et rend le
+ * focus à la ligne qui l'a ouvert.
+ */
+function useFermetureDuPanneau(
+  boite: RefObject<HTMLElement | null>,
+  ouvert: boolean,
+  fermer: () => void,
+): void {
+  useEffect(() => {
+    if (!ouvert) return;
+    const dehors = (e: Event) => {
+      if (e.target instanceof Node && !boite.current?.contains(e.target)) fermer();
+    };
+    const echap = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      // Dit à l'écran derrière que la touche a servi : il ne se ferme pas avec.
+      e.preventDefault();
+      fermer();
+      rendreLeFocus(boite.current);
+    };
+    document.addEventListener("mousedown", dehors);
+    document.addEventListener("focusin", dehors);
+    document.addEventListener("keydown", echap);
+    return () => {
+      document.removeEventListener("mousedown", dehors);
+      document.removeEventListener("focusin", dehors);
+      document.removeEventListener("keydown", echap);
+    };
+  }, [boite, ouvert, fermer]);
+}
+
 export function ModelResidency() {
   const { lang } = useI18n();
   const simple = useSimpleUi();
@@ -244,16 +282,8 @@ export function ModelResidency() {
       });
   }, []);
 
-  // Fermer au clic extérieur : le panneau recouvre le chat, il ne doit pas
-  // rester ouvert par inadvertance.
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
+  const fermerLePanneau = useCallback(() => setOpen(false), []);
+  useFermetureDuPanneau(boxRef, open, fermerLePanneau);
 
   async function openPicker() {
     setOpen(true);
@@ -289,6 +319,9 @@ export function ModelResidency() {
     setError(null);
     try {
       setStatus(await core.loadChatModel(picked, force));
+      // Le bouton pressé part avec le panneau ; un focus déjà ailleurs y reste.
+      const actif = document.activeElement;
+      if (actif === document.body || boxRef.current?.contains(actif)) rendreLeFocus(boxRef.current);
       setOpen(false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

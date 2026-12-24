@@ -406,7 +406,11 @@ function useAdaptateurs() {
     setCfg(suivant);
     setErreur(null);
     try {
-      await core.setInferenceConfig(suivant, accord);
+      // Le reste a pu être réglé ailleurs depuis l'ouverture de cet écran.
+      await core.setInferenceConfig(
+        { ...(await core.getInferenceConfig()), lora_adapters },
+        accord,
+      );
     } catch (e) {
       setCfg(cfg);
       setErreur(messageDe(e));

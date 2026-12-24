@@ -1,4 +1,4 @@
-import { Icon, garderDansLaFenetre } from "@locaryn/ui-core";
+import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModelResidency } from "../components/ModelResidency";
@@ -8,6 +8,7 @@ import { ProjetsDuRail } from "../components/coque/ProjetsDuRail";
 import { TeteDuRail } from "../components/coque/TeteDuRail";
 import type { InstalledExtension, Project, Session } from "../lib/core";
 import { confirmer } from "../lib/dialog";
+import { focusPremiereEntree, navigationMenu, useMenuUnique } from "../lib/menuUnique";
 import {
   type CibleDepot,
   SESSION_DRAG_CANCEL,
@@ -146,12 +147,19 @@ function SelectionBar({
               disabled={none}
               aria-haspopup="menu"
               aria-expanded={moveMenu}
+              data-menu-trigger=""
               onClick={onToggleMoveMenu}
             >
               Ranger dans
             </button>
             {moveMenu && !none && (
-              <div ref={garderDansLaFenetre} className="locaryn-selection-menu" role="menu">
+              <div
+                ref={focusPremiereEntree}
+                className="locaryn-selection-menu"
+                role="menu"
+                tabIndex={-1}
+                onKeyDown={navigationMenu}
+              >
                 {projects.map((p) => (
                   <button
                     key={p.id}
@@ -314,16 +322,20 @@ export function LeftPanel({
    */
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [moveMenu, setMoveMenu] = useState(false);
+  const {
+    menu: moveMenu,
+    ouvrir: ouvrirRangement,
+    fermer: fermerRangement,
+  } = useMenuUnique<true>();
   /** La dernière case touchée, point de départ d'une sélection par Maj+clic. */
   const anchorRef = useRef<string | null>(null);
 
   const exitSelection = useCallback(() => {
     setSelecting(false);
     setSelected(new Set());
-    setMoveMenu(false);
+    fermerRangement();
     anchorRef.current = null;
-  }, []);
+  }, [fermerRangement]);
 
   /** Coche ou décoche `id`, ou tout l'intervalle depuis la dernière case. */
   function toggleSelect(id: string, order: string[], range: boolean) {
@@ -485,8 +497,8 @@ export function LeftPanel({
           count={selected.size}
           total={trouvees.length}
           projects={rangements}
-          moveMenu={moveMenu}
-          onToggleMoveMenu={() => setMoveMenu((v) => !v)}
+          moveMenu={moveMenu !== null}
+          onToggleMoveMenu={() => (moveMenu ? fermerRangement() : ouvrirRangement(true))}
           onSelectAll={() => setSelected(new Set(ordre))}
           onNone={() => setSelected(new Set())}
           onArchive={archiveSelected}

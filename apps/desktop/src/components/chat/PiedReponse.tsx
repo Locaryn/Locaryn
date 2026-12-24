@@ -17,7 +17,7 @@ function VitesseReponse({ speed }: { speed: MessageSpeed }) {
     >
       {simple
         ? plainSpeedWord(speed.generation, lang)
-        : `${formatRate(speed.generation)} t/s · ${speed.generated} jetons`}
+        : `${formatRate(speed.generation)} jetons/s · ${speed.generated} jetons`}
     </span>
   );
 }

@@ -1,3 +1,4 @@
+import { useCoucheRetour } from "@locaryn/ui-core";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
 interface Props {
@@ -10,10 +11,12 @@ interface Props {
 
 /**
  * Une fenêtre au-dessus de la page. C'est le `<dialog>` du navigateur : il
- * garde le focus dedans, rend la page derrière inerte et ferme sur Échap.
+ * garde le focus dedans, rend la page derrière inerte et ferme sur Échap. Le
+ * retour du navigateur la ferme aussi, avant de changer de page.
  */
 export function Fenetre({ label, className = "web-fenetre", onFermer, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
+  useCoucheRetour(true, onFermer);
   useLayoutEffect(() => {
     const dialogue = ref.current;
     dialogue?.showModal();

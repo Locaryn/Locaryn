@@ -26,18 +26,6 @@ impl SessionTrustSource {
 impl TrustSource for SessionTrustSource {
     async fn current(&self) -> Option<TrustLevel> {
         let core = self.app.state::<Core>();
-        let session = core.storage.sessions.get(self.session_id).await.ok()?;
-        // Même règle qu'à l'envoi : l'exception de la conversation d'abord,
-        // sinon celle du projet qui la porte.
-        match session.trust_override {
-            Some(t) => Some(t),
-            None => core
-                .storage
-                .projects
-                .get(session.project_id)
-                .await
-                .ok()
-                .map(|p| p.trust_level),
-        }
+        core.storage.session_trust(self.session_id).await
     }
 }

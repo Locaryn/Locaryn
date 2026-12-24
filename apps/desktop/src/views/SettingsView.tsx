@@ -1,5 +1,5 @@
 import { Icon } from "@locaryn/ui-core";
-import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AboutSettings } from "../components/AboutSettings";
 import { ApiKeysSettings } from "../components/ApiKeysSettings";
 import { CautionSettings } from "../components/CautionSettings";
@@ -33,8 +33,10 @@ import { StorageSettings } from "../components/StorageSettings";
 import { WebPermissionsSettings } from "../components/WebPermissionsSettings";
 import { DynamicPluginWidget } from "../components/extensions/DynamicPluginWidget";
 import { RailReglages } from "../components/reglages/RailReglages";
+import { GroupeReglages } from "../components/reglages/Reglage";
 import { VoletConversations } from "../components/reglages/VoletConversations";
 import type { EntreeIndex } from "../components/reglages/indexReglages";
+import { positionReglages, useDefilementGarde } from "../components/reglages/positionReglages";
 import {
   RUBRIQUES,
   type Rubrique,
@@ -130,27 +132,35 @@ function useApiAllumee(): boolean {
 
 /** La rubrique ouverte, et ce qui l'ouvre depuis le reste de l'application. */
 function useRubriqueOuverte(initialSection: Props["initialSection"]) {
-  const [rubrique, setRubrique] = useState<RubriqueId>(rubriqueDe(initialSection));
+  // Sans rubrique demandée, on retrouve celle qu'on avait quittée.
+  const [rubrique, setRubrique] = useState<RubriqueId>(
+    initialSection ? rubriqueDe(initialSection) : positionReglages.rubrique,
+  );
   // Fenêtre étroite : la liste et le volet se relaient. Au large, cet état ne
   // change rien, d'où le pilotage par un attribut laissé au CSS.
-  const [voletOuvert, setVoletOuvert] = useState(false);
+  const [voletOuvert, setVoletOuvert] = useState(!initialSection && positionReglages.volet);
+
+  const ouvrir = useCallback((id: RubriqueId) => {
+    Object.assign(positionReglages, { rubrique: id, volet: true, defilement: 0 });
+    setRubrique(id);
+    setVoletOuvert(true);
+  }, []);
+  const fermerVolet = useCallback(() => {
+    positionReglages.volet = false;
+    setVoletOuvert(false);
+  }, []);
 
   useEffect(() => {
     if (initialSection) setRubrique(rubriqueDe(initialSection));
   }, [initialSection]);
 
   useEffect(() => {
-    const ouvrirCles = () => {
-      setRubrique("api-keys");
-      setVoletOuvert(true);
-    };
+    const ouvrirCles = () => ouvrir("api-keys");
     const installer = () => {
-      if (!getPendingInstall()) return;
-      setRubrique("extensions");
-      setVoletOuvert(true);
+      if (getPendingInstall()) ouvrir("extensions");
     };
     const surRechoix = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === "settings") setVoletOuvert(false);
+      if ((e as CustomEvent<string>).detail === "settings") fermerVolet();
     };
     installer();
     const quitterLien = subscribeDeepLink(installer);
@@ -161,13 +171,9 @@ function useRubriqueOuverte(initialSection: Props["initialSection"]) {
       window.removeEventListener(OUVRIR_CLES_API_EVENT, ouvrirCles);
       window.removeEventListener(VUE_RECHOISIE, surRechoix);
     };
-  }, []);
+  }, [ouvrir, fermerVolet]);
 
-  const ouvrir = (id: RubriqueId) => {
-    setRubrique(id);
-    setVoletOuvert(true);
-  };
-  return { rubrique, setRubrique, voletOuvert, setVoletOuvert, ouvrir };
+  return { rubrique, voletOuvert, fermerVolet, ouvrir };
 }
 
 export function SettingsView(props: Props) {
@@ -175,9 +181,12 @@ export function SettingsView(props: Props) {
   const compte = useMachineAccount();
   const extensions = useExtensionsInstallees();
   const apiAllumee = useApiAllumee();
-  const { rubrique, setRubrique, voletOuvert, setVoletOuvert, ouvrir } = useRubriqueOuverte(
-    props.initialSection,
-  );
+  const {
+    rubrique: voulue,
+    voletOuvert,
+    fermerVolet,
+    ouvrir,
+  } = useRubriqueOuverte(props.initialSection);
   const [cible, setCible] = useState<{ nom: string; fois: number } | null>(null);
   useReglageCible(cible);
 
@@ -193,14 +202,16 @@ export function SettingsView(props: Props) {
   const principales: Rubrique[] = natives.filter((r) => !simple || r.simple);
   principales.splice(-1, 0, ...apportees);
   const autres = natives.filter((r) => !r.simple);
-  const courante = [...natives, ...apportees].find((r) => r.id === rubrique);
-
   // La rubrique d'une extension retirée, d'un compte délié ou d'une API
-  // éteinte disparaît : on revient à soi plutôt que de montrer un volet vide.
-  const perdue = courante === undefined && rubrique !== "api-keys";
-  useEffect(() => {
-    if (perdue) setRubrique("profile");
-  }, [perdue, setRubrique]);
+  // éteinte disparaît : on montre la sienne plutôt qu'un volet vide. Celle
+  // qu'on voulait revient dès que l'extension ou le compte est relu.
+  const visibles = [...natives, ...apportees];
+  const connue = voulue === "api-keys" || visibles.some((r) => r.id === voulue);
+  const rubrique: RubriqueId = connue ? voulue : "profile";
+  const courante = visibles.find((r) => r.id === rubrique);
+
+  const volet = useRef<HTMLDivElement>(null);
+  useDefilementGarde(volet, rubrique);
 
   function ouvrirReglage(e: EntreeIndex) {
     ouvrir(e.rubrique);
@@ -219,9 +230,9 @@ export function SettingsView(props: Props) {
         onReglage={ouvrirReglage}
         onNavigate={props.onNavigate}
       />
-      <div className="lo-volet" key={rubrique}>
+      <div className="lo-volet" key={rubrique} ref={volet}>
         <div className="lo-volet-contenu">
-          <button type="button" className="lo-volet-retour" onClick={() => setVoletOuvert(false)}>
+          <button type="button" className="lo-volet-retour" data-echap onClick={fermerVolet}>
             <Icon name="back" size={16} /> Réglages
           </button>
           <h2 className="lo-volet-titre">{courante?.label ?? "Clés d'API"}</h2>
@@ -308,8 +319,10 @@ function VoletTechnique({ rubrique, ...props }: Props & { rubrique: RubriqueId }
       return (
         <>
           <PerformancePanel />
-          <CautionSettings />
-          <DecisionSettings />
+          <GroupeReglages titre="Prudence et décisions">
+            <CautionSettings />
+            <DecisionSettings />
+          </GroupeReglages>
         </>
       );
     case "projects":

@@ -11,6 +11,7 @@ import { useProfile } from "../lib/profile";
 import { ChampNombre } from "./reglages/ChampNombre";
 import {
   ChoixReglage,
+  GroupeReglages,
   LigneBascule,
   LigneReglage,
   type OptionChoix,
@@ -123,8 +124,18 @@ type Materiel = { vram: number; ram: number; cores: number };
 type Changement = (delta: Partial<InferenceConfig>) => void;
 type VoletProps = { cfg: InferenceConfig; hw: Materiel | null; patch: Changement };
 
-async function ecrire(cfg: InferenceConfig): Promise<void> {
-  await core.setInferenceConfig(cfg);
+/** Les champs de `suivante` qui ne valent plus ce que valait `avant`. */
+function changes(avant: InferenceConfig, suivante: InferenceConfig): Partial<InferenceConfig> {
+  const differents = Object.entries(suivante).filter(
+    ([cle, valeur]) => valeur !== avant[cle as keyof InferenceConfig],
+  );
+  return Object.fromEntries(differents);
+}
+
+/** N'écrit que ce qui a été réglé ici : le même fichier se règle aussi depuis
+ *  le volet du modèle et les adaptateurs. */
+async function ecrire(delta: Partial<InferenceConfig>): Promise<void> {
+  await core.setInferenceConfig({ ...(await core.getInferenceConfig()), ...delta });
   // Le panneau du modèle et la jauge du chat relisent la fenêtre réglée.
   window.dispatchEvent(new Event("locaryn:inference-config-changed"));
 }
@@ -143,7 +154,7 @@ function useConfiguration() {
   // mode strict, et sur une valeur qui n'était pas toujours la dernière.
   const cfgRef = useRef<InferenceConfig | null>(null);
   /** Réglée, pas encore écrite. */
-  const enAttente = useRef<InferenceConfig | null>(null);
+  const enAttente = useRef<Partial<InferenceConfig> | null>(null);
 
   useEffect(() => {
     core
@@ -172,18 +183,27 @@ function useConfiguration() {
     };
   }, []);
 
-  const autoSave = useCallback((newCfg: InferenceConfig) => {
+  const autoSave = useCallback((delta: Partial<InferenceConfig>) => {
     if (saveTimer.current) clearTimeout(saveTimer.current);
     setSaved(false);
-    enAttente.current = newCfg;
+    /** Garder `d` à écrire, sans écraser un geste plus récent. */
+    const garder = (d: Partial<InferenceConfig>) => {
+      enAttente.current = { ...d, ...enAttente.current };
+    };
+    enAttente.current = { ...enAttente.current, ...delta };
     saveTimer.current = setTimeout(async () => {
+      // Relu ici : une écriture ratée entre-temps a pu y remettre son réglage.
+      const reste = enAttente.current;
+      if (!reste) return;
       enAttente.current = null;
       try {
-        await ecrire(newCfg);
+        await ecrire(reste);
         setSaved(true);
         if (savedTimer.current) clearTimeout(savedTimer.current);
         savedTimer.current = setTimeout(() => setSaved(false), 2500);
       } catch (e) {
+        // Le prochain geste, ou la sortie de l'écran, le réécrira.
+        garder(reste);
         setLoadError(`Enregistrement impossible : ${String(e).replace(/^Error:\s*/, "")}`);
       }
     }, 600);
@@ -191,10 +211,11 @@ function useConfiguration() {
 
   const commit = useCallback(
     (next: InferenceConfig) => {
+      const delta = changes(cfgRef.current ?? next, next);
       cfgRef.current = next;
       setCfg(next);
       setLoadError(null);
-      autoSave(next);
+      autoSave(delta);
     },
     [autoSave],
   );
@@ -257,9 +278,15 @@ export function PerformancePanel() {
 
   const detail = (
     <>
-      <Memoire cfg={cfg} hw={hw} patch={patch} />
-      <Calcul cfg={cfg} hw={hw} patch={patch} />
-      <TresGrandsModeles cfg={cfg} hw={hw} patch={patch} />
+      <GroupeReglages titre="Mémoire et contexte">
+        <Memoire cfg={cfg} hw={hw} patch={patch} />
+      </GroupeReglages>
+      <GroupeReglages titre="Vitesse">
+        <Vitesse cfg={cfg} hw={hw} patch={patch} />
+      </GroupeReglages>
+      <GroupeReglages titre="Très grands modèles">
+        <TresGrandsModeles cfg={cfg} hw={hw} patch={patch} />
+      </GroupeReglages>
     </>
   );
   return (
@@ -410,7 +437,7 @@ function Memoire({ cfg, patch }: VoletProps) {
   );
 }
 
-function Calcul({ cfg, hw, patch }: VoletProps) {
+function Vitesse({ cfg, hw, patch }: VoletProps) {
   return (
     <>
       <LigneBascule

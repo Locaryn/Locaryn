@@ -97,7 +97,12 @@ export function RailReglages(props: Props) {
           aria-label="Chercher un réglage"
           onChange={(e) => setSaisie(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && resultats[0]) onReglage(resultats[0]);
+            if (e.key === "Enter" && resultats[0]) {
+              // Le focus part pendant la frappe : sans l'arrêt, le navigateur
+              // actionnait la commande qui venait de le recevoir.
+              e.preventDefault();
+              onReglage(resultats[0]);
+            }
             if (e.key === "Escape" && cherche) {
               e.stopPropagation();
               setSaisie("");

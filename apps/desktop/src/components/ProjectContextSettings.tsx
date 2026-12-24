@@ -142,7 +142,7 @@ export function ProjectContextSettings({ projectId }: { projectId: string }) {
       {dispo?.blocker && <p className="lo-note">{dispo.blocker}</p>}
       {fiche ? (
         <>
-          <button type="button" className="lo-retour" onClick={() => setOuverte(null)}>
+          <button type="button" className="lo-retour" data-echap onClick={() => setOuverte(null)}>
             <Icon name="back" size={15} /> Contexte
           </button>
           <LigneReglage

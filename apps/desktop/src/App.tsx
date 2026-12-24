@@ -1,3 +1,4 @@
+import { Icon } from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppDialogs } from "./components/AppDialogs";
@@ -20,6 +21,7 @@ import { TopBar } from "./components/TopBar";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { WebPermissionPrompt } from "./components/WebPermissionPrompt";
 import { ExtensionScreen } from "./components/extensions/ExtensionScreen";
+import { useEchapDePage } from "./hooks/useEchapDePage";
 import { useSignalActivite } from "./hooks/useSignalActivite";
 import { useTheme } from "./hooks/useTheme";
 import { etatDeSession } from "./lib/attention";
@@ -545,27 +547,13 @@ export function App() {
     return () => window.removeEventListener(MODEL_INSTALL_EVENT, onInstall);
   }, []);
 
+  // Échap referme d'abord ce qui est ouvert dans l'écran, puis l'écran.
+  const revenirAuChat = useCallback(() => setActiveView("chat"), []);
+  useEchapDePage(activeView !== "chat", revenirAuChat);
+
   // Retirer l'extension qui portait l'écran ouvert laisserait la personne
   // devant une vue qui n'existe plus. On revient au chat plutôt que d'afficher
   // le vide.
-  // Echap ferme l'ecran ouvert par-dessus le chat.
-  //
-  // Pose sur la fenetre plutot que sur le panneau : le panneau contient des
-  // champs et des listes qui prennent le focus, et l'evenement ne remonterait
-  // pas jusqu'a lui depuis un menu natif.
-  useEffect(() => {
-    if (activeView === "chat") return;
-    const surTouche = (e: KeyboardEvent) => {
-      // Ce qui s'ouvre par-dessus l'ecran (panneau, recherche, champ en cours
-      // de saisie) se ferme en premier et le dit par `preventDefault` : sinon
-      // Echap emportait l'ecran entier avec lui.
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      setActiveView("chat");
-    };
-    window.addEventListener("keydown", surTouche);
-    return () => window.removeEventListener("keydown", surTouche);
-  }, [activeView]);
-
   useEffect(() => {
     if (!isNativeViewAccessible(activeView, activeCapabilities, activeExtensions)) {
       setActiveView("chat");
@@ -1444,8 +1432,18 @@ export function App() {
               <main className="locaryn-page" aria-label={titreDeVue(activeView, activeExtensions)}>
                 {activeView === "models" && (
                   <div className="locaryn-view-container">
+                    <div>
+                      <button
+                        type="button"
+                        className="lo-retour"
+                        data-echap
+                        onClick={() => choisirVue("installed")}
+                      >
+                        <Icon name="back" size={16} /> Modèles
+                      </button>
+                    </div>
                     <header className="lo-page-tete">
-                      <h2>Catalogue</h2>
+                      <h2>{titreDeVue("models", activeExtensions)}</h2>
                     </header>
                     <ModelBrowser
                       onInstall={handleInstallModel}

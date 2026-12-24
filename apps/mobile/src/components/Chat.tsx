@@ -1,5 +1,5 @@
-import { type PieceJointe, echecVisible, texteErreur } from "@locaryn/ui-core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type PieceJointe, agir, echecVisible, reculer, texteErreur } from "@locaryn/ui-core";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { useConversations } from "../hooks/useConversations";
 import { useFil } from "../hooks/useFil";
 import { type EnFile, useFileAttente } from "../hooks/useFileAttente";
@@ -10,6 +10,7 @@ import { type MobileStatus, type PhoneExtension, type QuestionModele, api } from
 import type { Destination } from "../lib/destinations";
 import { useCoucheRetour } from "../lib/navigation";
 import { texteDeReponse } from "../lib/question";
+import { useLien } from "../lib/reachability";
 import { Accueil } from "./chat/Accueil";
 import { Autorisation } from "./chat/Autorisation";
 import { BarreChat } from "./chat/BarreChat";
@@ -178,6 +179,32 @@ function Demandes({ c }: { c: Conversation }) {
   );
 }
 
+/** React 18 ne connaît pas encore `inert` : l'attribut se pose tel quel. */
+const inerte = (oui: boolean) => (oui ? { inert: "" } : {});
+
+/**
+ * Le clavier du tiroir ouvert : il prend le focus et le rend en se fermant, et
+ * Échap recule d'un cran, comme le retour d'Android — une sélection en cours
+ * s'annule avant que le tiroir ne se ferme.
+ */
+function useClavierDuTiroir(ouvert: boolean, tiroir: RefObject<HTMLElement>): void {
+  useEffect(() => {
+    if (!ouvert) return;
+    const avant = document.activeElement;
+    tiroir.current?.focus({ preventScroll: true });
+    const surTouche = (e: KeyboardEvent) => {
+      // Une feuille ouverte depuis le tiroir se pose devant lui, avec son Échap.
+      const devant = e.target instanceof Element && e.target.closest(".lm-voile") !== null;
+      if (e.key === "Escape" && !devant) agir(() => reculer(1));
+    };
+    document.addEventListener("keydown", surTouche);
+    return () => {
+      document.removeEventListener("keydown", surTouche);
+      if (avant instanceof HTMLElement && avant.isConnected) avant.focus({ preventScroll: true });
+    };
+  }, [ouvert, tiroir]);
+}
+
 /**
  * La conversation. Tout le travail se fait sur la machine à l'autre bout : ici,
  * un fil et un champ. L'historique est celui du serveur, donc celui de
@@ -188,11 +215,16 @@ export function Chat(props: Props) {
   const c = useConversation(props);
   const large = useLargeEcran();
   const [tiroir, setTiroir] = useState(false);
-  useCoucheRetour(tiroir && !large, () => setTiroir(false));
+  const devant = tiroir && !large;
+  const tiroirRef = useRef<HTMLDivElement>(null);
+  useCoucheRetour(devant, () => setTiroir(false));
+  useClavierDuTiroir(devant, tiroirRef);
 
   const { fil, historique, reponse } = c;
   const serveur = status.server_name ?? "Locaryn";
   const neuve = fil.messages.length === 0 && !fil.courante;
+  const joint = useLien() === "ok" ? "Connecté" : "Ne répond pas";
+  const lieu = status.travelling ? "À distance" : neuve ? joint : serveur;
   const titre = historique.liste?.find((x) => x.id === fil.courante)?.title;
   const puis = (geste: () => void) => () => {
     setTiroir(false);
@@ -204,9 +236,10 @@ export function Chat(props: Props) {
 
   return (
     <div className="lm-chat" data-large={large}>
-      <div className="lm-tiroir" data-ouvert={tiroir || large}>
+      <div ref={tiroirRef} className="lm-tiroir" data-ouvert={tiroir || large} tabIndex={-1}>
         <button
           type="button"
+          tabIndex={-1}
           className="lm-tiroir-voile"
           aria-label="Fermer l'historique"
           onClick={() => setTiroir(false)}
@@ -224,10 +257,10 @@ export function Chat(props: Props) {
           relire={historique.relire}
         />
       </div>
-      <div className="lm-ecran">
+      <div className="lm-ecran" {...inerte(devant)}>
         <BarreChat
           titre={neuve ? serveur : (titre ?? (c.ephemere ? "Éphémère" : "Conversation"))}
-          lieu={status.travelling ? "À distance" : neuve ? "Connecté" : serveur}
+          lieu={lieu}
           onHistorique={
             large
               ? undefined

@@ -7,6 +7,17 @@ export interface EntreeDeMenu {
   faire: () => void;
 }
 
+/**
+ * Rend le focus au bouton du menu ouvert. L'entrée choisie disparaît avec le
+ * menu : une fenêtre qu'elle ouvre doit retenir un élément encore là pour lui
+ * rendre le focus en se fermant.
+ */
+function rendreLeFocusAuBouton(): void {
+  document
+    .querySelector<HTMLElement>('[data-menu-trigger][aria-expanded="true"]')
+    ?.focus({ preventScroll: true });
+}
+
 /** Les entrées d'un menu : chacune le ferme, puis agit. */
 export function EntreesDeMenu({
   entrees,
@@ -19,6 +30,7 @@ export function EntreesDeMenu({
       role="menuitem"
       className="locaryn-ctx-item lc-menu-item"
       onClick={() => {
+        rendreLeFocusAuBouton();
         fermer();
         e.faire();
       }}

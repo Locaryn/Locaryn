@@ -61,12 +61,12 @@ export function Extensions() {
 
   return (
     <Page
-      titre="Extensions"
-      aide="Elles s'installent sur l'ordinateur et servent à tous les appareils qui s'y connectent."
+      titre="Morphs"
+      aide="Ils s'installent sur l'ordinateur et servent à tous les appareils qui s'y connectent."
     >
-      <GroupeReglages titre="Installées">
+      <GroupeReglages titre="Installés">
         {installees.erreur && <p className="lo-erreur">{installees.erreur}</p>}
-        {installees.donnees?.length === 0 && <p className="lo-vide">Aucune pour l'instant.</p>}
+        {installees.donnees?.length === 0 && <p className="lo-vide">Aucun pour l'instant.</p>}
         {installees.donnees?.map((e) => (
           <LigneBascule
             key={e.name}
@@ -75,9 +75,7 @@ export function Extensions() {
             actif={e.enabled}
             disabled={occupe !== null}
             onChange={(actif) =>
-              void agir(e.name, "Changement de l'extension", () =>
-                api.setExtensionEnabled(e.name, actif),
-              )
+              void agir(e.name, "Changement du morph", () => api.setExtensionEnabled(e.name, actif))
             }
           >
             <MenuActions
@@ -92,14 +90,10 @@ export function Extensions() {
 
       <GroupeReglages titre="Catalogue">
         <div className="lo-barre">
-          <ChampRecherche
-            valeur={recherche}
-            libelle="Chercher une extension"
-            onChange={setRecherche}
-          />
+          <ChampRecherche valeur={recherche} libelle="Chercher un morph" onChange={setRecherche} />
         </div>
         {catalogue.erreur && <p className="lo-erreur">{catalogue.erreur}</p>}
-        {offres?.length === 0 && <p className="lo-vide">Aucune extension ne correspond.</p>}
+        {offres?.length === 0 && <p className="lo-vide">Aucun morph ne correspond.</p>}
         {offres?.map((c) => (
           <LigneReglage key={c.id} nom={c.display_name} aide={c.description}>
             <button
@@ -117,11 +111,11 @@ export function Extensions() {
       </GroupeReglages>
       {aRetirer && (
         <Confirmation
-          titre="Retirer l'extension ?"
+          titre="Retirer ce morph ?"
           message={`${aRetirer.display_name || aRetirer.name} disparaît de l'ordinateur, et de tous les appareils qui s'y connectent.`}
           action="Retirer"
           onConfirmer={() =>
-            agir(aRetirer.name, "Retrait de l'extension", () => api.removeExtension(aRetirer.name))
+            agir(aRetirer.name, "Retrait du morph", () => api.removeExtension(aRetirer.name))
           }
           onFermer={() => setARetirer(null)}
         />

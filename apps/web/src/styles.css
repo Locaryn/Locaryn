@@ -363,23 +363,14 @@ button {
 
 /* ── L'invitation à installer ── */
 .web-installer {
-  position: fixed;
-  right: var(--space-4);
-  /* En haut : en bas, elle recouvrait le champ de saisie et son bouton. */
-  top: calc(56px + env(safe-area-inset-top));
-  z-index: 40;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
-  width: min(420px, calc(100vw - 32px));
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: 22px;
-  background: var(--surface);
-  box-shadow: var(--shadow-2);
-  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
+  margin-top: var(--space-6);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--border);
 }
 .web-installer > div {
   flex: 1 1 200px;
@@ -479,8 +470,7 @@ button {
   .web-voile,
   .web-page,
   .web-fenetre,
-  .web-connexion > *,
-  .web-installer {
+  .web-connexion > * {
     animation: none;
   }
 }

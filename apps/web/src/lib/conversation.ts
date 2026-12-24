@@ -8,6 +8,7 @@
 import type { AccesCommandes, AttentionItem } from "@locaryn/ui-chat";
 import {
   type PieceJointe,
+  afficherMessage,
   composerMessage,
   echecJournalise,
   echecVisible,
@@ -28,6 +29,7 @@ import {
   poserMedia,
   relire,
 } from "./fil";
+import { ErreurService } from "./http";
 import { type Magasin, creerMagasin } from "./magasin";
 import type { Artefact, DemandeAccord, MesureContexte, PorteeAccord, SousAgent } from "./types";
 
@@ -212,6 +214,8 @@ function etatApres(f: EtatFil, ev: EvenementReponse): Partial<EtatFil> {
       const { type: _, ...demande } = ev;
       return { accords: [...f.accords, demande] };
     }
+    // Il écrit, ou il a fini : la demande a été close, ici ou ailleurs.
+    case "tool_output":
     case "tool_result":
       return { accords: f.accords.filter((a) => a.call_id !== ev.call_id) };
     case "context_usage": {
@@ -442,7 +446,11 @@ export async function accorder(
   /** Le sous-agent qui le demande, si ce n'est pas la conversation. */
   agent?: string,
 ): Promise<void> {
-  await api.answerApproval(demande, oui, portee).then(() => {
+  const reponse = api.answerApproval(demande, oui, portee).catch((e) => {
+    if (!(e instanceof ErreurService && e.statut === 404)) throw e;
+    afficherMessage("Cette demande n'attendait plus de réponse.");
+  });
+  await reponse.then(() => {
     if (agent) appelsTranches.set(agent, demande.call_id);
     filDe(id).changer((f) =>
       agent

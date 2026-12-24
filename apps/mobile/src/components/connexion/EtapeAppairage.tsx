@@ -10,7 +10,7 @@ type Props = { appairage: Appairage; serveur: string | null };
  *  caméra : c'est l'application qui la pose. */
 export function EtapeAppairage({ appairage, serveur }: Props) {
   const { etape, fermer, confirmer, validerCode } = appairage;
-  useCoucheRetour(etape?.nom === "confirmer" || etape?.nom === "code", fermer);
+  useCoucheRetour(etape !== null && etape.nom !== "visee", fermer);
 
   switch (etape?.nom) {
     case "confirmer":

@@ -39,23 +39,31 @@ export function SpeedBadge({ metric }: { metric: ModelMetric | undefined }) {
   );
 }
 
+/** Un nombre à une décimale, écrit dans la langue de l'application. */
+export function uneDecimale(n: number): string {
+  return n.toLocaleString(langueDesDates(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+}
+
 /** Un débit en jetons par seconde, lisible : entier au-dessus de 100, une
  *  décimale en dessous. « — » quand le moteur n'a rien mesuré. */
 export function formatRate(perSecond: number): string {
   if (!Number.isFinite(perSecond) || perSecond <= 0) return "—";
-  return perSecond >= 100 ? String(Math.round(perSecond)) : perSecond.toFixed(1);
+  return perSecond >= 100 ? String(Math.round(perSecond)) : uneDecimale(perSecond);
 }
 
 /** Le chiffre, dans l'unité qui parle pour ce type de modèle. */
 export function formatSpeed(metric: ModelMetric): string | null {
   if (metric.kind === "chat" && metric.avg_tokens_per_second) {
-    return `${metric.avg_tokens_per_second.toFixed(1)} jetons/s`;
+    return `${uneDecimale(metric.avg_tokens_per_second)} jetons/s`;
   }
   if (metric.avg_duration_ms) {
     const seconds = metric.avg_duration_ms / 1000;
     // Sous la minute, les secondes suffisent ; au-delà, « 2 min 10 » se lit
     // mieux que « 130 s ».
-    if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)} s`;
+    if (seconds < 60) return `${seconds < 10 ? uneDecimale(seconds) : Math.round(seconds)} s`;
     const minutes = Math.floor(seconds / 60);
     const rest = Math.round(seconds % 60);
     return rest === 0 ? `${minutes} min` : `${minutes} min ${rest}`;

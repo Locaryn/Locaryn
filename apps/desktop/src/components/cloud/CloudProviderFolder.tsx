@@ -214,7 +214,13 @@ export function CloudProviderScreen({
   return (
     <section className="locaryn-cloud-screen">
       <div className="locaryn-cloud-screen-head">
-        <button type="button" className="locaryn-icon-btn" onClick={onBack} title="Revenir">
+        <button
+          type="button"
+          data-echap
+          className="locaryn-icon-btn"
+          onClick={onBack}
+          title="Revenir"
+        >
           <Icon name="back" size={16} />
         </button>
         <div>

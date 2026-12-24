@@ -73,7 +73,7 @@ function versionGt(a: string, b: string): boolean {
 }
 
 /** Une cible du lot : extension installée (source enregistrée) ou entrée du
- *  catalogue « Découvrir » (source explicite). */
+ *  catalogue (source explicite). */
 type BatchTarget = {
   name: string;
   /** Vérifié « déjà à jour » : à sauter, sauf si le catalogue annonce plus. */
@@ -792,7 +792,7 @@ export function ExtensionsSettings() {
             valeur={tab}
             options={[
               { value: "installed", label: `Installés (${installed.length})` },
-              { value: "browse", label: "Découvrir" },
+              { value: "browse", label: "Catalogue" },
             ]}
             onChange={setTab}
           />
@@ -821,7 +821,7 @@ export function ExtensionsSettings() {
         <>
           {installed.length === 0 && (
             <p className="lo-vide">
-              Rien d'installé pour l'instant. « Découvrir » montre ce qui existe.
+              Rien d'installé pour l'instant. « Catalogue » montre ce qui existe.
             </p>
           )}
           {familles.morphs.length > 0 && (

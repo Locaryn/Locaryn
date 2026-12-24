@@ -43,6 +43,7 @@ function Fiche({ fiche, onChange, onFermer }: FicheProps) {
         action="Oublier"
         onConfirmer={() => api.forget(fiche.id).then(onChange)}
         onFermer={onFermer}
+        onRetour={() => setOublier(false)}
       />
     );
   }

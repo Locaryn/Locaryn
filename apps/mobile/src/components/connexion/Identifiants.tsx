@@ -8,12 +8,15 @@ type Props = {
   status: MobileStatus;
   onConnecter: (identifiant: string, motDePasse: string) => Promise<void>;
   onScanner: () => void;
-  onAnnuler: () => void;
+  onChanger: () => void;
   onReglages: () => void;
+  /** Présent quand on arrive du choix du serveur. */
+  onRetour?: () => void;
 };
 
 /** Le serveur est connu : il reste à dire qui l'on est. */
-export function Identifiants({ status, onConnecter, onScanner, onAnnuler, onReglages }: Props) {
+export function Identifiants(props: Props) {
+  const { status, onConnecter, onScanner, onChanger, onReglages, onRetour } = props;
   const [identifiant, setIdentifiant] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
   const [occupe, setOccupe] = useState(false);
@@ -30,6 +33,7 @@ export function Identifiants({ status, onConnecter, onScanner, onAnnuler, onRegl
     <Porte
       titre={status.server_name ?? "Locaryn"}
       texte={status.travelling ? "Connexion depuis l'extérieur." : "Connexion sur le réseau local."}
+      onRetour={onRetour}
       onReglages={onReglages}
     >
       <form
@@ -75,7 +79,7 @@ export function Identifiants({ status, onConnecter, onScanner, onAnnuler, onRegl
       <button type="button" className="lm-lien" onClick={onScanner} disabled={occupe}>
         Scanner un code de connexion
       </button>
-      <button type="button" className="lm-lien" onClick={onAnnuler} disabled={occupe}>
+      <button type="button" className="lm-lien" onClick={onChanger} disabled={occupe}>
         Changer de serveur
       </button>
     </Porte>

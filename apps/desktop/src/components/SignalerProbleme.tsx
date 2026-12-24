@@ -108,9 +108,18 @@ export function SignalerProbleme({ ouvert, onFermer }: { ouvert: boolean; onFerm
   const { t } = useI18n();
   const panneau = useRef<HTMLDialogElement | null>(null);
 
+  // Le focus va au champ, puis revient d'où il venait.
   useEffect(() => {
     if (!ouvert) return;
+    const origine = document.activeElement;
     panneau.current?.querySelector("textarea")?.focus();
+    return () => {
+      if (origine instanceof HTMLElement && origine.isConnected) origine.focus();
+    };
+  }, [ouvert]);
+
+  useEffect(() => {
+    if (!ouvert) return;
     const clic = (e: MouseEvent) => {
       if (!panneau.current?.contains(e.target as Node)) onFermer();
     };

@@ -1,5 +1,5 @@
-import { echecJournalise } from "@locaryn/ui-core";
-import { useCallback, useRef, useState } from "react";
+import { afficherMessage, echecJournalise } from "@locaryn/ui-core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   type ChatStreamEvent,
   type QuestionModele,
@@ -7,6 +7,16 @@ import {
   type ToolApprovalRequest,
   api,
 } from "../lib/core";
+import {
+  OUTIL_EQUIPE,
+  accordTranche,
+  accordsDe,
+  finirEquipe,
+  oublierEquipe,
+  reprendreEquipe,
+  suivreEquipe,
+  useEquipe,
+} from "../lib/equipe";
 import { notifyQuestion, notifyToolApprovalRequired } from "../lib/notifications";
 import {
   demandeQuelqueChose,
@@ -98,39 +108,78 @@ function useQuestions() {
   return { question, setQuestion, lire, repondre, reprendre, oublier, finir };
 }
 
-/** Les demandes du modèle pendant une réponse : un accord, une question. */
-export function useDemandes() {
-  const [accords, setAccords] = useState<ToolApprovalRequest[]>([]);
-  const questions = useQuestions();
-  const { lire: lireQuestions, oublier: oublierQuestions, finir: finirQuestions } = questions;
+/** Les accords attendus : ceux de la conversation, puis ceux de son équipe. */
+function useAccords() {
+  const [siens, setAccords] = useState<ToolApprovalRequest[]>([]);
+  const equipe = useEquipe();
+  const accords = useMemo(() => [...siens, ...accordsDe(equipe)], [siens, equipe]);
+  useEffect(() => oublierEquipe, []);
 
-  const lire = useCallback(
-    (ev: ChatStreamEvent, conversation: string | null) => {
-      if (ev.type === "tool_approval") {
-        setAccords((l) => [...l.filter((a) => a.call_id !== ev.call_id), ev]);
-        notifyToolApprovalRequired(ev.tool, ev.risk);
-      }
-      // Close ailleurs, ou par le délai : elle ne reste pas affichée.
-      if (ev.type === "tool_result") setAccords((l) => l.filter((a) => a.call_id !== ev.call_id));
-      lireQuestions(ev, conversation);
-    },
-    [lireQuestions],
-  );
+  const lire = useCallback((ev: ChatStreamEvent, conversation: string | null) => {
+    if (ev.type === "tool_approval") {
+      setAccords((l) => [...l.filter((a) => a.call_id !== ev.call_id), ev]);
+      notifyToolApprovalRequired(ev.tool, ev.risk);
+    }
+    if (ev.type === "tool_call" && ev.tool === OUTIL_EQUIPE && conversation) {
+      suivreEquipe(conversation, ev.call_id);
+    }
+    // Il écrit, ou il a fini : la demande a été close, ici, ailleurs ou par le
+    // délai. La même liste rendue telle quelle : les sorties arrivent en rafale.
+    if (ev.type === "tool_output" || ev.type === "tool_result") {
+      setAccords((l) =>
+        l.some((a) => a.call_id === ev.call_id) ? l.filter((a) => a.call_id !== ev.call_id) : l,
+      );
+    }
+    if (ev.type === "tool_result") finirEquipe(ev.call_id);
+  }, []);
 
-  const trancher = useCallback(async (decision: ToolApprovalDecision) => {
-    await api.approveToolCall(decision);
-    setAccords((l) => l.filter((a) => a.call_id !== decision.call_id));
+  const trancher = useCallback(async ({ agent, ...decision }: ToolApprovalDecision) => {
+    const attendue = await api.approveToolCall(decision);
+    if (!attendue) afficherMessage("Cette demande n'attendait plus de réponse.");
+    if (agent) accordTranche(agent, decision.call_id);
+    else setAccords((l) => l.filter((a) => a.call_id !== decision.call_id));
   }, []);
 
   const oublier = useCallback(() => {
     setAccords([]);
-    oublierQuestions();
-  }, [oublierQuestions]);
-  const finir = useCallback(() => {
-    setAccords([]);
-    finirQuestions();
-  }, [finirQuestions]);
+    oublierEquipe();
+  }, []);
 
-  const { question, setQuestion, repondre, reprendre } = questions;
+  return { accords, lire, trancher, oublier };
+}
+
+/** Les demandes du modèle pendant une réponse : un accord, une question. */
+export function useDemandes() {
+  const { accords, lire: lireAccords, trancher, oublier: oublierAccords } = useAccords();
+  const questions = useQuestions();
+  const { lire: lireQuestions, oublier: oublierQuestions, finir: finirQuestions } = questions;
+  const { question, setQuestion, repondre, reprendre: reprendreQuestions } = questions;
+
+  const lire = useCallback(
+    (ev: ChatStreamEvent, conversation: string | null) => {
+      lireAccords(ev, conversation);
+      lireQuestions(ev, conversation);
+    },
+    [lireAccords, lireQuestions],
+  );
+
+  /** Une conversation rouverte peut avoir une question, ou une équipe au travail. */
+  const reprendre = useCallback(
+    (conversation: string, actuelle: () => boolean) => {
+      reprendreQuestions(conversation, actuelle);
+      reprendreEquipe(conversation);
+    },
+    [reprendreQuestions],
+  );
+
+  const oublier = useCallback(() => {
+    oublierAccords();
+    oublierQuestions();
+  }, [oublierAccords, oublierQuestions]);
+  const finir = useCallback(() => {
+    oublierAccords();
+    finirQuestions();
+  }, [oublierAccords, finirQuestions]);
+
   return { accords, question, setQuestion, repondre, reprendre, lire, trancher, oublier, finir };
 }

@@ -45,7 +45,7 @@ export function CatalogueExtensions({ cherche, origine, occupe, onInstaller }: P
 
   if (erreur) return <Echec texte={erreur} />;
   if (!entrees) return <SqueletteListe quoi="Lecture du catalogue" lignes={5} />;
-  if (entrees.length === 0) return <p className="lo-vide">Aucune extension ne correspond.</p>;
+  if (entrees.length === 0) return <p className="lo-vide">Aucun morph ne correspond.</p>;
   return entrees.map((e) => (
     <LigneReglage
       key={e.id}

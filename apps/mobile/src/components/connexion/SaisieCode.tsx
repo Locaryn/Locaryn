@@ -25,7 +25,12 @@ export function SaisieCode(props: Props) {
   const complet = code.length === LONGUEUR;
 
   return (
-    <Porte titre={titre} texte={texte} onReglages={props.onReglages}>
+    <Porte
+      titre={titre}
+      texte={texte}
+      onRetour={occupe ? undefined : onAnnuler}
+      onReglages={props.onReglages}
+    >
       <form
         className="lm-porte-suite"
         onSubmit={(e) => {

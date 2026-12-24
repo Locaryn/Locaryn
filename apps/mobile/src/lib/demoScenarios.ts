@@ -1,4 +1,4 @@
-import type { ChatStreamEvent } from "./core";
+import type { ChatStreamEvent, SousAgent, ToolApprovalDecision, ToolApprovalRequest } from "./core";
 
 export type Arret = { current: boolean };
 type Emettre = (ev: ChatStreamEvent) => void;
@@ -76,7 +76,7 @@ function poserQuestion(onEvent: Emettre): void {
   });
 }
 
-async function demanderAccord(onEvent: Emettre): Promise<void> {
+async function demanderAccord(onEvent: Emettre, dehors: boolean): Promise<void> {
   const appel = { call_id: "a1", tool: "write_file" };
   const args = { path: "src/pages/accueil.html", content: "<h1>Accueil</h1>\n<p>Bienvenue.</p>" };
   onEvent({ type: "tool_call", ...appel, args });
@@ -86,8 +86,83 @@ async function demanderAccord(onEvent: Emettre): Promise<void> {
     args,
     risk: "high",
     reason: "Cet outil écrit dans un fichier du projet",
+    hors_projet: dehors ? "D:/Documents/Sauvegardes" : null,
   });
   await attendre(9000);
+}
+
+/** L'équipe simulée, lue comme celle du service. */
+let equipe: SousAgent[] = [];
+let debutEquipe = 0;
+
+export function lireEquipe(): SousAgent[] {
+  const secondes = Math.round((Date.now() - debutEquipe) / 1000);
+  return equipe.map((a) => ({ ...a, secondes }));
+}
+
+function changerAgent(id: string, changement: Partial<SousAgent>): void {
+  equipe = equipe.map((a) => (a.id === id ? { ...a, ...changement } : a));
+}
+
+/** Comme le service : la demande tranchée reste annoncée tant que l'outil n'a
+ *  rien rendu. */
+export function trancherEquipe({ call_id, tool }: ToolApprovalDecision): boolean {
+  const agent = equipe.find((a) => a.accord?.call_id === call_id && a.accord.tool === tool);
+  if (!agent) return false;
+  const suite = { accord: null, etat: "en_cours", actions: agent.actions + 1 } as const;
+  window.setTimeout(() => changerAgent(agent.id, suite), 1500);
+  return true;
+}
+
+function demanderPourAgent(id: string, demande: Omit<ToolApprovalRequest, "call_id">): void {
+  const { tool, args } = demande;
+  // Le même numéro pour chacun : des modèles comptent leurs appels depuis zéro.
+  const accord = { ...demande, call_id: "call_0" };
+  changerAgent(id, { etat: "attend_un_accord", outil: { tool, args }, accord });
+}
+
+const agentDeDemo = (nom: string, etape: string, tool: string, args: unknown): SousAgent => ({
+  id: `agent-${nom}`,
+  nom,
+  etape,
+  etat: "en_cours",
+  actions: 1,
+  outil: { tool, args },
+  accord: null,
+  secondes: 0,
+});
+
+/** Trois sous-agents ; deux demandent un accord, l'un après l'autre. */
+async function travaillerEnEquipe(onEvent: Emettre, arret: Arret): Promise<void> {
+  const lecture = agentDeDemo("Lecture", "Explorer", "read_file", { path: "src/routes.ts" });
+  const tests = agentDeDemo("Tests", "Vérifier", "search", { query: "describe(" });
+  const redaction = agentDeDemo("Rédaction", "Écrire", "list_dir", { path: "docs" });
+  const appel = { call_id: "e1", tool: "lancer_sous_agents" };
+  const taches = [lecture, tests, redaction].map(({ nom, etape }) => ({ nom, etape, tache: nom }));
+  onEvent({ type: "tool_call", ...appel, args: { taches } });
+  debutEquipe = Date.now();
+  equipe = [redaction, lecture, tests];
+  await attendre(1500);
+  demanderPourAgent(tests.id, {
+    tool: "run_command",
+    args: { command: "npm run test -- --run src/routes" },
+    risk: "high",
+    reason: "Cet outil exécute une commande sur l'ordinateur",
+  });
+  await attendre(2500);
+  demanderPourAgent(redaction.id, {
+    tool: "write_file",
+    args: { path: "docs/routes.md", content: "# Routes\n\nUne ligne par route." },
+    risk: "medium",
+    reason: "Cet outil écrit dans un fichier du projet",
+  });
+  while (!arret.current && equipe.some((a) => a.accord)) await attendre(200);
+  for (const { id } of [lecture, tests, redaction]) {
+    if (!arret.current) await attendre(1500);
+    changerAgent(id, { etat: "fini" });
+  }
+  equipe = [];
+  onEvent({ type: "tool_result", ...appel, ok: !arret.current, output: "3 comptes rendus" });
 }
 
 const MARKDOWN = `Voici l'essentiel, avec du *Markdown* et du \`code\`.
@@ -121,7 +196,8 @@ export async function jouerScenario(texte: string, onEvent: Emettre, arret: Arre
   if (/image|icône|icone|logo/i.test(texte)) await creerImages(onEvent, arret);
   if (/commande|compile/i.test(texte)) await lancerCommande(onEvent, arret);
   if (/question|choix/i.test(texte)) poserQuestion(onEvent);
-  if (/autoris|fichier/i.test(texte)) await demanderAccord(onEvent);
+  if (/autoris|fichier/i.test(texte)) await demanderAccord(onEvent, /hors projet/i.test(texte));
+  if (/équipe/i.test(texte)) await travaillerEnEquipe(onEvent, arret);
   const reponse = /markdown/i.test(texte)
     ? MARKDOWN
     : `Réponse de démonstration à « ${texte.slice(0, 80)} ».`;

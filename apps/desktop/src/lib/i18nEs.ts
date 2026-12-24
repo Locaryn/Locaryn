@@ -116,7 +116,6 @@ export const ES: Record<string, string> = {
   "Terminal and logs": "Terminal y registros",
   Logs: "Registros",
   "Generation settings": "Ajustes de generación",
-  "Performance and permissions": "Rendimiento y permisos",
   "Ephemeral conversation": "Conversación temporal",
   "Leave the temporary conversation": "Salir de la conversación temporal",
   "View changes": "Ver los cambios",
@@ -261,7 +260,6 @@ export const ES: Record<string, string> = {
   "Working folder": "Carpeta de trabajo",
   "Empty folder.": "Carpeta vacía.",
   "Estimated speed": "Velocidad estimada",
-  Discover: "Descubrir",
   "Describe the project": "Describe el proyecto",
   "Starting…": "Iniciando…",
   Start: "Iniciar",
@@ -718,8 +716,8 @@ export const ES: Record<string, string> = {
   "Everything is up to date": "Todo está al día",
   "Morphs and skills": "Morphs y skills",
   "Installed ({n})": "Instalados ({n})",
-  "Nothing installed yet. “Discover” shows what exists.":
-    "Nada instalado por ahora. «Descubrir» muestra lo que existe.",
+  "Nothing installed yet. “Catalog” shows what exists.":
+    "Nada instalado por ahora. «Catálogo» muestra lo que existe.",
   "Another brain for the conversations that choose it: their messages go to its provider.":
     "Otro cerebro para las conversaciones que lo eligen: sus mensajes van a su proveedor.",
   "Search packages": "Buscar un paquete",
@@ -1939,7 +1937,7 @@ export const ES: Record<string, string> = {
     "La página conocerá la disposición de sus pantallas.",
   "access a device feature": "acceder a una función del dispositivo",
   "Refuse if you do not know why it is asking.": "Rechace si no sabe por qué lo pide.",
-  "A Locaryn extension": "Una extensión de Locaryn",
+  "A Locaryn morph": "Un morph de Locaryn",
   "for this site": "para este sitio",
   "for Locaryn": "para Locaryn",
   Microphone: "Micrófono",
@@ -3057,8 +3055,6 @@ export const ES: Record<string, string> = {
     "Sin excepción: esta conversación sigue el ajuste del proyecto, o el de las nuevas conversaciones.",
   "No installed extension claims these weights. They take up space without being used.":
     "Ninguna extensión instalada usa estos pesos. Ocupan espacio sin usarse.",
-  "No extension, plugin or core installed. Open “Discover” to browse catalogs, or install a package from a repository.":
-    "No hay extensiones, plugins ni núcleos instalados. Abra «Descubrir» para recorrer los catálogos o instale un paquete desde un repositorio.",
   "No figure. Write one: a name, and what the model should do.":
     "Ninguna figura. Escriba una: un nombre y lo que el modelo debe hacer.",
   "None yet.": "Ninguno por ahora.",
@@ -4212,7 +4208,15 @@ export const ES: Record<string, string> = {
   "A little slow": "Un poco lento",
   "Very slow on this computer": "Muy lento en este equipo",
   "{} Recommended here: {}.": "{} Recomendado aquí: {}.",
+  "{} tokens/s": "{} tokens/s",
+  "{} tokens/s · {} tokens": "{} tokens/s · {} tokens",
+  "Permission: {}": "Permiso: {}",
+  "Reasoning: {}": "Razonamiento: {}",
   "{} minutes": "{} minutos",
   "A page without an address": "Una página sin dirección",
   "+ Disk": "+ Disco",
+  "Memory and context": "Memoria y contexto",
+  Speed: "Velocidad",
+  "Very large models": "Modelos muy grandes",
+  "Caution and decisions": "Precaución y decisiones",
 };

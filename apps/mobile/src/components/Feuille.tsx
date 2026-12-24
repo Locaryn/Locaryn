@@ -1,5 +1,5 @@
-import { Icon } from "@locaryn/ui-core";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { Icon, garderDedans } from "@locaryn/ui-core";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useCoucheRetour } from "../lib/navigation";
 
@@ -17,17 +17,6 @@ type Props = {
 
 /** Au-delà, lâcher la feuille la ferme. */
 const SEUIL_PX = 90;
-const ARRETS = "button:not(:disabled),input:not([hidden]),select,textarea,a[href]";
-
-/** Garder la tabulation dans la feuille : derrière, rien n'est atteignable. */
-function garderDedans(e: KeyboardEvent<HTMLElement>): void {
-  if (e.key !== "Tab") return;
-  const arrets = [...e.currentTarget.querySelectorAll<HTMLElement>(ARRETS)];
-  const bord = e.shiftKey ? arrets[0] : arrets[arrets.length - 1];
-  if (document.activeElement !== bord && document.activeElement !== e.currentTarget) return;
-  e.preventDefault();
-  (e.shiftKey ? arrets[arrets.length - 1] : arrets[0])?.focus();
-}
 
 /** Tirer la feuille vers le bas par sa poignée. */
 function useTirer(fermer: () => void) {
@@ -62,7 +51,8 @@ function useTirer(fermer: () => void) {
 /**
  * La feuille du bas : menus, formulaires, confirmations. Tout ce qui s'ouvre
  * par-dessus un écran passe par elle — un seul geste pour fermer (la poignée,
- * le voile, le retour d'Android), une seule place pour les actions.
+ * le voile, le retour d'Android), une seule place pour les actions. Quand elle
+ * a une étape d'avant, le retour y remonte d'abord, et ferme ensuite.
  */
 export function Feuille({ titre, precision, onFermer, onRetour, children, pied }: Props) {
   const [sort, setSort] = useState(false);
@@ -70,6 +60,7 @@ export function Feuille({ titre, precision, onFermer, onRetour, children, pied }
   const { feuille, poignee } = useTirer(fermer);
   const id = useId();
   useCoucheRetour(true, onFermer);
+  useCoucheRetour(onRetour !== undefined, () => onRetour?.());
 
   useEffect(() => {
     const avant = document.activeElement;

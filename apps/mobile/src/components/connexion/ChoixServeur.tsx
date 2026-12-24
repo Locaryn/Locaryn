@@ -2,16 +2,23 @@ import { Icon, LoSpinner, texteErreur } from "@locaryn/ui-core";
 import { useState } from "react";
 import { Champ } from "../Champ";
 import { Porte } from "./Porte";
+import { ServeursConnus } from "./ServeursConnus";
 
 type Props = {
   onAdresse: (adresse: string) => Promise<void>;
   onScanner: () => void;
   onChercher: () => void;
+  /** Reprendre un serveur déjà enregistré. */
+  onReprendre: (cle: string) => Promise<void>;
   onReglages: () => void;
+  /** Présent quand un serveur est déjà connu : on peut y revenir. */
+  onRetour?: () => void;
 };
 
-/** Première ouverture : où joindre le serveur. Le code dit tout d'un coup. */
-export function ChoixServeur({ onAdresse, onScanner, onChercher, onReglages }: Props) {
+/** Où joindre le serveur. Le code dit tout d'un coup ; ceux qu'on a déjà
+ *  rejoints se reprennent sans lui. */
+export function ChoixServeur(props: Props) {
+  const { onAdresse, onScanner, onChercher, onReprendre, onReglages, onRetour } = props;
   const [adresse, setAdresse] = useState("");
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -25,10 +32,12 @@ export function ChoixServeur({ onAdresse, onScanner, onChercher, onReglages }: P
 
   return (
     <Porte
-      titre="Rejoindre votre ordinateur"
+      titre={onRetour ? "Changer de serveur" : "Rejoindre votre ordinateur"}
       texte="Sur l'ordinateur, ouvrez Réglages, puis Téléphone ou Serveur : le code affiché transmet l'adresse et le certificat en une fois."
+      onRetour={onRetour}
       onReglages={onReglages}
     >
+      <ServeursConnus disabled={occupe} onChoisir={onReprendre} />
       <button type="button" className="locaryn-btn-primary" onClick={onScanner} disabled={occupe}>
         <Icon name="qr-code" size={18} />
         Scanner le code

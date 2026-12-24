@@ -23,7 +23,7 @@ export function ExtensionView({ ecran, extensions, onBack, onNavigate, onOpenCha
   if (!extension) {
     return (
       <Screen title={titre} onBack={onBack}>
-        <p className="lo-vide">Cette extension n'est plus active sur le serveur.</p>
+        <p className="lo-vide">Ce morph n'est plus actif sur le serveur.</p>
       </Screen>
     );
   }
@@ -48,7 +48,7 @@ export function ExtensionView({ ecran, extensions, onBack, onNavigate, onOpenCha
       <button
         type="button"
         className="lm-lien"
-        onClick={() => onOpenChat(`Utiliser l'extension ${nom} : `)}
+        onClick={() => onOpenChat(`Utiliser le morph ${nom} : `)}
       >
         Ouvrir dans la conversation
       </button>

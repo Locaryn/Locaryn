@@ -255,6 +255,10 @@
 [data-trouve="true"] {
   animation: lo-trouve 1600ms var(--ease) backwards;
 }
+/* Le focus l'accompagne sans cadre : ce n'est pas une commande, Tab y mène. */
+[data-reglage][tabindex="-1"]:focus {
+  outline: none;
+}
 @keyframes lo-trouve {
   0%,
   45% {
@@ -265,9 +269,13 @@
 }
 
 /* Les champs d'une ligne : à leur taille, sans cadre au repos. */
+/* Pas de pourcentage dans la borne : la ligne réserverait la largeur du plus
+   long choix, et le sélecteur, passé dessous, flotterait au milieu. */
 .lo-regle-commande > .locaryn-select {
+  flex: 0 1 auto;
   width: auto;
-  max-width: min(300px, 100%);
+  min-width: 0;
+  max-width: 300px;
 }
 .lo-regle-commande > .locaryn-input {
   flex: 1 1 200px;
@@ -747,6 +755,9 @@ summary::-webkit-details-marker {
   color: var(--text);
   font-size: var(--text-sm);
   line-height: 1.55;
+}
+.lo-alerte > p {
+  margin: 0;
 }
 .lo-formulaire > .lo-bloc {
   flex: 1 1 100%;

@@ -1,4 +1,4 @@
-import { Icon, LoProgress } from "@locaryn/ui-core";
+import { Icon, LoProgress, afficherMessage, useCoucheRetour } from "@locaryn/ui-core";
 import { type ReactNode, useEffect, useState } from "react";
 import {
   chercherConversation,
@@ -35,6 +35,10 @@ function Ecran({ route, aller }: { route: Route; aller: Aller }) {
           // L'accueil est devenu cette conversation : « retour » ne le rouvre pas.
           onCreee={(id) => aller({ ecran: "conversation", id }, true)}
           onModeles={() => aller({ ecran: "modeles" })}
+          onAbsente={() => {
+            aller({ ecran: "conversation", id: null }, true);
+            afficherMessage("Cette conversation n'existe plus.");
+          }}
         />
       );
     case "studio":
@@ -135,6 +139,7 @@ export function Coque() {
   useEffect(() => {
     document.title = `${titre} · Locaryn`;
   }, [titre]);
+  useCoucheRetour(etroit && ouverte, () => setOuverte(false));
   useEffect(() => {
     if (!etroit || !ouverte) return;
     const surEchap = (e: KeyboardEvent) => e.key === "Escape" && setOuverte(false);

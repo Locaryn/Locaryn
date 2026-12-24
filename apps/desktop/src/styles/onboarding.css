@@ -22,6 +22,11 @@
   animation: lo-ob-fade 320ms var(--ease) backwards;
 }
 
+/* Il prend le focus à chaque étape ; ses commandes portent le contour. */
+.lo-ob:focus {
+  outline: none;
+}
+
 .lo-ob-card {
   display: flex;
   flex-direction: column;

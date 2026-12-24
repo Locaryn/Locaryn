@@ -212,7 +212,8 @@ export const api = {
     signal: AbortSignal,
   ): AsyncGenerator<EvenementReponse> {
     // `questions` : cette page sait poser les questions du modèle.
-    const body = { ...message, questions: true };
+    // `must_exist` : elle préfère un refus à une réponse que rien ne garderait.
+    const body = { ...message, questions: true, must_exist: true };
     yield* lireFlux<EvenementReponse>(
       await demander(`/v1/sessions/${enc(id)}/messages`, { method: "POST", body, signal }),
     );

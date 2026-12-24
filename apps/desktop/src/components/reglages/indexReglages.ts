@@ -73,7 +73,11 @@ const INDEX: EntreeIndex[] = [
   { nom: "Jeton HuggingFace", rubrique: "engine", mots: "token gated téléchargement dépôt" },
   { nom: "Adaptateurs LoRA", rubrique: "engine", mots: "gguf intensité" },
   { nom: "Capacités", rubrique: "engine", mots: "vision embeddings fonctions" },
-  { nom: "Profil", rubrique: "performance", mots: "automatique économe gpu processeur" },
+  {
+    nom: "Où tourne le modèle",
+    rubrique: "performance",
+    mots: "profil automatique économe gpu carte processeur disque",
+  },
   { nom: "Fenêtre de contexte", rubrique: "performance", mots: "longueur jetons ctx" },
   { nom: "Couches sur la carte", rubrique: "performance", mots: "gpu offload layers" },
   { nom: "Compression du cache", rubrique: "performance", mots: "kv q8 q4 fp16 vram" },

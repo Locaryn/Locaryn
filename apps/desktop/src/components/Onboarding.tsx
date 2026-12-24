@@ -1,5 +1,6 @@
 import { Icon, type IconName } from "@locaryn/ui-core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useFenetreModale } from "../hooks/useFenetreModale";
 import { type CatalogEntry, core } from "../lib/core";
 import { LANGUAGES, type Lang, useI18n } from "../lib/i18n";
 import { type ModelTier, type TierPlan, loadTierPlan } from "../lib/onboardingModels";
@@ -30,6 +31,28 @@ function reducedMotion(): boolean {
   return (
     typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+/** Échap ne ferme pas l'accueil : ses questions attendent une réponse. */
+function garderOuvert(): void {}
+
+/**
+ * L'accueil recouvre l'application : il en garde le clavier. Un choix disparaît
+ * avec son étape en emportant le focus, que la fenêtre reprend ; Tab mène alors
+ * au premier choix de la suivante. La fenêtre et non ce choix : une touche
+ * Entrée répétée répondrait à une question encore jamais lue.
+ */
+function useClavierDeLAccueil(etape: StepId): RefObject<HTMLDivElement> {
+  const fenetre = useRef<HTMLDivElement>(null);
+  useFenetreModale(fenetre, garderOuvert);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: le changement d'étape déclenche.
+  useEffect(() => {
+    const element = fenetre.current;
+    if (element && !element.contains(document.activeElement)) {
+      element.focus({ preventScroll: true });
+    }
+  }, [etape]);
+  return fenetre;
 }
 
 /** Une réponse à cliquer : l'animation de sélection vit dans le CSS. */
@@ -386,6 +409,7 @@ export function Onboarding({ onInstallModel, onInstallExtension }: Props) {
     ];
   }, [mode, suggestions.length]);
   const step = steps[index] ?? "ready";
+  const fenetre = useClavierDeLAccueil(step);
 
   // Le catalogue se charge pendant qu'on répond aux besoins.
   useEffect(() => {
@@ -462,7 +486,14 @@ export function Onboarding({ onInstallModel, onInstallExtension }: Props) {
   const canBack = index > 0 && step !== "models" && step !== "needs";
 
   return (
-    <div className="lo-ob" role="dialog" aria-modal="true" aria-label={tx.aria}>
+    <div
+      ref={fenetre}
+      className="lo-ob"
+      role="dialog"
+      aria-modal="true"
+      aria-label={tx.aria}
+      tabIndex={-1}
+    >
       <div className="lo-ob-card">
         <div className="lo-ob-progress" aria-hidden="true">
           {steps.map((s, i) => (

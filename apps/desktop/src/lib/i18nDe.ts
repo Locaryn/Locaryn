@@ -116,7 +116,6 @@ export const DE: Record<string, string> = {
   "Terminal and logs": "Terminal und Protokolle",
   Logs: "Protokolle",
   "Generation settings": "Generierungseinstellungen",
-  "Performance and permissions": "Leistung und Berechtigungen",
   "Ephemeral conversation": "Temporäre Konversation",
   "Leave the temporary conversation": "Temporäre Konversation verlassen",
   "View changes": "Änderungen anzeigen",
@@ -261,7 +260,6 @@ export const DE: Record<string, string> = {
   "Working folder": "Arbeitsordner",
   "Empty folder.": "Leerer Ordner.",
   "Estimated speed": "Geschätzte Geschwindigkeit",
-  Discover: "Entdecken",
   "Describe the project": "Projekt beschreiben",
   "Starting…": "Wird gestartet…",
   Start: "Starten",
@@ -719,8 +717,8 @@ export const DE: Record<string, string> = {
   "Everything is up to date": "Alles ist aktuell",
   "Morphs and skills": "Morphs und Skills",
   "Installed ({n})": "Installiert ({n})",
-  "Nothing installed yet. “Discover” shows what exists.":
-    "Noch nichts installiert. „Entdecken“ zeigt, was es gibt.",
+  "Nothing installed yet. “Catalog” shows what exists.":
+    "Noch nichts installiert. „Katalog“ zeigt, was es gibt.",
   "Another brain for the conversations that choose it: their messages go to its provider.":
     "Ein anderes Gehirn für Unterhaltungen, die es wählen: Ihre Nachrichten gehen an dessen Anbieter.",
   "Search packages": "Paket suchen",
@@ -1950,7 +1948,7 @@ export const DE: Record<string, string> = {
   "access a device feature": "auf eine Gerätefunktion zugreifen",
   "Refuse if you do not know why it is asking.":
     "Lehnen Sie ab, wenn Sie nicht wissen, warum sie fragt.",
-  "A Locaryn extension": "Eine Locaryn-Erweiterung",
+  "A Locaryn morph": "Ein Locaryn-Morph",
   "for this site": "für diese Website",
   "for Locaryn": "für Locaryn",
   Microphone: "Mikrofon",
@@ -3067,8 +3065,6 @@ export const DE: Record<string, string> = {
     "Keine Ausnahme: Diese Unterhaltung folgt der Einstellung des Projekts oder der für neue Unterhaltungen.",
   "No installed extension claims these weights. They take up space without being used.":
     "Keine installierte Erweiterung beansprucht diese Gewichte. Sie belegen Platz, ohne genutzt zu werden.",
-  "No extension, plugin or core installed. Open “Discover” to browse catalogs, or install a package from a repository.":
-    "Keine Erweiterung, kein Plugin und kein Kern installiert. Öffnen Sie „Entdecken“, um Kataloge zu durchsuchen, oder installieren Sie ein Paket aus einem Repository.",
   "No figure. Write one: a name, and what the model should do.":
     "Keine Figur. Schreiben Sie eine: ein Name und was das Modell tun soll.",
   "None yet.": "Noch keine.",
@@ -4224,7 +4220,15 @@ export const DE: Record<string, string> = {
   "A little slow": "Etwas langsam",
   "Very slow on this computer": "Sehr langsam auf diesem Rechner",
   "{} Recommended here: {}.": "{} Hier empfohlen: {}.",
+  "{} tokens/s": "{} Token/s",
+  "{} tokens/s · {} tokens": "{} Token/s · {} Token",
+  "Permission: {}": "Berechtigung: {}",
+  "Reasoning: {}": "Nachdenken: {}",
   "{} minutes": "{} Minuten",
   "A page without an address": "Eine Seite ohne Adresse",
   "+ Disk": "+ Datenträger",
+  "Memory and context": "Speicher und Kontext",
+  Speed: "Geschwindigkeit",
+  "Very large models": "Sehr große Modelle",
+  "Caution and decisions": "Vorsicht und Entscheidungen",
 };

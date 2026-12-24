@@ -50,7 +50,7 @@ function actionsDuChat(p: Props, simple: boolean): EntreeDeMenu[] {
     ...(simple
       ? [{ nom: "Espace de travail", icone: "sidebar-simple" as const, faire: p.onEspace }]
       : expert),
-    { nom: "Performance et permissions", icone: "shield-check", faire: p.onReglagesDuChat },
+    { nom: "Réglages de la conversation", icone: "shield-check", faire: p.onReglagesDuChat },
     {
       nom: p.ephemere ? "Quitter la conversation éphémère" : "Conversation éphémère",
       icone: "private",

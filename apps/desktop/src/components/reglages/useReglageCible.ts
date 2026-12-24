@@ -11,9 +11,11 @@ function montrer(ligne: HTMLElement): void {
   ligne.scrollIntoView({ block: "center" });
   ligne.dataset.trouve = "true";
   ligne.addEventListener("animationend", () => delete ligne.dataset.trouve, { once: true });
-  ligne
-    .querySelector<HTMLElement>(".lo-regle-commande :is(button, input, select, textarea)")
-    ?.focus({ preventScroll: true });
+  // Le focus va à la ligne, jamais à sa commande : Entrée, encore enfoncée ou
+  // répétée, aurait basculé l'interrupteur ou lancé le nettoyage. Tab y mène.
+  ligne.tabIndex = -1;
+  ligne.addEventListener("blur", () => ligne.removeAttribute("tabindex"), { once: true });
+  ligne.focus({ preventScroll: true });
 }
 
 /**

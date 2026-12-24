@@ -9,10 +9,13 @@ type Props = {
   action: string;
   onConfirmer: () => Promise<unknown>;
   onFermer: () => void;
+  /** Ouverte depuis une autre feuille : renoncer la rend. */
+  onRetour?: () => void;
 };
 
 /** Ce qui ne se défait pas se confirme, en disant ce qui disparaît. */
-export function Confirmation({ titre, texte, action, onConfirmer, onFermer }: Props) {
+export function Confirmation(props: Props) {
+  const { titre, texte, action, onConfirmer, onFermer, onRetour } = props;
   const [occupe, setOccupe] = useState(false);
 
   async function confirmer() {
@@ -26,27 +29,21 @@ export function Confirmation({ titre, texte, action, onConfirmer, onFermer }: Pr
     }
   }
 
+  const renoncer = onRetour ?? onFermer;
+  const agir = () => void confirmer();
+  const pied = (
+    <>
+      <button type="button" className="locaryn-btn-ghost" onClick={renoncer} disabled={occupe}>
+        Annuler
+      </button>
+      <button type="button" className="locaryn-btn-danger" onClick={agir} disabled={occupe}>
+        {occupe && <LoSpinner size="sm" />}
+        {action}
+      </button>
+    </>
+  );
   return (
-    <Feuille
-      titre={titre}
-      onFermer={onFermer}
-      pied={
-        <>
-          <button type="button" className="locaryn-btn-ghost" onClick={onFermer} disabled={occupe}>
-            Annuler
-          </button>
-          <button
-            type="button"
-            className="locaryn-btn-danger"
-            onClick={() => void confirmer()}
-            disabled={occupe}
-          >
-            {occupe && <LoSpinner size="sm" />}
-            {action}
-          </button>
-        </>
-      }
-    >
+    <Feuille titre={titre} onFermer={onFermer} onRetour={onRetour} pied={pied}>
       <p className="lm-texte">{texte}</p>
     </Feuille>
   );

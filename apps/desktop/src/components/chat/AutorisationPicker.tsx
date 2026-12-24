@@ -4,7 +4,12 @@ import { afficherMessage } from "../../lib/messages";
 import { TRUST_LEVELS } from "../../lib/trust";
 import { MenuDeLigne } from "./MenuDeLigne";
 
-const CHOIX = TRUST_LEVELS.map((n) => ({ id: n.value, label: n.label, hint: n.hint }));
+const CHOIX = TRUST_LEVELS.map((n) => ({
+  id: n.value,
+  label: n.label,
+  hint: n.hint,
+  danger: n.value === "unrestricted",
+}));
 
 /** Ce que le modèle peut faire sans demander, dans cette conversation. */
 export function AutorisationPicker({ sessionId }: { sessionId: string }) {
@@ -23,6 +28,7 @@ export function AutorisationPicker({ sessionId }: { sessionId: string }) {
       onChange={(v) => void change(v)}
       disabled={busy}
       alerte={effective === "unrestricted"}
+      toujoursLisible
     />
   );
 }

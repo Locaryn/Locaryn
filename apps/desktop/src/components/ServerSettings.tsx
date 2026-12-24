@@ -191,7 +191,7 @@ export function ServerSettings() {
 
       {blocked && !status?.running && (
         <div className="lo-alerte">
-          {status?.blocker}
+          <p>{status?.blocker}</p>
           {manqueUnCompte && !showAddUser && (
             <button type="button" className="lo-suite" onClick={() => demanderCompte(true)}>
               Créer un identifiant administrateur
@@ -411,7 +411,13 @@ function NouvelIdentifiant({ aucunAdmin, demarre, onCree, onAnnuler }: NouveauPr
           : "Administrateur : gère les comptes et les clés d'API"}
       </label>
       {erreur && <div className="locaryn-vp-error">{erreur}</div>}
-      <button type="button" className="locaryn-btn-ghost" disabled={occupe} onClick={onAnnuler}>
+      <button
+        type="button"
+        className="locaryn-btn-ghost"
+        data-echap
+        disabled={occupe}
+        onClick={onAnnuler}
+      >
         Annuler
       </button>
       <button type="submit" className="locaryn-btn-primary" disabled={occupe}>

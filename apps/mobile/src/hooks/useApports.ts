@@ -17,7 +17,7 @@ export function useApports(connecte: boolean) {
   const relire = useCallback(async () => {
     const lu = await Promise.all([api.serverCapabilities(), api.listExtensions()]).catch(
       // Un serveur muet ne vide pas l'interface : on garde ce qu'on a.
-      echecJournalise("extensions du serveur illisibles"),
+      echecJournalise("morphs du serveur illisibles"),
     );
     if (!lu) return;
     setCapacites(lu[0]);

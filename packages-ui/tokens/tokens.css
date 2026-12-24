@@ -142,6 +142,8 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   color-scheme: dark;
+  /* Hérité : les cases et curseurs natifs suivent la palette partout. */
+  accent-color: var(--accent);
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -160,11 +162,11 @@
   --text-faint: #696d65; /* 4,5:1 au moins, jusque sur --surface-2 */
 
   /* L'accent s'assombrit pour tenir le contraste sur fond clair. */
-  --accent: #3f7a5c;
-  --accent-rgb: 63, 122, 92;
+  --accent: #3e6a52;
+  --accent-rgb: 62, 106, 82;
   --on-accent: #ffffff; /* jamais de texte noir sur accent en clair */
   --accent-300: #2f6146; /* texte accentué lisible */
-  --accent-400: #3f7a5c;
+  --accent-400: #3e6a52;
   --accent-800: #cfe3d8; /* bordures teintées */
   --accent-fill: rgba(var(--accent-rgb), 0.1);
   --accent-fill-strong: rgba(var(--accent-rgb), 0.18);

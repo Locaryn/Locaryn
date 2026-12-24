@@ -18,7 +18,7 @@ const PERMISSIONS: Record<string, string> = {
   files_read: "Lire des fichiers",
   files_write: "Écrire des fichiers",
   network: "Accéder au réseau",
-  extensions: "Gérer les extensions",
+  extensions: "Gérer les morphs",
   mcp: "Démarrer ses connecteurs (MCP)",
   preview: "Ouvrir des aperçus",
   lsp: "Analyser le code (LSP)",
@@ -66,6 +66,7 @@ export function FeuilleExtension({ extension, occupe, onAgir, onFermer }: Props)
         action="Supprimer"
         onConfirmer={() => onAgir(() => api.removeExtension(name))}
         onFermer={onFermer}
+        onRetour={() => setRetirer(false)}
       />
     );
   }
@@ -94,8 +95,8 @@ export function FeuilleExtension({ extension, occupe, onAgir, onFermer }: Props)
       )}
       {enabled && (
         <LigneBascule
-          nom="Active"
-          aide="Éteinte, elle garde ses réglages."
+          nom="Actif"
+          aide="Éteint, il garde ses réglages."
           actif
           disabled={occupe}
           onChange={() => void onAgir(() => api.setExtensionEnabled(name, false))}

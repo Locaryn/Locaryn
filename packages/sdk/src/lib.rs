@@ -275,12 +275,15 @@ impl LocarynClient {
 
     /// Envoyer un message, sans répondre aux questions du modèle : pour un client
     /// qui n'a pas d'endroit où les poser. Sinon, [`Self::converser`].
+    /// L'ordinateur relié s'en sert aussi pour des conversations restées chez
+    /// lui, que le service ne connaît pas.
     pub async fn send_message(
         &self,
         session_id: &str,
         content: &str,
     ) -> Result<conversation::FluxReponse, SdkError> {
-        self.converser(session_id, content, false).await
+        self.envoyer(session_id, serde_json::json!({ "content": content }))
+            .await
     }
 
     /// Pose (ou, avec `None`, efface) l'exception de permissions d'une

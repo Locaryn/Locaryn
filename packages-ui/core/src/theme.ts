@@ -68,23 +68,29 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/** Le rapport de contraste entre une couleur et le blanc. */
-function contrastWithWhite(rgb: [number, number, number]): number {
-  return 1.05 / (luminance(rgb) + 0.05);
+/** `--surface-2` du mode clair et `--accent-fill` : le pire fond qui porte un
+ *  texte teinté. Les deux suivent `tokens.css`. */
+const LIGHT_SURFACE_2: [number, number, number] = [241, 241, 237];
+const ACCENT_FILL = 0.1;
+
+/** Le contraste d'un accent sur son propre fond teinté, en mode clair. */
+function contrastOnFill(rgb: [number, number, number]): number {
+  const fond = rgb.map((v, i) => v * ACCENT_FILL + LIGHT_SURFACE_2[i] * (1 - ACCENT_FILL));
+  return (luminance(fond as [number, number, number]) + 0.05) / (luminance(rgb) + 0.05);
 }
 
 /**
  * L'accent du mode clair, dérivé de celui du mode sombre.
  *
  * Sur fond clair, le texte posé sur l'accent plein passe en blanc
- * (`--on-accent`) : l'accent doit donc s'assombrir jusqu'à tenir 4.5:1 contre
- * le blanc, sinon le libellé du bouton principal devient illisible. On
- * assombrit par pas mesurés plutôt qu'au jugé, pour que n'importe quelle
- * couleur personnalisée reste lisible.
+ * (`--on-accent`), et l'accent sert aussi de texte sur son propre fond teinté
+ * (onglet actif, choix retenu). Ce second cas est le plus exigeant : tenir
+ * 4.5:1 là le tient aussi contre le blanc. On assombrit par pas mesurés plutôt
+ * qu'au jugé, pour que n'importe quelle couleur personnalisée reste lisible.
  */
 export function accentForLight(hex: string): string {
   let [r, g, b] = hexToChannels(hex);
-  for (let i = 0; i < 24 && contrastWithWhite([r, g, b]) < 4.5; i++) {
+  for (let i = 0; i < 24 && contrastOnFill([r, g, b]) < 4.5; i++) {
     r *= 0.94;
     g *= 0.94;
     b *= 0.94;

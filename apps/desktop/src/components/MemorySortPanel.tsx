@@ -80,7 +80,7 @@ function ChoixModeleDistant({
           Aucun modèle distant n'est disponible. Chargez un modèle local en lui envoyant un message,
           ou ajoutez un fournisseur depuis les extensions, puis relancez le tri.
         </p>
-        <button type="button" className="locaryn-btn-ghost" onClick={onAnnuler}>
+        <button type="button" className="locaryn-btn-ghost" data-echap onClick={onAnnuler}>
           Fermer
         </button>
       </div>
@@ -121,7 +121,7 @@ function ChoixModeleDistant({
           ))}
         </select>
       </label>
-      <button type="button" className="locaryn-btn-ghost" onClick={onAnnuler}>
+      <button type="button" className="locaryn-btn-ghost" data-echap onClick={onAnnuler}>
         Annuler
       </button>
       <button

@@ -9,7 +9,7 @@ export const extensions = creerMagasin<ExtensionInstallee[]>([]);
 
 /** Un service muet ne vide pas l'interface : on garde ce qu'on a. */
 export async function rechargerExtensions(): Promise<void> {
-  const liste = await api.listExtensions().catch(echecJournalise("Lecture des extensions"));
+  const liste = await api.listExtensions().catch(echecJournalise("Lecture des morphs"));
   if (liste) extensions.changer(() => liste.filter((e) => e.enabled));
 }
 
@@ -47,7 +47,7 @@ export function destinations(actives: ExtensionInstallee[]): Destination[] {
     { ecran: "studio", nom: "Studio", icone: "studio", visible: studio },
     { ecran: "figures", nom: "Figures", icone: "figures", visible: figures },
     { ecran: "modeles", nom: "Modèles", icone: "models" },
-    { ecran: "extensions", nom: "Extensions", icone: "extensions" },
+    { ecran: "extensions", nom: "Morphs", icone: "extensions" },
     { ecran: "memoire", nom: "Mémoire", icone: "memory" },
     { ecran: "reglages", nom: "Réglages", icone: "settings" },
   ];

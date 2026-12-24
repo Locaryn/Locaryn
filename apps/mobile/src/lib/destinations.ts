@@ -22,7 +22,7 @@ export function listerDestinations(
       ? [{ id: "figures", nom: "Figures", icone: "figures" } as const]
       : []),
     { id: "models", nom: "Modèles", icone: "models" },
-    { id: "extensions", nom: "Extensions", icone: "extensions" },
+    { id: "extensions", nom: "Morphs", icone: "extensions" },
     { id: "settings", nom: "Réglages", icone: "settings" },
   ];
   const pris = new Set(natives.map((d) => d.id));

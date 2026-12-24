@@ -4,8 +4,56 @@ import type {
   Coeur,
   FigureDraft,
   MobileStatus,
+  ServeurConnu,
 } from "./core";
-import { type Arret, jouerScenario, attendre as sleep } from "./demoScenarios";
+import {
+  type Arret,
+  jouerScenario,
+  lireEquipe,
+  attendre as sleep,
+  trancherEquipe,
+} from "./demoScenarios";
+
+/** Les serveurs simulés. `?depart=neuf` n'en connaît aucun, `?depart=deconnecte`
+ *  en connaît deux sans session : les écrans d'avant la conversation se
+ *  travaillent ainsi dans un navigateur. */
+const depart = new URLSearchParams(window.location.search).get("depart");
+const demoServeurs: ServeurConnu[] =
+  depart === "neuf"
+    ? []
+    : [
+        { key_id: "atelier", name: "Atelier Vasseur", address: "192.168.1.50:7474", active: true },
+        { key_id: "maison", name: "Maison", address: "192.168.1.20:7474", active: false },
+      ];
+let demoSession = depart === null;
+
+function demoStatut(): MobileStatus {
+  const actif = demoServeurs.find((s) => s.active);
+  return {
+    server_key: actif?.key_id ?? null,
+    server_name: actif?.name ?? null,
+    travelling: false,
+    signed_in: demoSession,
+    servers: demoServeurs.length,
+  };
+}
+
+function demoChoisir(cle: string): MobileStatus {
+  for (const s of demoServeurs) s.active = s.key_id === cle;
+  return demoStatut();
+}
+
+/** Ajouter un serveur, ou reprendre celui qui porte déjà ce nom. */
+function demoAjouter(nom: string, address: string): MobileStatus {
+  const connu = demoServeurs.find((s) => s.name === nom);
+  if (!connu) demoServeurs.push({ key_id: nom, name: nom, address, active: true });
+  return demoChoisir(connu?.key_id ?? nom);
+}
+
+function demoOuvrir(ouverte: boolean): MobileStatus {
+  demoSession = ouverte;
+  return demoStatut();
+}
 
 /** Le Stop du mode démo coupe la réponse simulée comme le vrai serveur. */
 const demoArret: Arret = { current: false };
@@ -17,12 +65,9 @@ const demoArret: Arret = { current: false };
  * pairing decision lives in Rust and is tested there.
  */
 export const demoCore: Coeur = {
-  status: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: true,
-    servers: 1,
-  }),
+  status: async () => demoStatut(),
+  knownServers: async () => demoServeurs.map((s) => ({ ...s })),
+  selectServer: async (cle) => demoChoisir(cle),
   // Sans serveur enregistré, le navigateur montre le Studio : c'est
   // l'interface qu'on met au point, pas une machine réelle.
   serverCapabilities: async () => ["image-gen", "figures"],
@@ -49,24 +94,18 @@ export const demoCore: Coeur = {
     return "/tmp/demo.apk";
   },
   resumeInstall: async () => {},
-  registerServer: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: false,
-    servers: 1,
-  }),
+  registerServer: async () => {
+    demoSession = false;
+    return demoAjouter("Bureau", "10.0.0.4:7474");
+  },
   reconnectActiveServer: async (_address: string): Promise<MobileStatus> => ({
+    server_key: "demo",
     server_name: "démo",
     travelling: false,
     signed_in: true,
     servers: 1,
   }),
-  registerAddress: async (address: string) => ({
-    server_name: address,
-    travelling: false,
-    signed_in: false,
-    servers: 1,
-  }),
+  registerAddress: async (address: string) => demoAjouter(address, address),
   discoverServers: async () => [
     {
       name: "Atelier Vasseur (Démo)",
@@ -76,18 +115,8 @@ export const demoCore: Coeur = {
       version: "0.3.11",
     },
   ],
-  signIn: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: true,
-    servers: 1,
-  }),
-  signOut: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: false,
-    servers: 1,
-  }),
+  signIn: async () => demoOuvrir(true),
+  signOut: async () => demoOuvrir(false),
   announcePairing: async () => true,
   confirmPairing: async () => ({
     server_name: "",
@@ -95,7 +124,7 @@ export const demoCore: Coeur = {
     message: "Appairé (simulation).",
   }),
   redeemLoginCode: async () => ({
-    server_name: "Atelier Vasseur",
+    server_name: demoOuvrir(true).server_name ?? "",
     travelling: false,
     message: "Connecté (simulation).",
   }),
@@ -208,9 +237,9 @@ export const demoCore: Coeur = {
   listExtensions: async () => [
     {
       name: "morph-exemple",
-      display_name: "Extension d'exemple",
+      display_name: "Morph d'exemple",
       version: "2.0.0",
-      description: "Une extension fictive qui apporte un studio d'images.",
+      description: "Un morph fictif qui apporte un studio d'images.",
       enabled: true,
       capabilities: ["image-gen", "image-editor"],
     },
@@ -221,8 +250,8 @@ export const demoCore: Coeur = {
       {
         id: "demo:exemple",
         name: "exemple",
-        display_name: "Extension d'exemple",
-        description: "Une extension fictive, pour l'aperçu.",
+        display_name: "Morph d'exemple",
+        description: "Un morph fictif, pour l'aperçu.",
         ecosystem: "locaryn",
         install_source: "Exemple/extension",
         installed: false,
@@ -308,7 +337,8 @@ export const demoCore: Coeur = {
   ],
   createServerUser: async () => {},
   deleteServerUser: async () => {},
-  approveToolCall: async () => {},
+  approveToolCall: async (decision) => trancherEquipe(decision),
+  subAgents: async () => lireEquipe(),
   attention: async () => [],
   answerAttention: async () => {},
 };

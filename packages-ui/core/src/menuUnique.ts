@@ -22,14 +22,28 @@ export function fermerTousLesMenus(): void {
   fermeur?.();
 }
 
+/** Le bouton du menu ouvert. Absent quand un clic droit l'a ouvert sans bouton. */
+function boutonDuMenu(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-menu-trigger][aria-expanded="true"]');
+}
+
 /** Échap ferme le menu et lui seul : sans l'arrêt, l'écran ou la fenêtre qui
  *  le porte se fermait avec lui. Le focus revient au bouton du menu. */
 function fermerAuClavier(e: KeyboardEvent): void {
   e.preventDefault();
   e.stopPropagation();
-  const bouton = document.querySelector<HTMLElement>('[data-menu-trigger][aria-expanded="true"]');
+  const bouton = boutonDuMenu();
   fermerTousLesMenus();
   bouton?.focus();
+}
+
+/** Tab quitte le menu, qui se ferme. La touche garde son effet : elle repart du
+ *  bouton du menu vers l'élément voisin. */
+function quitterAuClavier(): void {
+  const bouton = boutonDuMenu();
+  const dedans = document.activeElement?.closest('[role="menu"]') != null;
+  fermerTousLesMenus();
+  if (dedans) bouton?.focus();
 }
 
 function estDansUnMenu(cible: EventTarget | null): boolean {
@@ -62,7 +76,9 @@ function poserEcouteurs(): void {
   window.addEventListener(
     "keydown",
     (e) => {
-      if (e.key === "Escape" && fermeurCourant) fermerAuClavier(e);
+      if (!fermeurCourant) return;
+      if (e.key === "Escape") fermerAuClavier(e);
+      else if (e.key === "Tab") quitterAuClavier();
     },
     true,
   );
@@ -70,13 +86,23 @@ function poserEcouteurs(): void {
   window.addEventListener("resize", fermerTousLesMenus);
 }
 
-/** Les entrées actives d'un menu, dans l'ordre d'affichage. */
+/** Le menu qui porte un élément : le sien, pas celui d'un cran au-dessus. */
+function menuDe(element: Element): Element | null {
+  return element.closest('[role="menu"]');
+}
+
+/** Les entrées actives d'un menu, dans l'ordre d'affichage, sans celles de ses
+ *  sous-menus. */
 function entrees(menu: HTMLElement): HTMLElement[] {
-  return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)'));
+  return Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)')).filter(
+    (entree) => menuDe(entree) === menu,
+  );
 }
 
 /** Flèches, Début et Fin déplacent le focus d'une entrée à l'autre. */
 export function navigationMenu(e: ReactKeyboardEvent<HTMLElement>): void {
+  // La touche remonte d'un sous-menu, qui l'a déjà traitée.
+  if (e.target instanceof Element && menuDe(e.target) !== e.currentTarget) return;
   const liste = entrees(e.currentTarget);
   if (liste.length === 0) return;
   const index = liste.indexOf(document.activeElement as HTMLElement);

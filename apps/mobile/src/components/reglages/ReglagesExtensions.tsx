@@ -124,14 +124,14 @@ export function ReglagesExtensions({ onExtensions }: { onExtensions: () => void 
   return (
     <>
       <LigneLien
-        nom="Extensions installées"
+        nom="Morphs installés"
         aide="En ajouter, les activer, voir leurs permissions"
         onClick={onExtensions}
       />
       {erreur && <Echec texte={erreur} onReprendre={() => void lire()} />}
       {!erreur && !apports && <SqueletteListe quoi="Lecture des réglages" />}
       {apports?.sections.length === 0 && (
-        <p className="lo-vide">Aucune extension active n'a de réglage.</p>
+        <p className="lo-vide">Aucun morph actif n'a de réglage.</p>
       )}
       {apports?.sections.map(({ section, extension }) => (
         <GroupeReglages

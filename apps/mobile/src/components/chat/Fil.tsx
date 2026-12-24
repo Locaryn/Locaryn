@@ -12,6 +12,7 @@ import type { Phase } from "../../hooks/useReponse";
 import type { BrouillonOutil, Message } from "../../lib/core";
 import { dernierRang, vivant } from "../../lib/fil";
 import { Echec } from "../Lignes";
+import { Equipe } from "./Equipe";
 import { Demande, Reponse } from "./Message";
 
 type Bloc = { cle: string; message: Message; rang: number } | { cle: string; outils: ToolEntry[] };
@@ -150,26 +151,29 @@ export function Fil(props: Props) {
   }
 
   return (
-    <div className="lm-fil-cadre">
-      <div className="lm-fil" ref={boite} onScroll={auDefilement}>
-        <div className="lm-fil-contenu">
-          {vide && props.ouverture && <SqueletteDuFil />}
-          {vide && !props.ouverture && !erreur && props.accueil}
-          {(!vide || erreur) && (
-            <div className="locaryn-chat-column">
-              {blocs.map(rendre)}
-              {occupe && !vivant(messages) && <Attendre phase={props.phase} />}
-              {!occupe && <Suivantes liste={props.suivantes} onChoisir={props.onSuivante} />}
-              {erreur && <Echec texte={erreur} onReprendre={props.onReprendre} />}
-            </div>
-          )}
+    <>
+      <div className="lm-fil-cadre">
+        <div className="lm-fil" ref={boite} onScroll={auDefilement}>
+          <div className="lm-fil-contenu">
+            {vide && props.ouverture && <SqueletteDuFil />}
+            {vide && !props.ouverture && !erreur && props.accueil}
+            {(!vide || erreur) && (
+              <div className="locaryn-chat-column">
+                {blocs.map(rendre)}
+                {occupe && !vivant(messages) && <Attendre phase={props.phase} />}
+                {!occupe && <Suivantes liste={props.suivantes} onChoisir={props.onSuivante} />}
+                {erreur && <Echec texte={erreur} onReprendre={props.onReprendre} />}
+              </div>
+            )}
+          </div>
         </div>
+        {loin && !vide && (
+          <button type="button" className="lm-au-bas" onClick={revenir} aria-label="Aller en bas">
+            <Icon name="arrow-down" size={18} />
+          </button>
+        )}
       </div>
-      {loin && !vide && (
-        <button type="button" className="lm-au-bas" onClick={revenir} aria-label="Aller en bas">
-          <Icon name="arrow-down" size={18} />
-        </button>
-      )}
-    </div>
+      <Equipe />
+    </>
   );
 }

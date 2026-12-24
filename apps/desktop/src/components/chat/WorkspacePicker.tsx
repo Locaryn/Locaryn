@@ -1,7 +1,8 @@
-import { Icon, type IconName, garderDansLaFenetre } from "@locaryn/ui-core";
+import { Icon, type IconName } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { FREE_CHAT_PATH } from "../../lib/constants";
 import { type InstalledExtension, type Project, core } from "../../lib/core";
+import { focusPremiereEntree, navigationMenu, useMenuUnique } from "../../lib/menuUnique";
 import { echecJournalise } from "../../lib/messages";
 import { ModalShell } from "../ModalShell";
 import { getSlotContributions } from "../extensions/SlotRegistry";
@@ -67,7 +68,8 @@ export function WorkspacePicker({
   remoteServerName,
   extensions = [],
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const { menu, ouvrir, fermer } = useMenuUnique<true>();
+  const open = menu !== null;
   const [projects, setProjects] = useState<Project[]>([]);
   const [sshWorkspaces, setSshWorkspaces] =
     useState<ExtensionWorkspaceTarget[]>(loadSavedSshWorkspaces);
@@ -76,7 +78,7 @@ export function WorkspacePicker({
   const [sshHost, setSshHost] = useState("");
   const [sshUser, setSshUser] = useState("root");
   const [sshPath, setSshPath] = useState("/root");
-  const ref = useRef<HTMLDivElement | null>(null);
+  const bouton = useRef<HTMLButtonElement>(null);
 
   // The extension that brings remote workspaces, whichever it is: the first
   // one declaring a `chat.workspaces` slot or a remote-workspace capability.
@@ -98,20 +100,13 @@ export function WorkspacePicker({
       .then((list) => setProjects(list.filter((p) => p.path !== FREE_CHAT_PATH)))
       .catch(echecJournalise("WorkspacePicker : listProjects"));
     setSshWorkspaces(loadSavedSshWorkspaces());
-
-    function onDown(e: MouseEvent) {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    }
-    function onEsc(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onEsc);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onEsc);
-    };
   }, [open]);
+
+  /** Un choix est fait : le menu se ferme et le focus revient à son bouton. */
+  function refermer() {
+    bouton.current?.focus();
+    fermer();
+  }
 
   function handleSaveNewSsh() {
     const name = sshName.trim() || sshHost.trim() || "Serveur SSH";
@@ -145,7 +140,6 @@ export function WorkspacePicker({
     setSshHost("");
     setSshUser("root");
     setSshPath("/root");
-    setOpen(false);
   }
 
   function handleRemoveSsh(id: string) {
@@ -173,13 +167,15 @@ export function WorkspacePicker({
   const displayTitle = value.path ?? value.label;
 
   return (
-    <div className="locaryn-ws" ref={ref}>
+    <div className="locaryn-ws">
       <button
+        ref={bouton}
         type="button"
         className={`locaryn-reglage-bouton${isCustomSelected ? " is-choisi" : ""}`}
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => (open ? fermer() : ouvrir(true))}
         aria-haspopup="menu"
         aria-expanded={open}
+        data-menu-trigger=""
         title={displayTitle}
       >
         <Icon name={displayIcon} size={15} />
@@ -187,16 +183,23 @@ export function WorkspacePicker({
       </button>
 
       {open && (
-        <div ref={garderDansLaFenetre} className="locaryn-ws-menu" role="menu">
+        <div
+          ref={focusPremiereEntree}
+          className="locaryn-ws-menu"
+          role="menu"
+          tabIndex={-1}
+          onKeyDown={navigationMenu}
+        >
           {/* ── Dossiers locaux ── */}
           <div className="locaryn-ws-sep">Dossiers locaux</div>
 
           {onAddProject && (
             <button
               type="button"
+              role="menuitem"
               className="locaryn-ws-item"
               onClick={() => {
-                setOpen(false);
+                refermer();
                 onAddProject();
               }}
             >
@@ -212,10 +215,11 @@ export function WorkspacePicker({
             <button
               key={p.id}
               type="button"
+              role="menuitem"
               className={`locaryn-ws-item${value.kind === "local" && value.id === p.id ? " locaryn-active" : ""}`}
               onClick={() => {
                 onChange({ kind: "local", id: p.id, label: p.name, path: p.path });
-                setOpen(false);
+                refermer();
               }}
               title={p.path}
             >
@@ -236,8 +240,12 @@ export function WorkspacePicker({
 
               <button
                 type="button"
+                role="menuitem"
                 className="locaryn-ws-item"
-                onClick={() => setAddSshModalOpen(true)}
+                onClick={() => {
+                  refermer();
+                  setAddSshModalOpen(true);
+                }}
               >
                 <Icon name="plus" size={16} />
                 <span className="locaryn-ws-item-text">
@@ -255,6 +263,7 @@ export function WorkspacePicker({
                 >
                   <button
                     type="button"
+                    role="menuitem"
                     className="locaryn-ws-item-choix"
                     title={s.address}
                     onClick={() => {
@@ -265,7 +274,7 @@ export function WorkspacePicker({
                         path: s.address,
                         extensionId: s.extensionId,
                       });
-                      setOpen(false);
+                      refermer();
                     }}
                   >
                     <Icon name="server" size={16} />
@@ -276,6 +285,7 @@ export function WorkspacePicker({
                   </button>
                   <button
                     type="button"
+                    role="menuitem"
                     className="locaryn-icon-btn"
                     onClick={() => handleRemoveSsh(s.id)}
                     aria-label={`Retirer ${s.name}`}
@@ -295,6 +305,7 @@ export function WorkspacePicker({
 
               <button
                 type="button"
+                role="menuitem"
                 className={`locaryn-ws-item${value.kind === "remote" ? " locaryn-active" : ""}`}
                 onClick={() => {
                   onChange({
@@ -303,7 +314,7 @@ export function WorkspacePicker({
                     label: remoteServerName ? `Serveur (${remoteServerName})` : "Serveur distant",
                     path: "remote://server",
                   });
-                  setOpen(false);
+                  refermer();
                 }}
                 title="Exécuter et travailler dans l'environnement du serveur distant"
               >
@@ -327,10 +338,11 @@ export function WorkspacePicker({
               <div className="locaryn-ws-sep">Réinitialiser</div>
               <button
                 type="button"
+                role="menuitem"
                 className="locaryn-ws-item"
                 onClick={() => {
                   onChange({ kind: "none", id: null, label: "Dossier de travail", path: null });
-                  setOpen(false);
+                  refermer();
                 }}
               >
                 <Icon name="close" size={16} />

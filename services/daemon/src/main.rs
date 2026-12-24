@@ -47,6 +47,7 @@ mod questions;
 mod sous_agents;
 mod tls;
 mod travel;
+mod trust_source;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -1479,13 +1480,51 @@ async fn list_messages(State(s): State<Arc<DaemonState>>, Path(id): Path<String>
 /// message, encodés en base64 (un tiers de plus que leurs octets).
 const TAILLE_REQUETE_MAX: usize = 64 * 1024 * 1024;
 
+/// La conversation où l'on écrit. Effacée depuis un autre appareil, elle ne
+/// garderait ni le message ni la réponse : autant le dire avant de répondre.
+async fn session_existante(
+    s: &DaemonState,
+    id: &str,
+) -> Result<Uuid, (StatusCode, Json<serde_json::Value>)> {
+    let refus = |statut: StatusCode, code: &str, message: String| {
+        (
+            statut,
+            Json(serde_json::json!({ "error": { "code": code, "message": message } })),
+        )
+    };
+    let absente = || {
+        refus(
+            StatusCode::NOT_FOUND,
+            "session_not_found",
+            "Cette conversation n'existe plus.".into(),
+        )
+    };
+    let uuid = Uuid::parse_str(id).map_err(|_| absente())?;
+    match s.storage.sessions.get(uuid).await {
+        Ok(_) => Ok(uuid),
+        Err(locaryn_storage::StorageError::NotFound(_)) => Err(absente()),
+        Err(e) => Err(refus(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "storage_error",
+            e.to_string(),
+        )),
+    }
+}
+
 /// Send a message and stream the agent's reply as SSE.
 async fn send_message(
     State(s): State<Arc<DaemonState>>,
     Path(session_id): Path<String>,
     Json(body): Json<SendMessageBody>,
-) -> Sse<impl futures::Stream<Item = Result<Event, std::convert::Infallible>> + Send> {
-    let session_uuid = Uuid::parse_str(&session_id).unwrap_or(Uuid::nil());
+) -> Result<
+    Sse<impl futures::Stream<Item = Result<Event, std::convert::Infallible>> + Send>,
+    (StatusCode, Json<serde_json::Value>),
+> {
+    let session_uuid = if body.must_exist {
+        session_existante(&s, &session_id).await?
+    } else {
+        Uuid::parse_str(&session_id).unwrap_or(Uuid::nil())
+    };
 
     // 1. Persist the user's message to storage (best-effort).
     if let Err(e) = s
@@ -1804,7 +1843,7 @@ async fn send_message(
             locaryn_agent_runtime::question::QuestionHandle::new(questions::PorteDuClient)
         }),
         host_tools: None,
-        trust_source: None,
+        trust_source: Some(trust_source::pour(s.clone(), session_uuid)),
         // « Envoyer maintenant » depuis le téléphone ou le web.
         mailbox: Some(chat_gpu::mailbox(s.clone(), session_uuid)),
         // Les morphs à modèle propre libèrent la carte du modèle de
@@ -2060,7 +2099,7 @@ async fn send_message(
             )
         });
 
-    Sse::new(sse_stream).keep_alive(KeepAlive::default())
+    Ok(Sse::new(sse_stream).keep_alive(KeepAlive::default()))
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -2082,6 +2121,12 @@ struct SendMessageBody {
     /// Le client sait poser les questions du modèle (`GET /v1/attention`).
     #[serde(default)]
     questions: bool,
+    /// Refuser si la conversation n'existe plus ici. Le téléphone et le web le
+    /// demandent. Sans ce champ, on répond sans rien garder, comme avant : un
+    /// ordinateur relié à ce serveur écrit depuis des conversations restées
+    /// chez lui.
+    #[serde(default)]
+    must_exist: bool,
 }
 
 /// Réponse rendue quand aucun modèle de conversation n'est joignable.

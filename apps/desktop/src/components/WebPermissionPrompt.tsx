@@ -137,7 +137,7 @@ export function WebPermissionPrompt() {
 
   if (!demande) return null;
   const texte = TEXTES[demande.kind] ?? AUTRE;
-  const qui = demande.origin ? nomDuSite(demande.origin) : "Une extension de Locaryn";
+  const qui = demande.origin ? nomDuSite(demande.origin) : "Un morph de Locaryn";
   const portee = demande.origin ? "pour ce site" : "pour Locaryn";
 
   return (

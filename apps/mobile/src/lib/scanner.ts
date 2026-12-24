@@ -47,7 +47,9 @@ export async function scan(pendant?: (ouvert: boolean) => void): Promise<string 
   if (coreMode !== "tauri") {
     // Un code factice : les écrans d'après se travaillent dans un navigateur.
     // La vérification qu'il nourrit est en Rust, et testée là-bas.
-    return "locaryn://travel?demo=1";
+    // `?code=…` en fournit un autre, par exemple la configuration d'un serveur.
+    const fourni = new URLSearchParams(window.location.search).get("code");
+    return fourni ?? "locaryn://travel?demo=1";
   }
   const mod = await import("@tauri-apps/plugin-barcode-scanner");
 

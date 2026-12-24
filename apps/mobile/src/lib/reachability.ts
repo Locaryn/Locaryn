@@ -28,6 +28,8 @@ const LOCALES = new Set([
   "read_connect_link",
   "save_image",
   "discover_servers",
+  "known_servers",
+  "select_server",
 ]);
 
 let lien: EtatLien = "ok";

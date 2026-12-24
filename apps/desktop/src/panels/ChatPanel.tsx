@@ -16,7 +16,7 @@ import { MODELE_ANNULE, MODELE_FORCE, MODELE_REFUSE } from "../components/Modele
 import { QuickModelSelector } from "../components/QuickModelSelector";
 import { RagPanel } from "../components/RagPanel";
 import { SousAgentsEnCours } from "../components/SousAgentsEnCours";
-import { formatRate } from "../components/SpeedBadge";
+import { formatRate, uneDecimale } from "../components/SpeedBadge";
 import { REPONSE_FINIE_EVENT } from "../components/SupportDialog";
 import { ToolApprovalModal } from "../components/ToolApprovalModal";
 import {
@@ -3502,7 +3502,7 @@ ${preview}`,
     ctxWindow === null ? "ok" : ctxPct > 0.85 ? "danger" : ctxPct > 0.6 ? "warn" : "ok";
 
   function ctxFmt(n: number) {
-    return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`;
+    return n >= 1000 ? `${uneDecimale(n / 1000)}k` : `${n}`;
   }
 
   /** Un modèle de cette machine choisi dans le sélecteur. Si un catalogue
@@ -4261,7 +4261,7 @@ ${preview}`,
               data-expert-only
               title="Vitesse de la dernière réponse, mesurée par le moteur"
             >
-              {formatRate(derniereVitesse)} t/s
+              {`${formatRate(derniereVitesse)} jetons/s`}
             </span>
           )}
 
@@ -4295,7 +4295,7 @@ ${preview}`,
               title={
                 ctxWindow === null
                   ? `~${ctxFmt(usedTokens)} jetons utilisés — maximum inconnu tant qu'aucun modèle n'est chargé (maintenir pour compresser)`
-                  : `~${ctxFmt(usedTokens)} / ${ctxFmt(ctxWindow)} tokens utilisés — maintenir pour compresser`
+                  : `~${ctxFmt(usedTokens)} / ${ctxFmt(ctxWindow)} jetons utilisés — maintenir pour compresser`
               }
               role="button"
               tabIndex={sessionId ? 0 : -1}
@@ -4336,7 +4336,7 @@ ${preview}`,
                 </span>
                 {ctxWindow !== null && <span className="locaryn-ctx-gauge-sep">/</span>}
                 <span className="locaryn-ctx-gauge-total">
-                  {ctxWindow === null ? " ctx" : `${ctxFmt(ctxWindow)} ctx`}
+                  {ctxWindow === null ? " jetons" : ctxFmt(ctxWindow)}
                 </span>
               </span>
             </div>

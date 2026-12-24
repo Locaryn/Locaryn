@@ -78,7 +78,7 @@ function Pied({ texte, at, vitesse }: { texte: string; at?: string; vitesse?: Vi
       )}
       {vitesse && vitesse.jetons > 0 && (
         <span className="locaryn-msg-speed" title="Mesuré par le moteur">
-          {Math.round(vitesse.parSeconde)} t/s · {vitesse.jetons} jetons
+          {Math.round(vitesse.parSeconde)} jetons/s · {vitesse.jetons} jetons
         </span>
       )}
     </div>

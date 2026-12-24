@@ -1,11 +1,10 @@
 import { LigneReglage } from "@locaryn/ui-core";
 
 const LA_BAS = [
-  { nom: "Moteur", aide: "Runtime, capacités, adaptateurs LoRA." },
+  { nom: "Moteur", aide: "Runtime, capacités, adaptateurs LoRA, jeton Hugging Face." },
   { nom: "Performance", aide: "Carte graphique, contexte, mémoire." },
-  { nom: "Hugging Face", aide: "Le jeton des dépôts restreints." },
-  { nom: "Connecteurs et MCP", aide: "SSH, bases de données, serveurs MCP." },
-  { nom: "Stockage", aide: "Emplacement des modèles, espace disque, nettoyage." },
+  { nom: "Connecteurs", aide: "SSH, bases de données, serveurs MCP." },
+  { nom: "Espace disque", aide: "Emplacement des modèles, place occupée, nettoyage." },
 ];
 
 /** Ce qui dépend de la machine : dit ici, réglé là-bas. */

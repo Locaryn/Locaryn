@@ -5,7 +5,7 @@
 // spéculatif. Ils vivaient dans un écran de réglages à part ; ils sont ici, à
 // côté des réglages de génération, avec un seul bouton pour les appliquer.
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type InferenceConfig, type KvCacheType, core } from "../lib/core";
 import { ChampNombre } from "./reglages/ChampNombre";
 import { GroupeReglages, LigneBascule, LigneReglage } from "./reglages/Reglage";
@@ -57,41 +57,75 @@ function Nombre({
   );
 }
 
-export function LoadSettings({ onReload, modelLoaded }: Props) {
-  const [cfg, setCfg] = useState<InferenceConfig | null>(null);
-  const [modifie, setModifie] = useState(false);
+const CONFIG_CHANGEE = "locaryn:inference-config-changed";
+const messageDe = (e: unknown) => String(e).replace(/^Error:\s*/, "");
+
+/**
+ * La configuration du moteur et ce qui y a été changé ici.
+ *
+ * Le même fichier s'écrit aussi depuis le curseur de contexte et la fenêtre
+ * « Réglages de la conversation ». On ne garde donc que les champs touchés, et
+ * on les pose sur la configuration relue au moment d'écrire : renvoyer celle
+ * lue à l'ouverture du volet effaçait les réglages faits ailleurs entre-temps.
+ */
+function useChargement({ onReload, modelLoaded }: Props) {
+  const [lue, setLue] = useState<InferenceConfig | null>(null);
+  const [morceaux, setMorceaux] = useState<Partial<InferenceConfig>>({});
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  /** L'annonce en cours est la nôtre : `lue` est déjà à jour. */
+  const annonce = useRef(false);
 
-  useEffect(() => {
-    core
-      .getInferenceConfig()
-      .then(setCfg)
-      .catch((e) => setErreur(String(e).replace(/^Error:\s*/, "")));
+  const relire = useCallback(() => {
+    if (annonce.current) return;
+    core.getInferenceConfig().then(setLue, (e: unknown) => setErreur(messageDe(e)));
   }, []);
+  useEffect(() => {
+    relire();
+    window.addEventListener(CONFIG_CHANGEE, relire);
+    return () => window.removeEventListener(CONFIG_CHANGEE, relire);
+  }, [relire]);
 
-  if (!cfg) {
-    return erreur ? <div className="locaryn-vp-error">{erreur}</div> : null;
+  async function ecrire() {
+    const suivante = { ...(await core.getInferenceConfig()), ...morceaux };
+    await core.setInferenceConfig(suivante);
+    setLue(suivante);
+    annonce.current = true;
+    window.dispatchEvent(new Event(CONFIG_CHANGEE));
+    annonce.current = false;
   }
 
-  const poser = (morceau: Partial<InferenceConfig>) => {
-    setCfg({ ...cfg, ...morceau });
-    setModifie(true);
-  };
-
   async function appliquer() {
-    if (!cfg) return;
     setOccupe(true);
     setErreur(null);
     try {
-      await core.setInferenceConfig(cfg);
+      await ecrire();
       if (modelLoaded) await onReload();
-      setModifie(false);
+      // Un réglage changé pendant le rechargement reste à appliquer.
+      setMorceaux((m) => (m === morceaux ? {} : m));
     } catch (e) {
-      setErreur(String(e).replace(/^Error:\s*/, ""));
+      setErreur(messageDe(e));
     } finally {
       setOccupe(false);
     }
+  }
+
+  return {
+    cfg: lue && { ...lue, ...morceaux },
+    modifie: Object.keys(morceaux).length > 0,
+    poser: (morceau: Partial<InferenceConfig>) => setMorceaux((m) => ({ ...m, ...morceau })),
+    occupe,
+    erreur,
+    appliquer,
+  };
+}
+
+export function LoadSettings(props: Props) {
+  const { cfg, modifie, poser, occupe, erreur, appliquer } = useChargement(props);
+  const { modelLoaded } = props;
+
+  if (!cfg) {
+    return erreur ? <div className="locaryn-vp-error">{erreur}</div> : null;
   }
 
   const speculatif = cfg.spec_type ?? "none";

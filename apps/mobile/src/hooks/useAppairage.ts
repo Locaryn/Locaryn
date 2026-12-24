@@ -31,6 +31,9 @@ export function useAppairage({ relire, setStatus }: Options) {
   const [etape, setEtape] = useState<Etape | null>(null);
   /** Le code scanné ouvrait un compte : la connexion attend son secret. */
   const [parCode, setParCode] = useState(false);
+  /** Avance à chaque serveur scanné : la connexion ouverte derrière repart de
+   *  son premier écran, au lieu de garder la liste d'avant le scan. */
+  const [arrivees, setArrivees] = useState(0);
   const fermer = useCallback(() => setEtape(null), []);
 
   const lire = useCallback(
@@ -39,8 +42,11 @@ export function useAppairage({ relire, setStatus }: Options) {
         const brut = lien.trimStart().startsWith("{") ? lien : await api.readConnectLink(lien);
         if (brut === null) {
           const resultat = await api.applyPairingLink(lien);
-          setEtape({ nom: "arrivee", resultat });
+          // L'état d'abord : le relire repart d'un écran neuf, ce qui refermait
+          // l'arrivée à peine affichée.
+          setArrivees((n) => n + 1);
           await relire();
+          setEtape({ nom: "arrivee", resultat });
           return;
         }
         const apercu = lireApercu(brut);
@@ -72,8 +78,9 @@ export function useAppairage({ relire, setStatus }: Options) {
       .announcePairing()
       .then(() => null)
       .catch(texteErreur);
+    // Sans relire l'état ici : cela repartait d'un écran neuf, ce qui refermait
+    // la saisie du code à peine ouverte. `registerServer` l'a déjà rendu.
     setEtape({ nom: "code", occupe: false, erreur });
-    await relire();
   }
 
   async function confirmer() {
@@ -85,6 +92,7 @@ export function useAppairage({ relire, setStatus }: Options) {
       await patienter(REUSSITE_MS);
       const { connexionParCode } = etape.apercu;
       setParCode(connexionParCode);
+      setArrivees((n) => n + 1);
       setStatus(status);
       if (connexionParCode) setEtape(null);
       else await demanderCode();
@@ -105,7 +113,7 @@ export function useAppairage({ relire, setStatus }: Options) {
     }
   }
 
-  return { etape, fermer, viser, confirmer, validerCode, parCode, setParCode };
+  return { etape, fermer, viser, confirmer, validerCode, parCode, setParCode, arrivees };
 }
 
 export type Appairage = ReturnType<typeof useAppairage>;

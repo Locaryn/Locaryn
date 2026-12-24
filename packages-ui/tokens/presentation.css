@@ -17,6 +17,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
+  outline: none;
   animation: lo-pres-in 320ms var(--ease) backwards;
 }
 
@@ -99,7 +100,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 16px;
+  margin-top: 28px;
 }
 .lo-pres-dots {
   display: flex;

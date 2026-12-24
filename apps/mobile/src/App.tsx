@@ -1,4 +1,4 @@
-import { LoProgress, Messages, echecVisible } from "@locaryn/ui-core";
+import { LoProgress, Messages, Presentation, echecVisible } from "@locaryn/ui-core";
 import { useCallback, useEffect } from "react";
 import { Connecte } from "./components/Connecte";
 import { Echec } from "./components/Lignes";
@@ -12,6 +12,7 @@ import { useSession } from "./hooks/useSession";
 import { type MobileStatus, api } from "./lib/core";
 import { useNavigation } from "./lib/navigation";
 import { initNotifications } from "./lib/notifications";
+import { PRESENTATION_KEY, PRESENTATION_MOBILE } from "./lib/presentation";
 import { annulerScan } from "./lib/scanner";
 import { appliquerTheme, lireTheme } from "./lib/theme";
 
@@ -53,6 +54,7 @@ export function App() {
   const { status, setStatus, erreur, relire } = useSession(arriver);
   const appairage = useAppairage({ relire, setStatus });
   const { etape, setParCode, parCode } = appairage;
+  const oublierCode = useCallback(() => setParCode(false), [setParCode]);
   const viser = () => void appairage.viser();
   useMiseEnPlace(status?.signed_in ?? false);
 
@@ -83,23 +85,27 @@ export function App() {
         />
       );
     }
-    if (devant) return devant;
-    if (!status) return <Demarrage erreur={erreur} onReprendre={() => void relire()} />;
+    if (!status) return devant ?? <Demarrage erreur={erreur} onReprendre={() => void relire()} />;
     // Sans session, seuls la connexion et les réglages ont un sens : la mise à
-    // jour doit rester atteignable même quand le serveur refuse.
-    if (ecran === "settings") return <Settings status={status} onBack={revenir} />;
+    // jour doit rester atteignable même quand le serveur refuse. La connexion
+    // reste montée derrière : en revenir rend l'étape et la saisie en cours.
+    const pose = devant ?? (ecran === "settings" && <Settings status={status} onBack={revenir} />);
     return (
-      <Connexion
-        status={status}
-        parCode={parCode}
-        onConnecte={changerSession}
-        onServeur={(s) => {
-          setParCode(false);
-          setStatus(s);
-        }}
-        onScanner={viser}
-        onReglages={() => aller("settings")}
-      />
+      <>
+        <div className="lm-scene" hidden={Boolean(pose)}>
+          <Connexion
+            key={appairage.arrivees}
+            status={status}
+            parCode={parCode}
+            onOublierCode={oublierCode}
+            onConnecte={changerSession}
+            onServeur={setStatus}
+            onScanner={viser}
+            onReglages={() => aller("settings")}
+          />
+        </div>
+        {pose && <div className="lm-scene">{pose}</div>}
+      </>
     );
   }
 
@@ -108,6 +114,13 @@ export function App() {
       <div className="lm-contenu">{scene()}</div>
       {etape?.nom === "visee" && <Visee onAnnuler={() => void annulerScan()} />}
       <Messages />
+      {/* Lire l'état de départ repart d'un historique neuf : les étapes de la
+          présentation ne s'y posent qu'après, sans quoi il les effaçait. */}
+      <Presentation
+        steps={PRESENTATION_MOBILE}
+        storageKey={PRESENTATION_KEY}
+        retourSysteme={status !== null}
+      />
     </div>
   );
 }

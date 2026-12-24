@@ -20,6 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub struct MobileStatus {
+    /// Son identité : deux serveurs peuvent porter le même nom.
+    pub server_key: Option<String>,
     /// Name of the server in use, if any is registered.
     pub server_name: Option<String>,
     pub travelling: bool,
@@ -107,11 +109,64 @@ fn status() -> MobileStatus {
     let store = servers::load();
     let active = store.active_server();
     MobileStatus {
+        server_key: store.active.clone(),
         server_name: active.map(|s| s.name.clone()),
         travelling: active.is_some_and(|s| s.travelling),
-        signed_in: session_path().is_file(),
+        signed_in: session_ouverte(&store),
         servers: store.servers.len(),
     }
+}
+
+/// Une session est ouverte sur le serveur actif, et pas sur un autre : après
+/// un changement de serveur, celle d'avant ne vaut rien ici.
+fn session_ouverte(store: &servers::Store) -> bool {
+    let session = std::fs::read_to_string(session_path())
+        .ok()
+        .and_then(|brut| serde_json::from_str::<Session>(&brut).ok());
+    session.is_some_and(|s| store.active.as_deref() == Some(s.key_id.as_str()))
+}
+
+/// Un serveur que ce téléphone connaît, tel que l'écran de choix le montre.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct ServeurConnu {
+    pub key_id: String,
+    pub name: String,
+    /// L'adresse du réseau local, sans schéma : elle départage deux serveurs
+    /// du même nom.
+    pub address: String,
+    pub active: bool,
+}
+
+/// Les serveurs déjà enregistrés, pour revenir à l'un d'eux sans le rescanner.
+#[tauri::command]
+fn known_servers() -> Vec<ServeurConnu> {
+    let store = servers::load();
+    let adresse = |url: &str| {
+        url.trim_start_matches("https://")
+            .trim_start_matches("http://")
+            .trim_end_matches('/')
+            .to_string()
+    };
+    store
+        .servers
+        .iter()
+        .map(|s| ServeurConnu {
+            key_id: s.key_id.clone(),
+            name: s.name.clone(),
+            address: adresse(&s.home_url),
+            active: store.active.as_ref() == Some(&s.key_id),
+        })
+        .collect()
+}
+
+/// Reprendre un serveur déjà enregistré.
+#[tauri::command]
+fn select_server(key_id: String) -> Result<MobileStatus, String> {
+    let mut store = servers::load();
+    store.choisir(&key_id)?;
+    servers::save(&store)?;
+    Ok(status())
 }
 
 /// Register a server from the deployment file an administrator produced.
@@ -1044,6 +1099,9 @@ async fn send_message_stream(
             "images": images.unwrap_or_default(),
             // Cet écran sait poser les questions du modèle : l'outil attend.
             "questions": true,
+            // Effacée depuis un autre appareil : autant le dire que répondre
+            // dans le vide.
+            "must_exist": true,
         }));
     let reponse = async {
         let resp = envoi.send().await.map_err(|_| unreachable(&server))?;
@@ -1094,6 +1152,28 @@ async fn moteur_pret(client: &reqwest::Client, base: &str, jeton: &str) -> bool 
     })
 }
 
+/// Ce que le serveur dit de son refus : il l'écrit dans
+/// `{ "error": { "code": …, "message": … } }`.
+async fn refus_du_serveur(resp: reqwest::Response) -> String {
+    let statut = resp.status();
+    let corps = resp.text().await.unwrap_or_default();
+    phrase_du_refus(statut, &corps)
+}
+
+fn phrase_du_refus(statut: reqwest::StatusCode, corps: &str) -> String {
+    let corps: serde_json::Value = serde_json::from_str(corps).unwrap_or_default();
+    let lire = |champ: &str| corps.pointer(champ).and_then(|v| v.as_str());
+    if lire("/error/code") == Some("session_not_found") {
+        return "Cette conversation n'existe plus. Ouvrez-en une nouvelle : \
+                votre message est gardé."
+            .into();
+    }
+    lire("/error/message").map_or_else(
+        || format!("Le serveur a refusé la demande ({statut})."),
+        str::to_string,
+    )
+}
+
 /// Relayer la réponse du serveur, évènement par évènement, images comprises.
 async fn relayer_reponse(
     resp: reqwest::Response,
@@ -1106,10 +1186,7 @@ async fn relayer_reponse(
         return Err("Votre session a expiré. Reconnectez-vous.".into());
     }
     if !resp.status().is_success() {
-        return Err(format!(
-            "Le serveur a refusé la demande ({}).",
-            resp.status()
-        ));
+        return Err(refus_du_serveur(resp).await);
     }
 
     let mut flux = resp.bytes_stream();
@@ -1990,18 +2067,7 @@ async fn fetch_media(route: &str, body: serde_json::Value) -> Result<MediaResult
         return Err("Votre session a expiré. Reconnectez-vous.".into());
     }
     if !resp.status().is_success() {
-        let status = resp.status();
-        let text = resp.text().await.unwrap_or_default();
-        // The daemon phrases its failures in `{ "error": { "message": … } }`.
-        let message = serde_json::from_str::<serde_json::Value>(&text)
-            .ok()
-            .and_then(|v| {
-                v.pointer("/error/message")
-                    .and_then(|m| m.as_str())
-                    .map(str::to_string)
-            })
-            .unwrap_or_else(|| format!("Le serveur a refusé la demande ({status})."));
-        return Err(message);
+        return Err(refus_du_serveur(resp).await);
     }
     resp.json::<MediaResult>().await.map_err(|e| e.to_string())
 }
@@ -3126,6 +3192,27 @@ async fn list_attention() -> Result<Vec<serde_json::Value>, String> {
     resp.json().await.map_err(|e| e.to_string())
 }
 
+/// Les sous-agents au travail pour cette conversation, avec l'accord que chacun
+/// attend. Vide sans équipe, ou avec un service qui n'en lance pas encore.
+#[tauri::command]
+async fn list_sub_agents(id: String) -> Result<Vec<serde_json::Value>, String> {
+    let (client, server, session) = authenticated()?;
+    let base = server.current_url.trim_end_matches('/');
+    let resp = client
+        .get(format!("{base}/v1/sessions/{id}/agents"))
+        .bearer_auth(&session.token)
+        .send()
+        .await
+        .map_err(|_| unreachable(&server))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(Vec::new());
+    }
+    if !resp.status().is_success() {
+        return Err(format!("Le serveur a répondu {}.", resp.status()));
+    }
+    resp.json().await.map_err(|e| e.to_string())
+}
+
 /// Répondre à une question du modèle ; ni choix ni texte la passe.
 #[tauri::command]
 async fn answer_attention(
@@ -3155,8 +3242,10 @@ async fn answer_attention(
     Ok(())
 }
 
+/// Rend faux quand la demande était déjà close : tranchée ailleurs, ou par un
+/// passage en Autonome.
 #[tauri::command]
-async fn approve_tool_call(decision: ToolApprovalDecision) -> Result<(), String> {
+async fn approve_tool_call(decision: ToolApprovalDecision) -> Result<bool, String> {
     let (client, server, session) = authenticated()?;
     let base = server.current_url.trim_end_matches('/');
     let resp = client
@@ -3166,10 +3255,13 @@ async fn approve_tool_call(decision: ToolApprovalDecision) -> Result<(), String>
         .send()
         .await
         .map_err(|_| unreachable(&server))?;
-    if !resp.status().is_success() {
-        return Err(format!("Le serveur a répondu {}.", resp.status()));
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(false);
     }
-    Ok(())
+    if !resp.status().is_success() {
+        return Err(refus_du_serveur(resp).await);
+    }
+    Ok(true)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -3204,6 +3296,8 @@ pub fn run() {
             register_server,
             register_address,
             discover_servers,
+            known_servers,
+            select_server,
             reconnect_active_server,
             sign_in,
             sign_out,
@@ -3214,6 +3308,7 @@ pub fn run() {
             delete_server_user,
             approve_tool_call,
             list_attention,
+            list_sub_agents,
             answer_attention,
             send_message,
             list_media_models,
@@ -3399,6 +3494,16 @@ mod adresse_tests {
     }
 
     #[test]
+    fn une_conversation_effacee_se_dit_clairement() {
+        let statut = reqwest::StatusCode::NOT_FOUND;
+        let absente = r#"{"error":{"code":"session_not_found","message":"x"}}"#;
+        assert!(super::phrase_du_refus(statut, absente).contains("n'existe plus"));
+        let autre = r#"{"error":{"code":"y","message":"Modèle absent."}}"#;
+        assert_eq!(super::phrase_du_refus(statut, autre), "Modèle absent.");
+        assert!(super::phrase_du_refus(statut, "<html>").contains("404"));
+    }
+
+    #[test]
     fn refus_du_vide_et_des_schemas_inconnus() {
         assert!(normalise_address("   ").is_err());
         assert!(normalise_address("ftp://serveur").is_err());
@@ -3518,5 +3623,15 @@ mod config_tests {
             "app.windows est vide : l'application s'ouvrirait sur un écran noir"
         );
         assert_eq!(fenetres[0]["url"], "index.html");
+    }
+
+    /// Android tire son `versionCode` de ce numéro. En retard, le système
+    /// annonce une vieille version ; absent, le code retombe à 1 et le
+    /// téléphone refuse la mise à jour par-dessus l'application installée.
+    #[test]
+    fn la_version_android_suit_celle_de_l_application() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("tauri.conf.json");
+        assert_eq!(conf["version"], env!("CARGO_PKG_VERSION"));
     }
 }

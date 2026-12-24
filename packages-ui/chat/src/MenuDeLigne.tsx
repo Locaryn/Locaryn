@@ -5,6 +5,8 @@ export interface ChoixDeLigne<T extends string> {
   id: T;
   label: string;
   hint: string;
+  /** Un choix risqué : son nom s'écrit en rouge. */
+  danger?: boolean;
 }
 
 interface Props<T extends string> {
@@ -17,6 +19,9 @@ interface Props<T extends string> {
   disabled?: boolean;
   /** Le réglage en place mérite l'attention : il s'écrit en rouge. */
   alerte?: boolean;
+  /** La valeur reste écrite dans une fenêtre étroite, où les autres se
+   *  réduisent à leur icône. */
+  toujoursLisible?: boolean;
 }
 
 /**
@@ -25,7 +30,7 @@ interface Props<T extends string> {
  * dit ce que chaque choix change.
  */
 export function MenuDeLigne<T extends string>(props: Props<T>) {
-  const { icone, titre, valeur, choix, onChange, disabled, alerte } = props;
+  const { icone, titre, valeur, choix, onChange, disabled, alerte, toujoursLisible } = props;
   const [ouvert, setOuvert] = useState(false);
   const boite = useRef<HTMLDivElement>(null);
   const bouton = useRef<HTMLButtonElement>(null);
@@ -53,6 +58,11 @@ export function MenuDeLigne<T extends string>(props: Props<T>) {
       fermer();
       return;
     }
+    // Tab quitte le menu : il se ferme, et la touche repart de son bouton.
+    if (e.key === "Tab") {
+      fermer();
+      return;
+    }
     const pas = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
     if (!pas) return;
     e.preventDefault();
@@ -62,7 +72,11 @@ export function MenuDeLigne<T extends string>(props: Props<T>) {
   }
 
   return (
-    <div className="locaryn-reglage" ref={boite} onKeyDown={auClavier}>
+    <div
+      className={`locaryn-reglage${toujoursLisible ? " is-lisible" : ""}`}
+      ref={boite}
+      onKeyDown={auClavier}
+    >
       <button
         ref={bouton}
         type="button"
@@ -73,7 +87,7 @@ export function MenuDeLigne<T extends string>(props: Props<T>) {
         aria-expanded={ouvert}
         aria-label={titre}
         aria-description={courant.label}
-        title={titre}
+        title={`${titre} : ${courant.label}`}
       >
         <Icon name={icone} size={15} />
         <span className="locaryn-reglage-valeur">{courant.label}</span>
@@ -92,8 +106,7 @@ export function MenuDeLigne<T extends string>(props: Props<T>) {
               type="button"
               role="option"
               aria-selected={c.id === valeur}
-              className="locaryn-menu-choix"
-              title={c.hint}
+              className={`locaryn-menu-choix${c.danger ? " is-danger" : ""}`}
               onClick={() => {
                 onChange(c.id);
                 fermer();

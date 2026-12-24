@@ -35,9 +35,9 @@ export function PluginWidget({ contribution }: { contribution: ContributionWeb }
 
   return (
     <>
-      {etat === "lecture" && <LoProgress value={null} label="Ouverture de l'extension" />}
+      {etat === "lecture" && <LoProgress value={null} label="Ouverture du morph" />}
       {typeof etat === "object" && (
-        <p className="lo-erreur">Interface de l'extension indisponible : {etat.erreur}</p>
+        <p className="lo-erreur">Interface du morph indisponible : {etat.erreur}</p>
       )}
       <div ref={cadre} className="web-extension" aria-label={label ?? id} />
     </>

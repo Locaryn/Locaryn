@@ -166,10 +166,10 @@ function ComposantExtension({ contribution, context, panneau }: Props) {
 
   return (
     <>
-      {etat === "charge" && panneau && <LoSpinner label="Ouverture de l'extension" />}
+      {etat === "charge" && panneau && <LoSpinner label="Ouverture du morph" />}
       {erreur && (
         <p className="lo-erreur" role="alert">
-          Interface de l'extension indisponible : {erreur}
+          Interface du morph indisponible : {erreur}
         </p>
       )}
       <div ref={boite} className={panneau ? "lm-panneau" : "lm-widget"} />

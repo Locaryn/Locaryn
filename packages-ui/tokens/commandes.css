@@ -27,7 +27,7 @@
 }
 .locaryn-input:focus,
 .locaryn-select:focus {
-  border-color: var(--border-strong);
+  border-color: var(--accent);
 }
 .locaryn-input {
   font-family: var(--font-mono);

@@ -1,5 +1,6 @@
 import { Icon } from "@locaryn/ui-core";
-import { useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { Session } from "../lib/core";
 import {
   focusPremiereEntree,
@@ -71,6 +72,112 @@ type Props = {
   onToggleSelect?: (range: boolean) => void;
 };
 
+/** Le temps laissé à la souris pour rejoindre le sous-menu, en diagonale ou par
+ *  l'écart qui le sépare du menu. */
+const TOLERANCE_MS = 300;
+
+/** Un sous-menu : le survol l'ouvre sans toucher au focus ; Droite ou Entrée
+ *  l'ouvre et y entre, Gauche en ressort. */
+function useSousMenu() {
+  const [ouvert, setOuvert] = useState(false);
+  const boite = useRef<HTMLDivElement>(null);
+  const parent = useRef<HTMLButtonElement>(null);
+  const fermeture = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(fermeture.current), []);
+
+  const ouvrir = () => {
+    window.clearTimeout(fermeture.current);
+    setOuvert(true);
+  };
+  const entrer = () => {
+    flushSync(ouvrir);
+    focusPremiereEntree(boite.current?.querySelector<HTMLElement>('[role="menu"]') ?? null);
+  };
+  const fermer = () => {
+    window.clearTimeout(fermeture.current);
+    if (boite.current?.contains(document.activeElement)) parent.current?.focus();
+    setOuvert(false);
+  };
+  const quitter = () => {
+    window.clearTimeout(fermeture.current);
+    fermeture.current = window.setTimeout(fermer, TOLERANCE_MS);
+  };
+  const auClavier = (e: KeyboardEvent) => {
+    if (e.key === "ArrowRight" && e.target === parent.current) entrer();
+    else if (e.key === "ArrowLeft" && ouvert) fermer();
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  return { ouvert, boite, parent, ouvrir, entrer, quitter, auClavier };
+}
+
+/** L'entrée « Ranger dans » et la liste des projets qu'elle ouvre à côté. */
+function RangerDans({
+  projects,
+  aGauche,
+  onChoisir,
+}: {
+  projects: { id: string; name: string }[];
+  /** Pas la place à droite du menu. */
+  aGauche: boolean;
+  onChoisir: (projectId: string) => void;
+}) {
+  const s = useSousMenu();
+  return (
+    <div
+      ref={s.boite}
+      className="locaryn-ctx-submenu-parent"
+      onMouseEnter={s.ouvrir}
+      onMouseLeave={s.quitter}
+      onKeyDown={s.auClavier}
+    >
+      <button
+        ref={s.parent}
+        type="button"
+        role="menuitem"
+        aria-haspopup="menu"
+        aria-expanded={s.ouvert}
+        className={`locaryn-ctx-item lc-menu-item${s.ouvert ? " locaryn-active" : ""}`}
+        // `detail` vaut 0 quand le clic vient d'Entrée ou d'Espace.
+        onClick={(e) => (e.detail === 0 ? s.entrer() : s.ouvrir())}
+      >
+        <Icon name="project" size={16} />
+        <span className="lc-ligne-nom">Ranger dans</span>
+        <Icon name="caret-right" size={14} />
+      </button>
+      {s.ouvert && (
+        <div
+          ref={garderDansLaFenetre}
+          className={`locaryn-ctx locaryn-ctx-sub${aGauche ? " locaryn-ctx-sub-left" : ""}`}
+          role="menu"
+          tabIndex={-1}
+          aria-label="Ranger dans"
+          onKeyDown={navigationMenu}
+        >
+          <div className="locaryn-ctx-label" style={{ paddingBottom: "4px" }}>
+            Choisir un projet
+          </div>
+          {projects.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="menuitem"
+              className="locaryn-ctx-item lc-menu-item"
+              onClick={() => onChoisir(p.id)}
+            >
+              <Icon name="project" size={16} />
+              <span className="lc-ligne-nom" data-no-translate>
+                {p.name}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /**
  * Une conversation dans la barre latérale.
  *
@@ -103,7 +210,6 @@ export function SessionRow({
 }: Props) {
   // Un seul menu ouvert dans toute l'application : voir `lib/menuUnique`.
   const { menu, ouvrir, fermer } = useMenuUnique<{ x: number; y: number }>();
-  const [showSubmenu, setShowSubmenu] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(label);
   const [renommageIa, setRenommageIa] = useState(false);
@@ -113,11 +219,6 @@ export function SessionRow({
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
-
-  // Le sous-menu se ferme avec son menu.
-  useEffect(() => {
-    if (!menu) setShowSubmenu(false);
-  }, [menu]);
 
   function commitRename() {
     const t = draft.trim();
@@ -276,56 +377,14 @@ export function SessionRow({
             </button>
           )}
           {projects.length > 0 && (
-            <div
-              className="locaryn-ctx-submenu-parent"
-              onMouseEnter={() => setShowSubmenu(true)}
-              onMouseLeave={() => setShowSubmenu(false)}
-            >
-              <button
-                type="button"
-                role="menuitem"
-                aria-haspopup="menu"
-                aria-expanded={showSubmenu}
-                className={`locaryn-ctx-item lc-menu-item${showSubmenu ? " locaryn-active" : ""}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowSubmenu((prev) => !prev);
-                }}
-              >
-                <Icon name="project" size={16} />
-                <span className="lc-ligne-nom">Ranger dans</span>
-                <Icon name="caret-right" size={14} />
-              </button>
-              {showSubmenu && (
-                <div
-                  ref={garderDansLaFenetre}
-                  className={`locaryn-ctx locaryn-ctx-sub${menu.x + 360 > window.innerWidth ? " locaryn-ctx-sub-left" : ""}`}
-                  role="menu"
-                >
-                  <div className="locaryn-ctx-label" style={{ paddingBottom: "4px" }}>
-                    Choisir un projet
-                  </div>
-                  {projects.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="menuitem"
-                      className="locaryn-ctx-item lc-menu-item"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        fermer();
-                        onMove(p.id);
-                      }}
-                    >
-                      <Icon name="project" size={16} />
-                      <span className="lc-ligne-nom" data-no-translate>
-                        {p.name}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            <RangerDans
+              projects={projects}
+              aGauche={menu.x + 360 > window.innerWidth}
+              onChoisir={(id) => {
+                fermer();
+                onMove(id);
+              }}
+            />
           )}
           {onToggleSelect && (
             <button
