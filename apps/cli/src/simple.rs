@@ -5,8 +5,9 @@
 //! erreurs) sur l'erreur : `locaryn -p "…" > fichier` ne garde que la réponse.
 
 use crate::ecran::composition::nom_de_permission;
-use crate::ecran::dialogue::intitule;
-use crate::ecran::outils::{cible, Outil};
+use crate::ecran::dialogue::{intitule, Accord};
+use crate::ecran::equipe::{demande, OUTIL as EQUIPE};
+use crate::ecran::outils::{cible, nom_court, Outil};
 use crate::ecran::service::{expliquer, Poste};
 use crate::ecran::texte::{propre, tronquer};
 use crate::ecran::Depart;
@@ -15,8 +16,10 @@ use locaryn_agent_runtime::reasoning::split_reasoning;
 use locaryn_events::{LogLevel, StreamEvent};
 use locaryn_sdk::conversation::{FluxReponse, Question};
 use locaryn_sdk::SdkError;
-use std::io::{BufRead, IsTerminal as _, Write as _};
+use std::io::{BufRead, IsTerminal as _, Read, Write as _};
 use std::time::Duration;
+use tokio::sync::oneshot;
+use tokio::time::timeout;
 
 /// Lignes de sortie montrées sous un outil.
 const SORTIE: usize = 12;
@@ -30,6 +33,9 @@ struct Simple<'a> {
     /// Quelqu'un est au clavier pour répondre aux demandes.
     present: bool,
     montrer_reflexion: bool,
+    /// Demandes de sous-agents déjà tranchées : le service les montre encore
+    /// un instant.
+    tranchees: Vec<String>,
     erreurs: usize,
 }
 
@@ -39,34 +45,63 @@ pub async fn converser(
     demande: Option<String>,
 ) -> anyhow::Result<()> {
     let session = depart.reprise.as_ref().map(|r| r.session.id.to_string());
+    // Personne n'est là pour lire l'erreur : le code de sortie doit la dire.
+    let seul = demande.is_some() || !std::io::stdin().is_terminal();
     let mut s = Simple {
         poste,
         session,
         present: std::io::stdin().is_terminal(),
         montrer_reflexion: false,
+        tranchees: Vec::new(),
         erreurs: 0,
         depart,
     };
     match demande {
-        Some(d) => {
-            s.demander(&avec_l_entree(d, s.present)?).await?;
-            anyhow::ensure!(s.erreurs == 0, "La demande n'a pas abouti.");
-        }
+        Some(d) => s.demander(&avec_l_entree(d, s.present).await?).await?,
         None => s.boucle().await?,
     }
+    anyhow::ensure!(!seul || s.erreurs == 0, "La demande n'a pas abouti.");
     Ok(())
 }
 
+/// Au-delà, dire qu'on attend l'entrée.
+const ENTREE_LENTE: Duration = Duration::from_secs(2);
+
 /// `cat notes.txt | locaryn -p "résume"` : l'entrée suit la demande.
-fn avec_l_entree(demande: String, clavier: bool) -> anyhow::Result<String> {
+async fn avec_l_entree(demande: String, clavier: bool) -> anyhow::Result<String> {
     if clavier {
         return Ok(demande);
     }
-    let entree = std::io::read_to_string(std::io::stdin())?;
+    let entree = lire_l_entree(std::io::stdin(), ENTREE_LENTE).await?;
     Ok(match entree.trim() {
         "" => demande,
         e => format!("{demande}\n\n{e}"),
     })
+}
+
+/// Lire toute l'entrée. La commande d'amont peut n'écrire qu'à sa fin (`cargo
+/// test | tail`) : on l'attend, en disant quoi faire s'il n'y a rien à lire.
+async fn lire_l_entree(
+    mut source: impl Read + Send + 'static,
+    lente: Duration,
+) -> anyhow::Result<String> {
+    let (dire, mut tout) = oneshot::channel();
+    // Pas `spawn_blocking` : Tokio attendrait cette lecture pour quitter.
+    std::thread::spawn(move || {
+        let mut texte = String::new();
+        // Plus personne n'écoute quand la personne a interrompu la commande.
+        let _ = dire.send(source.read_to_string(&mut texte).map(|_| texte));
+    });
+    if let Ok(lu) = timeout(lente, &mut tout).await {
+        return Ok(lu??);
+    }
+    let vide = if cfg!(windows) {
+        "< NUL"
+    } else {
+        "< /dev/null"
+    };
+    eprintln!("En attente de l'entrée standard… Rien à y lire ? Ajoutez {vide}");
+    Ok(tout.await??)
 }
 
 impl Simple<'_> {
@@ -151,8 +186,13 @@ impl Simple<'_> {
                         break;
                     }
                 },
-                _ = regard.tick(), if self.present && !outils.is_empty() => {
-                    self.questions(&mut texte).await?;
+                _ = regard.tick(), if !outils.is_empty() => {
+                    if self.present {
+                        self.questions(&mut texte).await?;
+                    }
+                    if outils.iter().any(|o| nom_court(&o.nom) == EQUIPE) {
+                        self.accords_de_l_equipe(&mut texte).await?;
+                    }
                 }
             }
         }
@@ -166,6 +206,10 @@ impl Simple<'_> {
         texte: &mut Texte,
         outils: &mut Vec<Outil>,
     ) -> anyhow::Result<()> {
+        if let Some(a) = Accord::lire(&e, None) {
+            texte.clore();
+            return self.accord(&a).await;
+        }
         match e {
             StreamEvent::Token { text } => texte.ecrire(&text, self.montrer_reflexion)?,
             StreamEvent::ToolCall {
@@ -188,18 +232,6 @@ impl Simple<'_> {
                     raconter(&outil);
                 }
             }
-            StreamEvent::ToolApproval {
-                call_id,
-                tool,
-                args,
-                reason,
-                is_remote,
-                ..
-            } => {
-                texte.clore();
-                let outil = Outil::nouveau(call_id, tool, args);
-                self.accord(&outil, &reason, is_remote).await?;
-            }
             StreamEvent::Log {
                 level: LogLevel::Error,
                 msg,
@@ -221,52 +253,75 @@ impl Simple<'_> {
         Ok(())
     }
 
-    /// Demander l'accord de la personne. Personne au clavier : on refuse, et on
-    /// dit comment l'accorder d'avance.
-    async fn accord(&mut self, outil: &Outil, raison: &str, distant: bool) -> anyhow::Result<()> {
-        let quoi = cible(&outil.nom, &outil.args);
-        let ou = if distant {
-            " (agit sur une autre machine)"
-        } else {
-            ""
+    /// Les sous-agents attendent leurs accords ici : la personne est ici.
+    async fn accords_de_l_equipe(&mut self, texte: &mut Texte) -> anyhow::Result<()> {
+        let Some(session) = &self.session else {
+            return Ok(());
         };
-        eprintln!("? {}  {quoi}{ou}", intitule(&outil.nom));
-        // Un outil d'extension s'explique ; ceux de Locaryn se lisent.
-        let raison = raison.lines().next().filter(|_| outil.nom.contains("__"));
-        if let Some(r) = raison.filter(|r| !r.is_empty()) {
-            eprintln!("    {}", propre(r));
-        }
-        for l in outil.diff(LARGEUR, 40) {
-            eprintln!("{l}");
-        }
-        let (accorde, portee) = match self.present {
-            true => {
-                let dit = lire_une_ligne("    [o] une fois   [s] cet outil jusqu'à l'arrêt du service   [t] toujours   [n] refuser > ").await?;
-                match dit.unwrap_or_default().trim().to_lowercase().as_str() {
-                    "o" | "oui" => (true, "once"),
-                    "s" => (true, "session"),
-                    "t" | "toujours" => (true, "always"),
-                    _ => (false, "once"),
-                }
+        let equipe = match self.poste.client.sous_agents(session).await {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::debug!(error = %e, "sous-agents non lus");
+                return Ok(());
             }
-            false => {
-                let niveau = nom_de_permission(self.depart.permission.unwrap_or_default());
-                eprintln!(
-                    "    Refusé : personne pour répondre (permission « {niveau} »). \
-                     --permission autonome l'accorde d'avance."
-                );
-                (false, "once")
+        };
+        for a in equipe.iter().filter_map(demande) {
+            if !self.tranchees.contains(&a.call_id) {
+                self.tranchees.push(a.call_id.clone());
+                texte.clore();
+                self.accord(&a).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Demander l'accord de la personne, sauf si `--yes` l'a donné d'avance.
+    async fn accord(&mut self, a: &Accord) -> anyhow::Result<()> {
+        let portee = match (self.depart.accepte, &a.hors_projet) {
+            (true, None) => Some("once"),
+            _ => {
+                montrer_la_demande(a);
+                self.trancher(a).await?
             }
         };
         // Une réponse tardive n'est pas une raison de quitter la conversation.
-        let reponse = self
-            .poste
-            .client
-            .answer_approval(&outil.id, &outil.nom, accorde, portee);
+        let (client, dite) = (&self.poste.client, portee.unwrap_or("once"));
+        let reponse = client.answer_approval(&a.call_id, &a.tool, portee.is_some(), dite);
         if let Err(e) = reponse.await {
             eprintln!("    Réponse non prise en compte : {}", expliquer(&e));
         }
         Ok(())
+    }
+
+    /// La portée accordée ; `None` : refusé, et l'on dit pourquoi quand
+    /// personne n'a pu répondre.
+    async fn trancher(&self, a: &Accord) -> anyhow::Result<Option<&'static str>> {
+        if self.depart.accepte {
+            eprintln!(
+                "    Refusé : --yes ne vaut que dans le projet. Relancez sans --yes pour en décider."
+            );
+            return Ok(None);
+        }
+        if !self.present {
+            let niveau = nom_de_permission(self.depart.permission.unwrap_or_default());
+            let conseil = match a.hors_projet {
+                Some(_) => "Lancez la demande depuis un terminal pour en décider.",
+                None => "--yes l'accorde d'avance, dans le projet.",
+            };
+            eprintln!("    Refusé : personne pour répondre (permission « {niveau} »). {conseil}");
+            return Ok(None);
+        }
+        let invite = match a.hors_projet {
+            Some(_) => "    [o] une fois   [n] refuser > ",
+            None => "    [o] une fois   [s] cet outil jusqu'à l'arrêt du service   [t] toujours   [n] refuser > ",
+        };
+        let dit = lire_une_ligne(invite).await?.unwrap_or_default();
+        Ok(match dit.trim().to_lowercase().as_str() {
+            "o" | "oui" => Some("once"),
+            "s" if a.hors_projet.is_none() => Some("session"),
+            "t" | "toujours" if a.hors_projet.is_none() => Some("always"),
+            _ => None,
+        })
     }
 
     async fn questions(&mut self, texte: &mut Texte) -> anyhow::Result<()> {
@@ -348,6 +403,31 @@ fn ligne_d_outil(o: &Outil) -> String {
     o.titre(LARGEUR, "·").to_string().trim_end().to_string()
 }
 
+/// Ce que l'outil veut faire, assez pour décider.
+fn montrer_la_demande(a: &Accord) {
+    let ou = if a.is_remote {
+        " (agit sur une autre machine)"
+    } else {
+        ""
+    };
+    let de = a.de.as_ref();
+    let de = de.map_or_else(String::new, |n| format!(" (sous-agent {n})"));
+    let quoi = cible(&a.tool, &a.args);
+    eprintln!("? {}  {quoi}{ou}{de}", intitule(&a.tool));
+    if let Some(t) = a.avertissement() {
+        eprintln!("    {t}");
+    }
+    // Un outil d'extension s'explique ; ceux de Locaryn se lisent.
+    let raison = a.reason.lines().next().filter(|_| a.tool.contains("__"));
+    if let Some(r) = raison.filter(|r| !r.is_empty()) {
+        eprintln!("    {}", propre(r));
+    }
+    let outil = Outil::nouveau(a.call_id.clone(), a.tool.clone(), a.args.clone());
+    for l in outil.diff(LARGEUR, 40) {
+        eprintln!("{l}");
+    }
+}
+
 /// Un outil fini : ce qu'il a fait, puis la fin de sa sortie.
 fn raconter(o: &Outil) {
     eprintln!("{}", ligne_d_outil(o));
@@ -376,4 +456,34 @@ async fn lire_une_ligne(invite: &str) -> anyhow::Result<Option<String>> {
     })
     .await??;
     Ok((lue.0 > 0).then_some(lue.1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COURT: Duration = Duration::from_millis(50);
+
+    #[tokio::test]
+    async fn une_commande_lente_est_attendue() {
+        let (lecture, mut ecriture) = std::io::pipe().expect("tube");
+        std::thread::spawn(move || {
+            std::thread::sleep(COURT * 6);
+            ecriture.write_all(b"enfin").expect("écriture");
+        });
+        let lu = lire_l_entree(lecture, COURT).await.expect("lisible");
+        assert_eq!(lu, "enfin");
+    }
+
+    #[tokio::test]
+    async fn une_entree_commencee_se_lit_jusqu_au_bout() {
+        let (lecture, mut ecriture) = std::io::pipe().expect("tube");
+        std::thread::spawn(move || {
+            ecriture.write_all(b"un ").expect("écriture");
+            std::thread::sleep(COURT * 6);
+            ecriture.write_all(b"deux").expect("écriture");
+        });
+        let lu = lire_l_entree(lecture, COURT).await.expect("lisible");
+        assert_eq!(lu, "un deux");
+    }
 }

@@ -1,4 +1,4 @@
-import { Icon, renderMarkdown } from "@locaryn/ui-core";
+import { Icon, decrireOutil, renderMarkdown } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { core } from "../../lib/core";
 import { useHorloge } from "../../lib/duree";
@@ -22,7 +22,7 @@ function Moment({ entree, vif }: { entree: EntreeFil; vif: boolean }) {
   if (entree.genre === "outil") {
     return (
       <div className="la-outil">
-        <span>{entree.outil}</span>
+        <span title={entree.outil}>{decrireOutil(entree.outil, null, "ok", "").verbe}</span>
         {entree.cible && <span className="la-cible">{entree.cible}</span>}
       </div>
     );

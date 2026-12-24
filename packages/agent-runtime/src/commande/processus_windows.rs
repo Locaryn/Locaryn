@@ -3,125 +3,30 @@
 //! `portable-pty` échappe les guillemets de chaque argument, ce que `cmd` ne
 //! comprend pas : la ligne de commande est donc donnée telle quelle, ici. Le
 //! programme naît suspendu et entre dans un objet de tâche avant de tourner :
-//! rien de ce qu'il lance n'y échappe, et tout s'arrête avec Locaryn, même si
-//! celui-ci plante.
+//! rien de ce qu'il lance n'y échappe.
 
+use super::tache::{dernier, Tache};
 use super::{commande_en_tubes, prendre_les_tubes, Arguments, Lance, Lancement, Processus};
 use std::io::Error;
 use std::mem::{size_of, zeroed};
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::os::windows::process::CommandExt;
-use std::ptr::{from_mut, from_ref, null, null_mut};
+use std::ptr::{from_ref, null, null_mut};
 use std::sync::Mutex;
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::Console::{
     ClosePseudoConsole, CreatePseudoConsole, SetConsoleCtrlHandler, COORD, HPCON,
 };
-use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation,
-    JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-    TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION,
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-};
 use windows_sys::Win32::System::Pipes::CreatePipe;
 use windows_sys::Win32::System::Threading::{
-    CreateProcessW, DeleteProcThreadAttributeList, GetExitCodeProcess,
-    InitializeProcThreadAttributeList, ResumeThread, UpdateProcThreadAttribute,
-    WaitForSingleObject, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
-    EXTENDED_STARTUPINFO_PRESENT, INFINITE, PROCESS_INFORMATION,
-    PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE, STARTF_USESTDHANDLES, STARTUPINFOEXW,
+    CreateProcessW, DeleteProcThreadAttributeList, InitializeProcThreadAttributeList, ResumeThread,
+    UpdateProcThreadAttribute, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT,
+    EXTENDED_STARTUPINFO_PRESENT, PROCESS_INFORMATION, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+    STARTF_USESTDHANDLES, STARTUPINFOEXW,
 };
 
 fn brute(poignee: &OwnedHandle) -> HANDLE {
     poignee.as_raw_handle()
-}
-
-fn dernier(quoi: &str) -> String {
-    format!("{quoi} : {}", Error::last_os_error())
-}
-
-/// L'objet de tâche où vit une commande.
-struct Tache(OwnedHandle);
-
-impl Tache {
-    fn nouvelle() -> Result<Self, String> {
-        // SAFETY: les paramètres nuls sont permis ; la poignée rendue nous
-        // appartient quand elle n'est pas nulle.
-        let tache = unsafe {
-            let poignee = CreateJobObjectW(null(), null());
-            if poignee.is_null() {
-                return Err(dernier("objet de tâche"));
-            }
-            Self(OwnedHandle::from_raw_handle(poignee))
-        };
-        tache.meurt_avec_nous(true)?;
-        Ok(tache)
-    }
-
-    /// Fermer la poignée tuera-t-il ce que contient la tâche ?
-    fn meurt_avec_nous(&self, oui: bool) -> Result<(), String> {
-        // SAFETY: structure C sans invariant, valide à zéro.
-        let mut limites: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { zeroed() };
-        if oui {
-            limites.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        }
-        // SAFETY: le pointeur et la taille décrivent `limites`.
-        let fait = unsafe {
-            SetInformationJobObject(
-                brute(&self.0),
-                JobObjectExtendedLimitInformation,
-                from_ref(&limites).cast(),
-                size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-            )
-        };
-        (fait != 0)
-            .then_some(())
-            .ok_or_else(|| dernier("réglage de la tâche"))
-    }
-
-    fn accueillir(&self, processus: HANDLE) -> Result<(), String> {
-        // SAFETY: les deux poignées sont ouvertes le temps de l'appel.
-        let fait = unsafe { AssignProcessToJobObject(brute(&self.0), processus) };
-        (fait != 0)
-            .then_some(())
-            .ok_or_else(|| dernier("rattachement à la tâche"))
-    }
-
-    fn vivants(&self) -> u32 {
-        // SAFETY: structure C valide à zéro ; pointeur et taille la décrivent.
-        unsafe {
-            let mut compte: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = zeroed();
-            let lu = QueryInformationJobObject(
-                brute(&self.0),
-                JobObjectBasicAccountingInformation,
-                from_mut(&mut compte).cast(),
-                size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32,
-                null_mut(),
-            );
-            if lu == 0 {
-                0
-            } else {
-                compte.ActiveProcesses
-            }
-        }
-    }
-
-    fn tuer(&self) {
-        // SAFETY: la poignée est ouverte.
-        if unsafe { TerminateJobObject(brute(&self.0), 1) } == 0 {
-            tracing::warn!(erreur = %Error::last_os_error(), "commande non arrêtée");
-        }
-    }
-}
-
-fn attendre_la_fin(processus: HANDLE) -> Option<i32> {
-    let mut code = 0u32;
-    // SAFETY: la poignée reste ouverte pendant l'attente (l'appelant la tient).
-    let lu = unsafe {
-        WaitForSingleObject(processus, INFINITE);
-        GetExitCodeProcess(processus, &mut code)
-    };
-    (lu != 0).then_some(code as i32)
 }
 
 /// La console virtuelle, fermée une seule fois.
@@ -152,19 +57,14 @@ struct EnConsole {
 
 impl Processus for EnConsole {
     fn attendre(&self) -> Option<i32> {
-        attendre_la_fin(brute(&self.processus))
+        self.tache.attendre(&self.processus)
     }
 
     fn descendance(&self) -> bool {
-        self.tache.vivants() > 0
+        self.tache.habitee()
     }
 
     fn fermer(&self) {
-        // La commande est finie : une application qu'elle a ouverte (un
-        // navigateur, un éditeur) appartient à la personne et reste ouverte.
-        if let Err(e) = self.tache.meurt_avec_nous(false) {
-            tracing::warn!(erreur = %e, "tâche terminée non relâchée");
-        }
         self.console.fermer();
     }
 
@@ -172,14 +72,24 @@ impl Processus for EnConsole {
         self.tache.tuer();
         self.console.fermer();
     }
+
+    fn quitter(&self) {
+        self.tache.tuer_sauf_les_applications();
+        self.console.fermer();
+    }
 }
+
+/// Un programme bavard s'arrête dès que le tube est plein, le temps que nous le
+/// vidions. Les 4 Ko par défaut l'arrêtaient toutes les quarante lignes : sur
+/// une machine chargée, il y passait l'essentiel de son temps.
+const TUBE: u32 = 1024 * 1024;
 
 fn tube() -> Result<(OwnedHandle, OwnedHandle), String> {
     let (mut lecture, mut ecriture) = (null_mut(), null_mut());
     // SAFETY: deux emplacements valides, remplis en cas de succès par des
     // poignées qui nous appartiennent.
     unsafe {
-        if CreatePipe(&mut lecture, &mut ecriture, null(), 0) == 0 {
+        if CreatePipe(&mut lecture, &mut ecriture, null(), TUBE) == 0 {
             return Err(dernier("tube"));
         }
         Ok((
@@ -282,15 +192,17 @@ fn laisser_passer_ctrl_c() {
     }
 }
 
-fn demarrer(lancement: &Lancement, console: HPCON, tache: &Tache) -> Result<OwnedHandle, String> {
-    laisser_passer_ctrl_c();
+/// Le programme et son fil principal, suspendu avant sa première instruction.
+fn creer(lancement: &Lancement, console: HPCON) -> Result<(OwnedHandle, OwnedHandle), String> {
+    let programme = large(lancement.programme.as_os_str());
     let mut attributs = Attributs::pour(console)?;
     let mut ligne = large(ligne_de_commande(lancement).as_ref());
     let environnement = bloc_d_environnement(&lancement.environnement);
     let dossier = large(lancement.dossier.as_os_str());
     // SAFETY: structures C valides à zéro. Les chaînes finissent par un zéro
-    // et vivent jusqu'au retour ; `ligne` est modifiable, comme demandé.
-    let info = unsafe {
+    // et vivent jusqu'au retour ; `ligne` est modifiable, comme demandé. Les
+    // deux poignées rendues nous appartiennent.
+    unsafe {
         let mut depart: STARTUPINFOEXW = zeroed();
         depart.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         // Poignées nulles exprès : sans ce drapeau, l'enfant hériterait des
@@ -299,7 +211,7 @@ fn demarrer(lancement: &Lancement, console: HPCON, tache: &Tache) -> Result<Owne
         depart.lpAttributeList = attributs.pointeur();
         let mut info: PROCESS_INFORMATION = zeroed();
         let ne = CreateProcessW(
-            null(),
+            programme.as_ptr(),
             ligne.as_mut_ptr(),
             null(),
             null(),
@@ -313,15 +225,22 @@ fn demarrer(lancement: &Lancement, console: HPCON, tache: &Tache) -> Result<Owne
         if ne == 0 {
             return Err(dernier(&lancement.programme.display().to_string()));
         }
-        info
-    };
-    // SAFETY: les deux poignées viennent d'être rendues et nous appartiennent.
-    let (processus, fil) = unsafe {
-        (
+        Ok((
             OwnedHandle::from_raw_handle(info.hProcess),
             OwnedHandle::from_raw_handle(info.hThread),
-        )
-    };
+        ))
+    }
+}
+
+fn demarrer(lancement: &Lancement, console: HPCON, tache: &Tache) -> Result<OwnedHandle, String> {
+    // Sans chemin complet, Windows chercherait d'abord dans le dossier courant
+    // de Locaryn, qui peut être celui d'un dépôt piégé.
+    if !lancement.programme.is_absolute() {
+        let nom = lancement.programme.display();
+        return Err(format!("{nom} : chemin complet attendu"));
+    }
+    laisser_passer_ctrl_c();
+    let (processus, fil) = creer(lancement, console)?;
     if let Err(e) = tache.accueillir(brute(&processus)) {
         tracing::warn!(erreur = %e, "la commande tourne hors de sa tâche");
     }
@@ -397,21 +316,21 @@ struct EnTubes {
 
 impl Processus for EnTubes {
     fn attendre(&self) -> Option<i32> {
-        attendre_la_fin(brute(&self.enfant))
+        self.tache.attendre(&self.enfant)
     }
 
     fn descendance(&self) -> bool {
-        self.tache.vivants() > 0
+        self.tache.habitee()
     }
 
-    fn fermer(&self) {
-        if let Err(e) = self.tache.meurt_avec_nous(false) {
-            tracing::warn!(erreur = %e, "tâche terminée non relâchée");
-        }
-    }
+    fn fermer(&self) {}
 
     fn tuer(&self) {
         self.tache.tuer();
+    }
+
+    fn quitter(&self) {
+        self.tache.tuer_sauf_les_applications();
     }
 }
 

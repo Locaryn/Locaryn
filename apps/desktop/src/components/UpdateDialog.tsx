@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { type MajBeta, core, coreMode } from "../lib/core";
 import { langueDesDates } from "../lib/dates";
 import { notifierSysteme } from "../lib/osNotify";
+import { CarteModale } from "./CarteModale";
 
 const RELEASES_URL = "https://github.com/Locaryn/Locaryn/releases";
 
@@ -376,17 +377,6 @@ export function UpdateDialog() {
     return () => window.removeEventListener(CHECK_UPDATE_EVENT, surDemande);
   }, [verifier]);
 
-  useEffect(() => {
-    if (etat.sorte === "ferme" || etat.sorte === "telecharge") return;
-    const surTouche = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      fermer();
-    };
-    document.addEventListener("keydown", surTouche);
-    return () => document.removeEventListener("keydown", surTouche);
-  }, [etat.sorte, fermer]);
-
   async function installer(update: VersionTrouvee) {
     setEtat({ sorte: "telecharge", update, recu: 0, total: null });
     // Le téléchargement annonce chaque morceau reçu — des milliers par
@@ -442,7 +432,12 @@ export function UpdateDialog() {
         onClick={enCours ? undefined : fermer}
         disabled={enCours}
       />
-      <div className="locaryn-maj" role="dialog" aria-modal="true" aria-label="Mise à jour">
+      <CarteModale
+        className="locaryn-maj"
+        label="Mise à jour"
+        // Pendant le téléchargement, la fenêtre ne se ferme pas.
+        onFermer={enCours ? () => {} : fermer}
+      >
         <header className="locaryn-maj-head">
           <span className="locaryn-maj-icon" aria-hidden="true">
             <Icon name="refresh" size={21} />
@@ -565,7 +560,7 @@ export function UpdateDialog() {
             </>
           )}
         </footer>
-      </div>
+      </CarteModale>
     </div>,
     document.body,
   );

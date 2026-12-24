@@ -25,6 +25,7 @@
  */
 
 import { type NotificationGroup, type NotificationPrefs, core } from "./core";
+import { t } from "./i18n";
 import { echecJournalise } from "./messages";
 
 type ModuleNotification = {
@@ -225,7 +226,7 @@ export async function notifierSysteme(
     const api = await charger();
     if (!api) return;
     if (!(await permission(api))) return;
-    api.sendNotification({ title: titre, body: corps });
+    api.sendNotification({ title: t(titre), body: corps && t(corps) });
   } catch (error) {
     console.warn("[Locaryn] notification système impossible :", error);
   }

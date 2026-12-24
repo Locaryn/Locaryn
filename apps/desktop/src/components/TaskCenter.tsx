@@ -196,7 +196,7 @@ export function TaskCenter({ ouvert, onOuvrir, onAnnulerTelechargement }: Props)
                           className="locaryn-notif-attempt"
                           title="Relancé après échec de la vérification"
                         >
-                          essai {t.attempt}
+                          {`essai ${t.attempt}`}
                         </span>
                       )}
                       {t.type === "download" &&

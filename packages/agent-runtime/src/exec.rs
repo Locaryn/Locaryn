@@ -216,6 +216,7 @@ pub async fn execute_tool_call(
     let verdict = if decision.hard_blocked {
         Some(format!("Tool '{}' was blocked. {}.", tool, decision.reason))
     } else if decision.needs_user_consent {
+        let hors_projet = crate::tools::hors_du_projet(tool, &args, &ctx.project_path);
         let request = ApprovalRequest {
             call_id: call_id.to_string(),
             tool: tool.to_string(),
@@ -225,13 +226,13 @@ pub async fn execute_tool_call(
             diff: decision.diff.clone(),
             is_remote: ctx.remote_target.is_some(),
             project_id: ctx.project_id,
+            a_chaque_fois: hors_projet.is_some(),
         };
-        let hors_projet = crate::tools::hors_du_projet(tool, &args, &ctx.project_path);
         // Un « toujours » accordé à `run_command` ne couvre pas une commande
         // qui écrit hors du projet : elle est redemandée à chaque fois.
         let already = match approval {
-            Some(handle) if hors_projet.is_none() => handle.0.already_allowed(&request).await,
-            _ => false,
+            Some(handle) => handle.0.already_allowed(&request).await,
+            None => false,
         };
 
         let outcome = if already {
@@ -587,6 +588,7 @@ mod tests {
             diff: None,
             is_remote: false,
             project_id: uuid::Uuid::nil(),
+            a_chaque_fois: false,
         };
         let changer = {
             let reglage = reglage.clone();

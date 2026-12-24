@@ -31,6 +31,9 @@ pub struct ApprovalRequest {
     /// silencieusement « partout » — l'écart le plus dangereux entre ce que la
     /// fenêtre promet et ce qu'elle fait.
     pub project_id: uuid::Uuid,
+    /// La question se pose à chaque fois, même après un « toujours » : la
+    /// commande modifierait des fichiers hors du projet.
+    pub a_chaque_fois: bool,
 }
 
 /// La réponse. `Deny` porte le motif tel qu'il sera renvoyé au modèle : ce
@@ -141,6 +144,7 @@ mod tests {
             diff: None,
             is_remote: false,
             project_id: uuid::Uuid::nil(),
+            a_chaque_fois: false,
         }
     }
 

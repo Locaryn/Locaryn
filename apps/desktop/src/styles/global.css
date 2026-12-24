@@ -4680,6 +4680,11 @@ button.locaryn-chip-btn.locaryn-chip-on:hover:not(:disabled) {
   color: var(--text-dim);
   background: var(--surface-2);
 }
+.locaryn-approval-agent {
+  font-size: var(--text-xs);
+  line-height: 18px;
+  color: var(--text-dim);
+}
 .locaryn-approval-high .locaryn-approval-level,
 .locaryn-approval-medium .locaryn-approval-level {
   color: var(--warn);
@@ -4719,7 +4724,7 @@ button.locaryn-chip-btn.locaryn-chip-on:hover:not(:disabled) {
   padding: 0 6px;
   margin-right: var(--space-2);
   max-width: 100%;
-  vertical-align: 1px;
+  vertical-align: middle;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

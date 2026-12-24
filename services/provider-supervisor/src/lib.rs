@@ -94,6 +94,8 @@ pub enum SupervisorError {
     ProcessExited(ProviderEngine, String),
     #[error("démarrage impossible ({0:?}) : {1}")]
     SpawnFailed(ProviderEngine, String),
+    #[error("aucun modèle n'est choisi")]
+    AucunModele,
     #[error("exécutable introuvable : {0}")]
     BinaryNotFound(String),
     #[error("moteur inconnu : {0} — l'extension qui l'apportait n'est plus installée ou active")]
@@ -1480,9 +1482,20 @@ pub fn default_endpoint(e: &ProviderEngine) -> Option<&'static str> {
     }
 }
 
+/// Aucun moteur n'écoute à cette adresse locale (voir [`locaryn_config::reseau`]).
+pub async fn rien_n_ecoute(adresse: &str) -> bool {
+    let adresse = adresse.to_string();
+    tokio::task::spawn_blocking(move || locaryn_config::reseau::rien_n_ecoute(&adresse))
+        .await
+        .unwrap_or(false)
+}
+
 /// Une requête `GET` qui répond 2xx : la sonde la plus simple, partagée par
 /// tous les chemins de santé.
 pub async fn probe_url(client: &reqwest::Client, url: &str) -> bool {
+    if rien_n_ecoute(url).await {
+        return false;
+    }
     client
         .get(url)
         .send()
@@ -1860,6 +1873,9 @@ pub enum LlamaPortState {
 /// s'y fier faisait prendre un moteur en plein chargement pour un moteur
 /// absent, en relancer un second… qui se heurtait au port du premier.
 pub async fn llama_port_state(http: &reqwest::Client, endpoint: &str) -> LlamaPortState {
+    if rien_n_ecoute(endpoint).await {
+        return LlamaPortState::Absent;
+    }
     let resp = http
         .get(format!("{endpoint}/health"))
         .timeout(Duration::from_secs(5))
@@ -2233,12 +2249,41 @@ pub fn is_auto_fit(gpu_layers: i64, context_length: u64) -> bool {
     gpu_layers == -1 && context_length == 0
 }
 
-/// Spawn `ollama serve` as a detached child process.
-///
-/// We set `OLLAMA_HOST=127.0.0.1:11434` to guarantee loopback binding even
-/// if the user's environment defaults to something else. stdout/stderr are
-/// piped to /dev/null (or NUL on Windows) to avoid the child holding the
-/// daemon's terminal.
+/// Le fichier de poids à donner à llama-server, ou ce qui manque pour en avoir un.
+fn poids_a_charger(active_model: Option<&str>) -> Result<std::path::PathBuf, SupervisorError> {
+    let refus = |raison: String| SupervisorError::SpawnFailed(ProviderEngine::LlamaCpp, raison);
+    let nom = active_model.unwrap_or("model.gguf");
+    let fichier = if nom.starts_with("http") {
+        nom.rsplit('/').next().unwrap_or("model.gguf")
+    } else {
+        nom
+    };
+    // `join` garde un chemin absolu tel quel.
+    let poids = locaryn_config::models_dir().join(fichier);
+    if !poids.exists() {
+        return Err(match active_model {
+            None => SupervisorError::AucunModele,
+            Some(_) => refus(format!(
+                "fichier de poids introuvable — {}",
+                poids.display()
+            )),
+        });
+    }
+    let is_gguf = poids
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"));
+    if !poids.is_file() || !is_gguf {
+        return Err(refus(format!(
+            "ce modèle n'est pas au format GGUF, le seul que le moteur local sait charger — {}",
+            poids.display()
+        )));
+    }
+    Ok(poids)
+}
+
+/// Lance llama-server détaché, avec le modèle actif et la configuration
+/// d'inférence enregistrée.
 async fn spawn_llama_server(
     _cfg: &SupervisorConfig,
     active_model: Option<&str>,
@@ -2267,6 +2312,10 @@ async fn spawn_llama_server(
             })
         });
 
+    // Les poids d'abord : sans modèle, installer le moteur ne ferait que
+    // retarder la réponse — vingt secondes de téléchargement pour un refus.
+    let full_model_path = poids_a_charger(active_model)?;
+
     // Binary resolution: prefer the managed runtime (data_dir/bin/llama —
     // installed/updated by the app, pinned modern build), then the legacy
     // flat bin dir, then PATH.
@@ -2282,43 +2331,6 @@ async fn spawn_llama_server(
         .as_ref()
         .map(|r| r.program.clone())
         .unwrap_or_else(|| geree.clone());
-
-    let model_name = active_model.unwrap_or("model.gguf");
-    let model_file = if model_name.starts_with("http") {
-        model_name.split('/').next_back().unwrap_or("model.gguf")
-    } else {
-        model_name
-    };
-    let models_dir = locaryn_config::models_dir();
-    let full_model_path = if std::path::Path::new(model_file).is_absolute() {
-        std::path::PathBuf::from(model_file)
-    } else {
-        models_dir.join(model_file)
-    };
-
-    if !full_model_path.exists() {
-        return Err(SupervisorError::SpawnFailed(
-            ProviderEngine::LlamaCpp,
-            format!(
-                "fichier de poids introuvable — {}",
-                full_model_path.display()
-            ),
-        ));
-    }
-
-    let is_gguf = full_model_path
-        .extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"));
-    if !full_model_path.is_file() || !is_gguf {
-        return Err(SupervisorError::SpawnFailed(
-            ProviderEngine::LlamaCpp,
-            format!(
-                "Unsupported model format for llama.cpp: {}. Install a GGUF model; Transformers .safetensors repositories cannot be passed to llama-server -m.",
-                full_model_path.display()
-            ),
-        ));
-    }
 
     // Vérifier que le port est libre avant de lancer le moteur. Sans ça, un
     // autre processus déjà dessus (observé avec `wslrelay.exe`, mais tout
@@ -3438,8 +3450,8 @@ mod tests {
             .expect("le port se libère pendant l'attente");
     }
 
-    #[test]
-    fn refuse_de_lancer_le_moteur_si_le_port_est_deja_pris() {
+    #[tokio::test]
+    async fn refuse_de_lancer_le_moteur_si_le_port_est_deja_pris() {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
 
@@ -3450,7 +3462,11 @@ mod tests {
         );
 
         drop(listener);
-        ensure_port_free(port).expect("le port est libre une fois le listener relâché");
+        // Un programme lancé au même instant par un autre test garde une copie
+        // du port le temps de démarrer (Linux) : on laisse un délai.
+        wait_port_free(port, Duration::from_secs(5))
+            .await
+            .expect("le port est libre une fois le listener relâché");
     }
 }
 

@@ -107,7 +107,13 @@ fn arreter_parmi(dossiers: &[PathBuf], notes: &[Repere]) -> usize {
         .map(|p| p.repere)
         .collect();
     // Un programme noté qui n'est pas llama-server : le relais d'une extension.
-    cibles.extend(notes.iter().filter(|n| !cibles.contains(n)).copied().collect::<Vec<_>>());
+    cibles.extend(
+        notes
+            .iter()
+            .filter(|n| !cibles.contains(n))
+            .copied()
+            .collect::<Vec<_>>(),
+    );
     arbre::tuer(&cibles)
 }
 
@@ -175,7 +181,10 @@ mod tests {
         ajouter(&fichier, reattribue).expect("registre écrit");
 
         assert_eq!(arreter_parmi(&[chez_nous], &lire(&fichier)), 2);
-        assert!(notre.wait().is_ok_and(|s| !s.success()), "le nôtre s'arrête");
+        assert!(
+            notre.wait().is_ok_and(|s| !s.success()),
+            "le nôtre s'arrête"
+        );
         assert!(
             du_path.wait().is_ok_and(|s| !s.success()),
             "celui du PATH, noté, s'arrête"
@@ -193,7 +202,13 @@ mod tests {
     fn un_registre_abime_ne_designe_personne() {
         let f = std::env::temp_dir().join(format!("locaryn-registre-{}", std::process::id()));
         std::fs::write(&f, "abc\n12\n 7 x\n42 1000\n").expect("écriture");
-        assert_eq!(lire(&f), vec![Repere { pid: 42, debut: 1000 }]);
+        assert_eq!(
+            lire(&f),
+            vec![Repere {
+                pid: 42,
+                debut: 1000
+            }]
+        );
         std::fs::remove_file(&f).expect("retrait");
         assert!(lire(&f).is_empty());
     }

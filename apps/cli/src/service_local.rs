@@ -122,6 +122,14 @@ fn lancer() -> anyhow::Result<process::Child> {
         .stdin(process::Stdio::null())
         .stdout(out)
         .stderr(err);
+    // Le service vit plus longtemps que ce terminal : il ne garde pas pour
+    // dossier courant un projet, qui peut contenir n'importe quoi.
+    let neutre = std::path::absolute(locaryn_config::global_dir())?;
+    commande.current_dir(&neutre);
+    if locaryn_config::profil_d_essai().is_some() {
+        // Un profil donné par un chemin relatif se lirait depuis là-bas.
+        commande.env("LOCARYN_HOME", &neutre);
+    }
     detacher(&mut commande);
     commande
         .spawn()
@@ -156,6 +164,12 @@ pub fn arreter() -> anyhow::Result<()> {
         .trim()
         .parse()
         .map_err(|_| anyhow::anyhow!("{} ne contient pas un pid", pid_path.display()))?;
+
+    if !locaryn_mcp::arbre::est_le_service(pid) {
+        std::fs::remove_file(&pid_path)?;
+        println!("Le service n'est plus en marche (son ancien pid {pid} est oublié).");
+        return Ok(());
+    }
 
     let stopped = if cfg!(windows) {
         locaryn_config::hide_console(&mut process::Command::new("taskkill"))

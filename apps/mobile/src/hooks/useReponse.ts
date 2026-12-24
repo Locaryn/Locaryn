@@ -5,17 +5,11 @@ import {
   splitReasoning,
   texteErreur,
 } from "@locaryn/ui-core";
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  type ChatStreamEvent,
-  type QuestionModele,
-  type ToolApprovalDecision,
-  type ToolApprovalRequest,
-  api,
-} from "../lib/core";
+import { useEffect, useRef, useState } from "react";
+import { type ChatStreamEvent, api } from "../lib/core";
 import { appliquer, clore, messageEnvoye, nouvelId } from "../lib/fil";
-import { notifyMessageReceived, notifyToolApprovalRequired } from "../lib/notifications";
-import { lireQuestion } from "../lib/question";
+import { notifyMessageReceived } from "../lib/notifications";
+import { useDemandes } from "./useDemandes";
 import type { Fil } from "./useFil";
 import type { FileAttente } from "./useFileAttente";
 
@@ -32,37 +26,6 @@ type Options = {
   onFini: () => void;
 };
 
-/** Les demandes du modèle pendant une réponse : un accord, une question. */
-function useDemandes() {
-  const [accords, setAccords] = useState<ToolApprovalRequest[]>([]);
-  const [question, setQuestion] = useState<QuestionModele | null>(null);
-
-  const lire = useCallback((ev: ChatStreamEvent) => {
-    if (ev.type === "tool_approval") {
-      setAccords((l) => [...l.filter((a) => a.call_id !== ev.call_id), ev]);
-      notifyToolApprovalRequired(ev.tool, ev.risk);
-    }
-    // Close ailleurs, ou par le délai : elle ne reste pas affichée.
-    if (ev.type === "tool_result") setAccords((l) => l.filter((a) => a.call_id !== ev.call_id));
-    const posee = lireQuestion(ev);
-    if (posee) setQuestion(posee);
-  }, []);
-
-  const trancher = useCallback(async (decision: ToolApprovalDecision) => {
-    await api.approveToolCall(decision);
-    setAccords((l) => l.filter((a) => a.call_id !== decision.call_id));
-  }, []);
-
-  const oublier = useCallback(() => {
-    setAccords([]);
-    setQuestion(null);
-  }, []);
-  /** La réponse est finie : plus rien n'attend un accord, la question si. */
-  const finir = useCallback(() => setAccords([]), []);
-
-  return { accords, question, setQuestion, lire, trancher, oublier, finir };
-}
-
 /** Envoyer un message et suivre la réponse en direct, file comprise. */
 export function useReponse(fil: Fil, attente: FileAttente, options: Options) {
   const [occupe, setOccupe] = useState(false);
@@ -70,8 +33,8 @@ export function useReponse(fil: Fil, attente: FileAttente, options: Options) {
   const [suivantes, setSuivantes] = useState<string[]>([]);
   const demandes = useDemandes();
   const arret = useRef(false);
-  /** Un Stop tombé avant que le serveur ait commencé est sans effet là-bas : il
-   *  repart une fois, au premier signe de la réponse. */
+  /** Un Stop tombé avant que le serveur ait commencé peut y rester sans effet :
+   *  il repart une fois, au premier signe de la réponse elle-même. */
   const arretRedit = useRef(false);
   /** Ouvrir une autre conversation fait avancer ce numéro, et la réponse
    *  précédente cesse d'écrire ici : elle continue et s'enregistre là-bas. */
@@ -86,7 +49,7 @@ export function useReponse(fil: Fil, attente: FileAttente, options: Options) {
       if (arret.current) void arreter();
       return;
     }
-    if (arret.current && !arretRedit.current) {
+    if (arret.current && !arretRedit.current && ev.type !== "loading") {
       arretRedit.current = true;
       void arreter();
     }
@@ -101,7 +64,7 @@ export function useReponse(fil: Fil, attente: FileAttente, options: Options) {
       ]);
     } else {
       if (ev.type !== "log") setPhase(arret.current ? "arrete" : "lit");
-      demandes.lire(ev);
+      demandes.lire(ev, fil.couranteRef.current);
       fil.setMessages((m) => appliquer(m, ev));
     }
   };

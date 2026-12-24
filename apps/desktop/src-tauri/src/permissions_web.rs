@@ -18,6 +18,9 @@ use crate::Core;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub const EVENEMENT: &str = "web-permission-request";
 const FICHIER: &str = "permissions-web.json";
+/// L'origine d'une page qui n'en a pas (`data:`, cadre isolé). Toutes portent
+/// ce même nom : retenir une réponse pour l'une l'accorderait aux autres.
+const OPAQUE: &str = "null";
 
 /// Ce que l'interface affiche.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -76,6 +79,9 @@ fn ecrire(dossier: &Path, memoire: &Memoire) -> Result<(), String> {
 /// La décision retenue pour cette origine et ce type, s'il y en a une.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn decision_retenue(app: &AppHandle, origine: &str, type_: &str) -> Option<bool> {
+    if origine == OPAQUE {
+        return None;
+    }
     let core = app.try_state::<Core>()?;
     lire(&core.data_dir)
         .decisions
@@ -84,6 +90,9 @@ fn decision_retenue(app: &AppHandle, origine: &str, type_: &str) -> Option<bool>
 }
 
 fn retenir(app: &AppHandle, origine: &str, type_: &str, autoriser: bool) -> Result<(), String> {
+    if origine == OPAQUE {
+        return Ok(());
+    }
     let core = app
         .try_state::<Core>()
         .ok_or_else(|| "l'application démarre encore".to_string())?;
@@ -95,10 +104,14 @@ fn retenir(app: &AppHandle, origine: &str, type_: &str, autoriser: bool) -> Resu
 /// `https://site.fr/page?x` → `https://site.fr`. Les pages de l'app elle-même
 /// (`tauri://`, `http://tauri.localhost`, le serveur de développement) n'ont
 /// pas d'origine à montrer : c'est Locaryn qui demande.
+///
+/// Une adresse illisible n'est pas l'app : elle devient une origine opaque,
+/// comme une page `data:` ou un cadre isolé. Sinon elle héritait de ce que la
+/// personne a accordé à Locaryn (micro, presse-papiers).
 #[cfg_attr(not(windows), allow(dead_code))]
 fn origine_de(uri: &str) -> String {
     let Ok(url) = url::Url::parse(uri) else {
-        return String::new();
+        return OPAQUE.to_string();
     };
     let hote = url.host_str().unwrap_or_default();
     let app_elle_meme = url.scheme() == "tauri"
@@ -333,7 +346,10 @@ mod tests {
             origine_de("https://meet.exemple.fr/salle?x=1"),
             "https://meet.exemple.fr"
         );
-        assert_eq!(origine_de("pas une adresse"), "");
+        // Une page sans origine n'est pas l'app.
+        assert_eq!(origine_de("pas une adresse"), OPAQUE);
+        assert_eq!(origine_de("data:text/html,x"), OPAQUE);
+        assert_eq!(origine_de("about:srcdoc"), OPAQUE);
     }
 
     #[test]

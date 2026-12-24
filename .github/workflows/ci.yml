@@ -73,6 +73,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
+      - run: pnpm --dir apps/desktop test
       # Dans cet ordre : les coques Tauri intègrent le frontend au moment de la
       # compilation. Compiler l'une sans avoir bâti l'autre échoue sur une
       # panique de macro, pas sur une erreur Rust lisible.
@@ -156,13 +157,11 @@ jobs:
             .
 
       # ── Code mort ──────────────────────────────────────────────────────────
-      # Informatif pour l'instant : 65 dépendances inutilisées existent déjà
-      # dans 22 crates, et cargo-machete se trompe sur les réexports et les
-      # dépendances sous drapeau de fonctionnalité. Bloquer d'emblée
-      # figerait la CI en rouge sans rien apprendre. À passer bloquant une
-      # fois ce lot trié.
+      # Informatif : nos crates n'ont plus de dépendance inutilisée, mais
+      # cargo-machete se trompe sur les réexports et les dépendances sous
+      # drapeau de fonctionnalité. Le code repris dans `vendor/` n'est pas lu.
       - name: Dépendances inutilisées (cargo-machete)
         continue-on-error: true
         run: |
           cargo install cargo-machete --locked --version "^0.9"
-          cargo machete
+          cargo machete apps packages services

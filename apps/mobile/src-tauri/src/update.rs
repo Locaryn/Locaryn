@@ -338,7 +338,7 @@ fn ouvrir_le_paquet(app: &tauri::AppHandle, chemin: &std::path::Path) -> Result<
 #[cfg(target_os = "android")]
 fn lancer_installateur(chemin: &std::path::Path) -> Result<(), String> {
     use jni::objects::{JObject, JValue};
-    use tao::platform::android::prelude::main_android_context;
+    use tauri_runtime_wry::tao::platform::android::prelude::main_android_context;
 
     const FLAG_GRANT_READ: i32 = 0x0000_0001;
     const FLAG_NEW_TASK: i32 = 0x1000_0000;

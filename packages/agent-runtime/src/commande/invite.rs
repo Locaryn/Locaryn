@@ -226,7 +226,7 @@ mod tests {
     #[test]
     fn un_mot_de_passe_est_secret() {
         for q in [
-            "[sudo] password for tealo: ",
+            "[sudo] password for marie: ",
             "Enter passphrase for key '/home/a/.ssh/id': ",
             "Mot de passe : ",
         ] {

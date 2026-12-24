@@ -7,7 +7,7 @@
 //! un mot. La demande repart alors sans eux, et ce refus est retenu pour ne pas
 //! payer deux requêtes à chaque fois.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
@@ -84,8 +84,8 @@ fn sans_reglages_locaux(mut corps: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::envoyer;
-    use axum::{Json, Router, http::StatusCode, routing::post};
-    use serde_json::{Value, json};
+    use axum::{http::StatusCode, routing::post, Json, Router};
+    use serde_json::{json, Value};
     use std::sync::{Arc, Mutex};
 
     /// Un service qui refuse `reasoning_budget`, et note ce qu'il reçoit.
@@ -137,13 +137,11 @@ mod tests {
         let (adresse, recus) = service_strict().await;
         let corps = json!({ "model": "autre", "messages": [] });
         let client = reqwest::Client::new();
-        assert!(
-            envoyer(client.post(&adresse), corps)
-                .await
-                .unwrap()
-                .status()
-                .is_success()
-        );
+        assert!(envoyer(client.post(&adresse), corps)
+            .await
+            .unwrap()
+            .status()
+            .is_success());
         assert_eq!(recus.lock().unwrap().len(), 1);
     }
 }

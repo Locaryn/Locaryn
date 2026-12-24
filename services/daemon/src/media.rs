@@ -746,7 +746,12 @@ async fn pull_ollama_tag(tag: &str, body: PullBody) -> Response {
                 return err_response(
                     StatusCode::BAD_GATEWAY,
                     "download_failed",
-                    &format!("étiquette Ollama `{tag}` introuvable : {e}"),
+                    &match e.status() {
+                        Some(StatusCode::NOT_FOUND) => {
+                            format!("le modèle « {tag} » n'existe pas dans le catalogue Ollama")
+                        }
+                        _ => format!("catalogue Ollama : {e}"),
+                    },
                 );
             }
         },

@@ -35,6 +35,9 @@ tracing = { workspace = true }
 # avance sans attendre la fin du paquet.
 futures = { workspace = true }
 
+[dev-dependencies]
+rustls = { workspace = true }
+
 # The camera only exists on a phone; on desktop the crate has no entry point,
 # and the layout is developed on desktop.
 # Lancer l'installateur d'Android demande de construire un `Intent` : le
@@ -44,8 +47,11 @@ futures = { workspace = true }
 jni = "0.21"
 # `tao` porte déjà la machine virtuelle et l'activité — celles que sa couche
 # Android enregistre au démarrage. `ndk-context` n'est pas alimenté ici : il
-# panique, et le processus meurt avec lui.
-tao = "0.35"
+# panique, et le processus meurt avec lui. On le prend chez
+# `tauri-runtime-wry`, qui le réexporte : une version de `tao` choisie ici
+# finirait par différer de celle de Tauri, et cette seconde copie n'aurait
+# jamais vu l'activité démarrer.
+tauri-runtime-wry = "2"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"

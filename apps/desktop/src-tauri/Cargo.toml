@@ -29,7 +29,6 @@ locaryn-shared-types = { workspace = true }
 locaryn-agent-runtime = { workspace = true }
 locaryn-core-bridge = { workspace = true }
 async-trait = { workspace = true }
-locaryn-preview = { workspace = true }
 locaryn-events = { workspace = true }
 locaryn-storage = { workspace = true }
 locaryn-config = { workspace = true }

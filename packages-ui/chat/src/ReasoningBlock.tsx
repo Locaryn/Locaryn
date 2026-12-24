@@ -1,11 +1,16 @@
 import { Icon, reasoningPeek, reasoningSummary } from "@locaryn/ui-core";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 type Props = {
   reasoning: string;
   /** The model is still deliberating: show a live peek instead of a summary. */
   inProgress: boolean;
+  /** Comment montrer le texte (l'hôte y masque les secrets) ; tel quel sinon.
+   *  `cliquable` est faux pour l'aperçu, déjà posé dans un bouton. */
+  montrer?: (texte: string, cliquable: boolean) => ReactNode;
 };
+
+const telQuel = (texte: string): ReactNode => texte;
 
 /**
  * The model's scratchpad, collapsed.
@@ -15,7 +20,7 @@ type Props = {
  * so it stays folded: a single line while the model thinks, a summary once it
  * is done, and the full text only on request.
  */
-export function ReasoningBlock({ reasoning, inProgress }: Props) {
+export function ReasoningBlock({ reasoning, inProgress, montrer = telQuel }: Props) {
   const [open, setOpen] = useState(false);
   const bodyRef = useRef<HTMLDivElement | null>(null);
 
@@ -49,13 +54,13 @@ export function ReasoningBlock({ reasoning, inProgress }: Props) {
         </span>
         {!open && (
           <span className="locaryn-reason-peek">
-            {inProgress ? peek : reasoningSummary(reasoning)}
+            {montrer(inProgress ? peek : reasoningSummary(reasoning), false)}
           </span>
         )}
       </button>
       {open && (
         <div className="locaryn-reason-body" ref={bodyRef}>
-          {reasoning}
+          {montrer(reasoning, true)}
         </div>
       )}
     </div>

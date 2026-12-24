@@ -40,6 +40,17 @@ import { ExtensionSlot } from "../components/extensions/ExtensionSlot";
 import { useContextStatus } from "../hooks/useContextStatus";
 import { type FenetreDuFil, useFenetreDuFil } from "../hooks/useFenetreDuFil";
 import { SESSION_TRUST_CHANGED } from "../hooks/useSessionTrust";
+import { useSuivreLeBas } from "../hooks/useSuivreLeBas";
+import {
+  type AccordEnAttente,
+  type DemandeAccord,
+  cleAccord,
+  cloreAccords,
+  cloteParAutonome,
+  demanderAccord,
+  suivreReponse,
+  useAccords,
+} from "../lib/accords";
 import { ouvrirExtrait } from "../lib/apercuPage";
 import { ATTACH_TEXT_EVENT, type AttachedText } from "../lib/attachText";
 import { attentionPourVue } from "../lib/attention";
@@ -61,7 +72,6 @@ import {
   type SkillInfo,
   type StreamEvent,
   type ToolApprovalDecision,
-  type ToolApprovalRequest,
   type WorkspaceEntry,
   core,
   isTauri,
@@ -69,7 +79,7 @@ import {
 } from "../lib/core";
 import { confirmer, informer, pickSaveFile } from "../lib/dialog";
 import { recordTextGenerationDuration } from "../lib/durationEstimator";
-import { useI18n } from "../lib/i18n";
+import { t as texteLangue, useI18n } from "../lib/i18n";
 import { loadMediaObjectUrl, toMediaUrl } from "../lib/media";
 import { echecJournalise, echecVisible } from "../lib/messages";
 import { nomCourt } from "../lib/modelName";
@@ -98,7 +108,12 @@ import {
   parseModifiers,
   slashAuCurseur,
 } from "../lib/slashCommands";
-import { SOUS_AGENT_ACCORD, SOUS_AGENT_FINI, type SousAgentFini } from "../lib/sousAgents";
+import {
+  SOUS_AGENT_ACCORD,
+  SOUS_AGENT_FINI,
+  type SousAgentAccord,
+  type SousAgentFini,
+} from "../lib/sousAgents";
 import { ecrireDansLeTerminal } from "../lib/terminaux";
 import { useCloudContext } from "../lib/useCloudContext";
 import { useWelcome } from "../lib/welcome";
@@ -843,7 +858,9 @@ export function ChatPanel({
   /** Slash-command palette: matches for the current input, and the highlighted row. */
   const [slash, setSlash] = useState<SlashSuggestion | null>(null);
   /** Demande d'approbation en cours. `null` = aucune fenêtre ouverte. */
-  const [approval, setApproval] = useState<ToolApprovalRequest | null>(null);
+  const accords = useAccords();
+  const accordsIci = accords.filter((a) => a.sessionId === sessionId);
+  const approval = accordsIci[0] ?? null;
   // Commandes apportees par les plugins actifs. Rechargees au montage :
   // installer ou desactiver une extension change la palette sans redemarrage.
   const [extCommands, setExtCommands] = useState<SlashCommand[]>([]);
@@ -1125,23 +1142,29 @@ export function ChatPanel({
         setAttente("attend");
         await relire();
       }
+      const ici = () => runRef.current === run && sessionRef.current === sid;
+      // Un à un, dans l'ordre reçu : le début de la réponse, traité après la
+      // demande d'accord qui le suit, la refermait.
+      let suite: Promise<void> = Promise.resolve();
       try {
         await ecouter((ev) => {
-          if (runRef.current !== run || sessionRef.current !== sid) return;
+          if (!ici()) return;
           if (!suivie) {
             // La question est déjà enregistrée : elle s'affiche, puis la
             // réponse depuis son début.
             ouvrir();
-            void relire().then(() => {
-              if (runRef.current === run) handleEventRef.current(ev);
-            });
-            return;
+            suite = relire();
           }
-          handleEventRef.current(ev);
+          suite = suite
+            .then(() => {
+              if (ici()) handleEventRef.current(ev);
+            })
+            .catch((e: unknown) => console.warn("événement non affiché :", e));
         });
       } catch (e) {
         console.warn("suivi en direct impossible :", e);
       }
+      await suite;
       if (suivie && runRef.current === run) {
         runSessionRef.current = null;
         setStreaming(false);
@@ -1179,6 +1202,7 @@ export function ChatPanel({
   // lancé — remis au modèle s'il travaille encore, sinon envoyé comme message
   // (par la file, qui le fait partir dès que cette conversation est libre).
   // Une demande d'accord d'un sous-agent s'affiche comme celles du modèle.
+  const recevoirAccordRef = useRef<typeof recevoirAccord>(recevoirAccord);
   const envoyerMaintenantRef = useRef<(qm: QueuedMessage) => Promise<void>>(async () => {});
   useEffect(() => {
     const surFin = (e: Event) => {
@@ -1199,8 +1223,8 @@ ${d.texte}`
       }
     };
     const surAccord = (e: Event) => {
-      const d = (e as CustomEvent<{ parent: string; accord?: StreamEvent }>).detail;
-      if (d.accord && d.parent === sessionRef.current) handleEventRef.current(d.accord);
+      const d = (e as CustomEvent<SousAgentAccord>).detail;
+      recevoirAccordRef.current(d.accord, d.parent, d.agent);
     };
     window.addEventListener(SOUS_AGENT_FINI, surFin);
     window.addEventListener(SOUS_AGENT_ACCORD, surAccord);
@@ -1542,6 +1566,8 @@ ${d.texte}`
 
   handleEventRef.current = handleEvent;
   function handleEvent(ev: StreamEvent) {
+    const sid = runSessionRef.current ?? sessionRef.current;
+    if (sid) suivreReponse(ev, sid);
     // Des que quelque chose arrive, l'attente est finie : le contenu prend le
     // relais de l'indicateur.
     if (ev.type === "token" || ev.type === "tool_call" || ev.type === "tool_draft") {
@@ -1610,8 +1636,6 @@ ${d.texte}`
         },
       ]);
     } else if (ev.type === "tool_output") {
-      // Il écrit : son accord a été donné, ici ou ailleurs.
-      setApproval((a) => (a?.call_id === ev.call_id ? null : a));
       // La sortie d'une commande qui tourne : ce qui s'affiche, pas tout ce
       // qui est passé (une barre se redessine cinq fois par seconde).
       setItems((prev) =>
@@ -1622,9 +1646,6 @@ ${d.texte}`
         ),
       );
     } else if (ev.type === "tool_result") {
-      // Une demande close sans réponse (permission relevée en cours de tâche,
-      // délai dépassé) ne doit pas rester affichée au-dessus du composeur.
-      setApproval((a) => (a && a.call_id === ev.call_id ? null : a));
       // Le média attendu est arrivé, ou ne viendra pas.
       setItems((prev) =>
         terminerForge(prev, ev.call_id, ev.ok ? null : "La génération n'a pas abouti."),
@@ -1642,31 +1663,7 @@ ${d.texte}`
         }),
       );
     } else if (ev.type === "tool_approval") {
-      // La boucle d'agent est garée sur un canal en attendant ce verdict.
-      // Tant que rien n'est répondu, l'appel n'a pas eu lieu.
-      setApproval({
-        call_id: ev.call_id,
-        tool: ev.tool,
-        args: ev.args,
-        risk: ev.risk,
-        reason: ev.reason,
-        diff: ev.diff,
-        is_remote: ev.is_remote,
-        installation: ev.installation === true,
-        hors_projet: ev.hors_projet ?? null,
-      });
-      // Une bannière du système, parce que c'est le seul cas où ne pas
-      // prévenir **arrête le travail** : l'agent reste garé tant que personne
-      // ne répond. Sans durée : elle part tout de suite, le seuil qui filtre
-      // les tâches trop courtes n'a pas de sens ici.
-      void notifierSysteme(
-        "Locaryn attend votre accord",
-        `L'outil « ${ev.tool} » ne s'exécutera pas sans votre réponse.`,
-        "approvals",
-      );
-      // Le son, lui, part même si la fenêtre est devant vous : l'agent est
-      // garé, et personne ne le verrait sans la carte.
-      void jouerSon();
+      if (sid) recevoirAccord(ev, sid, null);
     } else if (ev.type === "media_pending") {
       // La place du média, avant le média : on voit où il va apparaître, et
       // qu'il se fabrique.
@@ -1840,8 +1837,8 @@ ${d.texte}`
   /** Transmet la décision, puis referme. Le refus explicite passe par le même
    *  chemin que l'autorisation : c'est la boucle d'agent qui en tire les
    *  conséquences, pas l'interface. */
-  async function resolveApproval(decision: ToolApprovalDecision) {
-    setApproval(null);
+  async function resolveApproval(demande: AccordEnAttente, decision: ToolApprovalDecision) {
+    cloreAccords((a) => cleAccord(a) === cleAccord(demande));
     try {
       await core.approveToolCall(decision);
     } catch (e) {
@@ -2273,7 +2270,7 @@ ${d.texte}`
     arretsRef.current.delete(sid);
     const surEvenement = (ev: StreamEvent) => {
       if (runRef.current === run) handleEvent(ev);
-      else if (ev.type === "tool_approval") signalerAccordAilleurs(sid, ev.tool);
+      else suivreAccordAilleurs(ev, sid);
     };
 
     // Show the message and the thinking indicator FIRST. Anything slow (model
@@ -2460,10 +2457,12 @@ ${d.texte}`
       } else if (runRef.current === run) {
         setItems((prev) => [
           ...prev,
-          { id: nextId("log"), kind: "log", text: `send failed: ${e}`, erreur: true },
+          { id: nextId("log"), kind: "log", text: `Message non envoyé : ${e}`, erreur: true },
         ]);
       }
     } finally {
+      // Finie, arrêtée ou en échec : plus aucun de ses appels n'attend.
+      cloreAccords((a) => a.sessionId === sid && a.agent === null);
       // Une réponse détachée (on a changé de conversation) ne touche plus à
       // l'écran : elle a fini ailleurs.
       const toujoursIci = runRef.current === run;
@@ -2649,15 +2648,28 @@ ${d.texte}`
 
   /** Une réponse détachée attend un accord : la carte ne s'affiche qu'en
    *  revenant sur sa conversation, la pastille et la bannière y mènent. */
-  function signalerAccordAilleurs(sid: string, outil: string) {
-    onAccordAttendu?.(sid, true);
+  function suivreAccordAilleurs(ev: StreamEvent, sid: string) {
+    suivreReponse(ev, sid);
+    if (ev.type === "tool_approval") recevoirAccord(ev, sid, null);
+  }
+
+  /** La boucle d'agent est garée en attendant ce verdict : l'appel n'a pas eu
+   *  lieu. La demande se garde pour sa conversation, ouverte ou non.
+   *
+   *  Une bannière du système, parce que c'est le seul cas où ne pas prévenir
+   *  **arrête le travail**. Le son part même si la fenêtre est devant vous. */
+  function recevoirAccord(ev: DemandeAccord, sid: string, agent: AccordEnAttente["agent"]) {
+    if (!demanderAccord(ev, sid, agent)) return;
+    const ailleurs = sid !== sessionRef.current;
+    if (ailleurs) onAccordAttendu?.(sid, true);
     void notifierSysteme(
       "Locaryn attend votre accord",
-      `L'outil « ${outil} » ne s'exécutera pas sans votre réponse, dans une autre conversation.`,
+      `L'outil « ${ev.tool} » ne s'exécutera pas sans votre réponse${ailleurs ? ", dans une autre conversation" : ""}.`,
       "approvals",
     );
     void jouerSon();
   }
+  recevoirAccordRef.current = recevoirAccord;
 
   /** Stop coupe la generation sans decharger le modele : la reponse
    *  partielle est conservee, la file attend, on peut retaper derriere. */
@@ -2767,7 +2779,7 @@ ${d.texte}`
       wsl === null ? "sur votre machine" : `dans WSL (${wsl || "distribution par défaut"})`;
     if (
       !(await confirmer(
-        `Exécuter ce code (${lang || "console"}) ${ou} ?
+        `${texteLangue(`Exécuter ce code (${lang || "console"}) ${ou} ?`)}
 
 ${preview}`,
       ))
@@ -3348,6 +3360,7 @@ ${preview}`,
    * cartes et deux paragraphes. Les appels qui se suivent forment desormais
    * une ligne — « Exécuté 4 commandes » — que l'on deplie si on veut voir.
    */
+  const appelGare = approval?.agent ? null : approval?.call_id;
   const blocs = useMemo(() => {
     const sortie: Array<
       { sorte: "item"; item: ChatItem } | { sorte: "outils"; id: string; entrees: ToolEntry[] }
@@ -3364,7 +3377,7 @@ ${preview}`,
         status: it.status,
         output: it.output,
         live: it.live,
-        accord: it.status === "running" && it.callId === approval?.call_id,
+        accord: it.status === "running" && it.callId === appelGare,
       };
       const dernier = sortie[sortie.length - 1];
       if (dernier && dernier.sorte === "outils") {
@@ -3375,7 +3388,7 @@ ${preview}`,
     }
     marquerOuvertes(sortie.flatMap((b) => (b.sorte === "outils" ? b.entrees : [])));
     return sortie;
-  }, [items, approval?.call_id]);
+  }, [items, appelGare]);
   const commandes = useMemo(() => accesCommandes(sessionId), [sessionId]);
 
   // Seule la fin d'une longue conversation est dessinée ; le reste vient quand
@@ -3394,6 +3407,7 @@ ${preview}`,
 
   const squelette = ouverture && !streaming;
   const empty = items.length === 0 && !streaming && !squelette;
+  useSuivreLeBas(streamRef, followRef, squelette ? "squelette" : empty ? "accueil" : "fil");
   /** La vitesse de la dernière réponse mesurée, pour la ligne sous le champ. */
   const derniereVitesse = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
@@ -3650,7 +3664,12 @@ ${preview}`,
               // ce qui reste ici est une ligne de journal.
               if (it.kind !== "log") return null;
               return (
-                <div key={it.id} className="locaryn-chat-log">
+                <div
+                  key={it.id}
+                  className="locaryn-chat-log"
+                  data-erreur={it.erreur ? "true" : undefined}
+                >
+                  {it.erreur && <Icon name="warning" size={16} />}
                   {it.text}
                   {it.erreur && <EnvoyerJournauxBouton erreur={it.text} modele={activeModel} />}
                 </div>
@@ -3883,27 +3902,30 @@ ${preview}`,
             d'écran entre-temps. La pastille orange du chat rappelle qu'elle
             attend. */}
         <ToolApprovalModal
+          key={approval ? cleAccord(approval) : "aucune"}
           approval={approval}
+          agent={approval?.agent?.nom}
+          suivantes={accordsIci.length - 1}
           onRaiseTrust={
             // Une installation ou un appel distant redemande même en Autonome :
             // le bouton ne clôturerait pas la demande, il semblerait mort.
-            sessionId && approval && !approval.installation && !approval.is_remote
+            sessionId && approval && cloteParAutonome(approval)
               ? () =>
                   void core
                     .setSessionTrust(sessionId, "autonomous")
                     .then(() => {
                       // L'appel part aussitôt : ne plus le dire en attente
                       // d'accord pendant toute la commande.
-                      setApproval(null);
+                      cloreAccords((a) => a.sessionId === sessionId && cloteParAutonome(a));
                       window.dispatchEvent(new Event(SESSION_TRUST_CHANGED));
                     })
                     .catch(echecVisible("Changement des autorisations"))
               : undefined
           }
-          onResolve={(decision) => void resolveApproval(decision)}
+          onResolve={(decision) => approval && void resolveApproval(approval, decision)}
           onCancel={() => {
             if (!approval) return;
-            void resolveApproval({
+            void resolveApproval(approval, {
               call_id: approval.call_id,
               tool: approval.tool,
               risk: approval.risk,
@@ -4313,7 +4335,7 @@ ${preview}`,
                 </span>
                 {ctxWindow !== null && <span className="locaryn-ctx-gauge-sep">/</span>}
                 <span className="locaryn-ctx-gauge-total">
-                  {ctxWindow === null ? "ctx" : `${ctxFmt(ctxWindow)} ctx`}
+                  {ctxWindow === null ? " ctx" : `${ctxFmt(ctxWindow)} ctx`}
                 </span>
               </span>
             </div>

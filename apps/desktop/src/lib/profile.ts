@@ -4,7 +4,7 @@
 //
 // Deux interfaces : « expert » (l'application complète) et « simple »
 // (l'essentiel, le reste rangé dans les paramètres avancés). Le choix se
-// change à tout moment dans Compte → Apparence & Langue.
+// change à tout moment dans Réglages → Apparence.
 
 import { useSyncExternalStore } from "react";
 

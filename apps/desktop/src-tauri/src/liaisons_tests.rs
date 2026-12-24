@@ -214,8 +214,6 @@ fn chaque_invoke_de_core_ts_envoie_les_arguments_attendus() {
 #[test]
 fn aucune_commande_ne_travaille_sur_le_fil_principal() {
     const EN_MEMOIRE: &[&str] = &[
-        "goal_consigne",
-        "goal_relance",
         "get_profile_preset",
         "memory_sort_status",
         "reponses_locales_en_cours",
@@ -243,4 +241,19 @@ fn aucune_commande_ne_travaille_sur_le_fil_principal() {
         fautes.is_empty(),
         "commandes synchrones à passer en `#[tauri::command(async)]` : {fautes:#?}"
     );
+}
+
+/// Dès qu'un onglet du navigateur intégré est ouvert, la fenêtre principale
+/// porte plusieurs vues et `get_webview_window` ne la rend plus : c'est
+/// `get_window` qu'il faut. Oublié pour Windows Hello, qui s'ouvrait sans
+/// fenêtre parente.
+#[test]
+fn la_fenetre_principale_se_cherche_avec_get_window() {
+    let piege = Regex::new(r"get_webview_window\(\s*(?:\w+::)*MAIN_LABEL").unwrap();
+    for entree in std::fs::read_dir(racine().join("src")).expect("dossier src") {
+        let chemin = entree.expect("entrée du dossier src").path();
+        if chemin.extension().is_some_and(|e| e == "rs") {
+            assert!(!piege.is_match(&lire(&chemin)), "{}", chemin.display());
+        }
+    }
 }

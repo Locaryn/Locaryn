@@ -11,8 +11,8 @@ export function useBranche(sessionId: string | null, actif: boolean): string | n
     let courant = true;
     const lire = () => {
       core
-        .workspaceChanges(sessionId)
-        .then((c) => courant && setBranche(c.depot ? c.branche : null))
+        .workspaceBranche(sessionId)
+        .then((nom) => courant && setBranche(nom))
         .catch(echecJournalise("Branche non lue"));
     };
     lire();

@@ -4,6 +4,7 @@
 use super::menu::{Entree, Sujet};
 use super::objectif::Verdict;
 use super::texte::poids;
+use super::EnFile;
 use crate::service_local;
 use futures::StreamExt;
 use locaryn_events::StreamEvent;
@@ -11,6 +12,9 @@ use locaryn_sdk::conversation::{CommandeOuverte, Contexte, FluxReponse, Question
 use locaryn_sdk::{LocarynClient, SdkError};
 use locaryn_shared_types::{Message, ProviderEngine, Session, TrustLevel};
 use tokio::sync::mpsc::UnboundedSender;
+
+const SANS_MODELE: &str = "Aucun modèle de conversation installé. /modele qwen3:8b en télécharge \
+                           un ; l'adresse d'un fichier .gguf marche aussi.";
 
 /// Où en est le moteur du modèle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -43,6 +47,11 @@ pub enum Nouvelle {
     Menu(Sujet, Vec<Entree>),
     Fichiers(Vec<String>),
     Reprise(Box<Reprise>),
+    /// Un message en attente que le service n'a pas reçu.
+    NonRemis {
+        id: String,
+        raison: String,
+    },
     /// Des messages repris avant que le modèle les lise.
     Retires(Vec<String>),
     Anciens(Vec<String>),
@@ -243,14 +252,19 @@ pub async fn suivre(flux: FluxReponse, tour: u64, fil: Fil) {
 /// Remettre un message au modèle qui travaille.
 pub async fn deposer(poste: Poste, session: String, id: String, texte: String, fil: Fil) {
     if let Err(e) = poste.client.deposer(&session, &id, &texte).await {
-        avis(&fil, format!("Message non remis : {}", expliquer(&e)), true);
+        let raison = expliquer(&e);
+        dire(&fil, Nouvelle::NonRemis { id, raison });
     }
 }
 
 /// Reprendre les messages que le modèle n'a pas lus.
-pub async fn retirer(poste: Poste, session: String, file: Vec<(String, String)>, fil: Fil) {
+pub(super) async fn retirer(poste: Poste, session: String, file: Vec<EnFile>, fil: Fil) {
     let mut repris = Vec::new();
-    for (id, texte) in file {
+    for EnFile { id, texte, remis } in file {
+        if !remis {
+            repris.push(texte);
+            continue;
+        }
         match poste.client.reprendre(&session, &id).await {
             Ok(true) => repris.push(texte),
             Ok(false) => {}
@@ -455,15 +469,34 @@ pub async fn anciens(poste: Poste, projet: String, fil: Fil) {
     dire(&fil, Nouvelle::Anciens(textes));
 }
 
+/// Les modèles de conversation installés sur le poste du service.
+async fn modeles_installes(poste: &Poste) -> Result<Vec<String>, SdkError> {
+    let lus = poste.client.list_media_models(Some("chat")).await?;
+    let noms = lus["models"].as_array().cloned().unwrap_or_default();
+    let nom = |n: &serde_json::Value| n.as_str().map(str::to_string);
+    Ok(noms.iter().filter_map(nom).collect())
+}
+
+/// Aucun modèle n'est choisi : dire comment en avoir un.
+pub async fn conseiller_un_modele(poste: Poste, fil: Fil) {
+    match modeles_installes(&poste).await {
+        Ok(l) if l.is_empty() => avis(&fil, SANS_MODELE, false),
+        Ok(_) => avis(
+            &fil,
+            "Aucun modèle choisi. /modele montre les vôtres.",
+            false,
+        ),
+        Err(e) => tracing::debug!(error = %e, "modèles non lus"),
+    }
+}
+
 pub async fn lister_les_modeles(poste: Poste, actif: Option<String>, fil: Fil) {
-    let lus = match poste.client.list_media_models(Some("chat")).await {
+    let noms = match modeles_installes(&poste).await {
         Ok(v) => v,
         Err(e) => return avis(&fil, expliquer(&e), true),
     };
-    let noms = lus["models"].as_array().cloned().unwrap_or_default();
     let entrees: Vec<Entree> = noms
         .iter()
-        .filter_map(serde_json::Value::as_str)
         .map(|n| {
             let detail = if actif.as_deref() == Some(n) {
                 "utilisé"
@@ -475,9 +508,7 @@ pub async fn lister_les_modeles(poste: Poste, actif: Option<String>, fil: Fil) {
         })
         .collect();
     if entrees.is_empty() {
-        let texte = "Aucun modèle de conversation installé. /modele qwen3:8b en télécharge un ; \
-                     l'adresse d'un fichier .gguf marche aussi.";
-        return avis(&fil, texte, false);
+        return avis(&fil, SANS_MODELE, false);
     }
     dire(&fil, Nouvelle::Menu(Sujet::Modeles, entrees));
 }

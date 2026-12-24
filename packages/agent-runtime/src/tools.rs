@@ -535,125 +535,320 @@ pub fn approval_decision(input: &ApprovalInput<'_>) -> ApprovalDecision {
 /// redirection `>`, commandes de fichiers usuelles) vers un chemin qu'on sait
 /// résoudre. Ce qu'on ne sait pas résoudre (`$VAR`, sous-shell) n'est pas
 /// signalé : l'accord habituel de `run_command` s'applique.
+///
+/// Ce que l'on tape dans une commande ouverte y passe aussi : dans un shell
+/// laissé ouvert, un texte est une commande, et le dossier où il s'exécute est
+/// celui où les précédentes l'ont mené.
 #[must_use]
 pub fn hors_du_projet(tool: &str, args: &serde_json::Value, root: &Path) -> Option<String> {
-    if tool != "run_command" || root.as_os_str().is_empty() {
+    let cle = match tool {
+        crate::commande::LANCER => "command",
+        crate::commande::SUIVRE => "text",
+        _ => return None,
+    };
+    let commande = args.get(cle).and_then(|v| v.as_str())?;
+    let mut lieu =
+        crate::commande::lieu_courant(tool, args).unwrap_or_else(|| Lieu::au_projet(root));
+    suivre_le_shell(commande, root, &mut lieu)
+}
+
+/// Où se trouve un shell, et d'où il vient : `cd -` y retourne.
+#[derive(Debug, Clone)]
+pub(crate) struct Lieu {
+    ici: PathBuf,
+    avant: PathBuf,
+    /// Un shell Unix lit la suite : `cd` seul y mène à la maison, alors que
+    /// `cmd` affiche seulement le dossier.
+    unix: bool,
+}
+
+impl Lieu {
+    pub(crate) fn au_projet(root: &Path) -> Self {
+        let racine = racine_du_projet(root);
+        Self {
+            ici: racine.clone(),
+            avant: racine,
+            unix: !cfg!(windows),
+        }
+    }
+}
+
+/// Le dossier du projet, liens résolus. Windows le rend sous la forme
+/// `\\?\D:\projet`, à laquelle aucun chemin écrit dans une commande ne
+/// ressemble : elle est ramenée à la forme courante.
+fn racine_du_projet(root: &Path) -> PathBuf {
+    let racine = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let texte = racine.to_string_lossy();
+    match texte.strip_prefix(r"\\?\") {
+        Some(court) if court.as_bytes().get(1) == Some(&b':') => normaliser(Path::new(court)),
+        _ => normaliser(&racine),
+    }
+}
+
+/// Suivre une ligne de shell depuis `lieu`, qui devient celui où elle laisse
+/// le shell. Rend le premier chemin hors du projet qu'elle modifierait.
+pub(crate) fn suivre_le_shell(commande: &str, root: &Path, lieu: &mut Lieu) -> Option<String> {
+    if root.as_os_str().is_empty() {
         return None;
     }
-    let commande = args.get("command").and_then(|v| v.as_str())?;
-    let racine = normaliser(&std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf()));
-    let mut ici = racine.clone();
-    for segment in segments_shell(commande) {
-        let mots = &segment;
-        let Some(premier) = mots.first() else {
-            continue;
-        };
-        let programme = premier
-            .rsplit(['/', '\\'])
-            .next()
-            .unwrap_or(premier)
-            .to_ascii_lowercase();
-        let programme = programme.trim_end_matches(".exe");
-        // Redirections, quel que soit le programme.
-        let mut i = 0;
-        while i < mots.len() {
-            let m = &mots[i];
-            let cible = if m == ">" || m == ">>" || m == "1>" || m == "2>" || m == "&>" {
-                mots.get(i + 1).map(String::as_str)
-            } else {
-                m.strip_prefix(">>")
-                    .or_else(|| m.strip_prefix('>'))
-                    .filter(|c| !c.is_empty() && !c.starts_with('&'))
-            };
-            if let Some(c) = cible {
-                if let Some(p) = resoudre(c, &ici) {
-                    if !p.starts_with(&racine) && !est_peripherique(&p) {
-                        return Some(p.display().to_string());
-                    }
-                }
+    // Un projet atteint par un lien se nomme de deux façons.
+    let racines = [racine_du_projet(root), normaliser(root)].map(|r| pour_comparer(&r));
+    let dedans = |p: &Path| racines.iter().any(|r| pour_comparer(p).starts_with(r));
+    let mut dehors = None;
+    lieu.unix |= lue_par_bash(commande);
+    for segment in segments_shell(&sans_les_corps(commande)) {
+        let (mots, sorties) = separer_les_sorties(segment);
+        let vises = chemins_modifies(&mots, lieu);
+        let ecrits = sorties.iter().filter_map(|s| resoudre(s, &lieu.ici));
+        dehors = dehors.or_else(|| {
+            ecrits
+                .chain(vises.iter().cloned())
+                .find(|p| !dedans(p) && !est_peripherique(p))
+                .map(|p| p.display().to_string())
+        });
+        if change_de_dossier(&mots) {
+            if let Some(p) = vises.into_iter().next_back() {
+                lieu.avant = std::mem::replace(&mut lieu.ici, p);
             }
-            i += 1;
         }
-        let arguments: Vec<&str> = mots[1..]
-            .iter()
-            .map(String::as_str)
-            // Les options (`-r`, `/Y` sous Windows) et les redirections ne
-            // sont pas des chemins ; `/tmp/x` en est un.
-            .filter(|a| !est_option(a))
-            .collect();
-        match programme {
-            "cd" | "pushd" | "chdir" => {
-                let dest = arguments.first().copied().unwrap_or("~");
-                match resoudre(dest, &ici) {
-                    Some(p) if !p.starts_with(&racine) => return Some(p.display().to_string()),
-                    Some(p) => ici = p,
-                    None => {}
-                }
-            }
-            // La destination seule : copier depuis ailleurs vers le projet ne
-            // sort de rien.
-            "cp" | "mv" | "install" | "rsync" | "copy" | "move" | "xcopy" | "robocopy" | "ln" => {
-                if let Some(p) = arguments.last().and_then(|d| resoudre(d, &ici)) {
-                    if !p.starts_with(&racine) {
-                        return Some(p.display().to_string());
-                    }
-                }
-            }
-            "rm" | "rmdir" | "mkdir" | "touch" | "tee" | "chmod" | "chown" | "truncate" | "del"
-            | "erase" | "rd" | "md" | "shred" | "unlink" => {
-                for a in &arguments {
-                    if let Some(p) = resoudre(a, &ici) {
-                        if !p.starts_with(&racine) && !est_peripherique(&p) {
-                            return Some(p.display().to_string());
-                        }
-                    }
-                }
-            }
-            _ => {}
+        lieu.unix |= SHELLS_UNIX.contains(&programme(&mots).as_str());
+    }
+    dehors
+}
+
+/// Windows ne distingue pas les majuscules d'un chemin.
+fn pour_comparer(chemin: &Path) -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from(chemin.to_string_lossy().to_lowercase())
+    } else {
+        chemin.to_path_buf()
+    }
+}
+
+/// Le programme d'une commande, sans son dossier ni son `.exe`.
+fn programme(mots: &[String]) -> String {
+    let premier = mots.first().map_or("", String::as_str);
+    let nom = premier.rsplit(['/', '\\']).next().unwrap_or(premier);
+    nom.to_ascii_lowercase()
+        .trim_end_matches(".exe")
+        .to_string()
+}
+
+fn change_de_dossier(mots: &[String]) -> bool {
+    matches!(programme(mots).as_str(), "cd" | "pushd" | "chdir")
+}
+
+#[cfg(not(windows))]
+fn lue_par_bash(_: &str) -> bool {
+    true
+}
+
+/// `cmd` ne lit ni heredoc ni commande sur plusieurs lignes : bash s'en charge.
+#[cfg(windows)]
+fn lue_par_bash(commande: &str) -> bool {
+    use crate::coquille::{choisir, Interprete};
+    !matches!(choisir(commande, None), Interprete::Cmd(_))
+}
+
+const SHELLS_UNIX: [&str; 5] = ["bash", "sh", "zsh", "dash", "wsl"];
+
+/// Les chemins qu'une commande crée ou efface, et le dossier où elle entre.
+/// Ce qui ne se résout pas sans exécuter le shell n'y est pas.
+fn chemins_modifies(mots: &[String], lieu: &Lieu) -> Vec<PathBuf> {
+    let programme = programme(mots);
+    let arguments: Vec<&str> = mots
+        .iter()
+        .skip(1)
+        .map(String::as_str)
+        // Les options (`-r`, `/Y` sous Windows) ne sont pas des chemins ;
+        // `/tmp/x` en est un.
+        .filter(|a| !est_option(&programme, a))
+        .collect();
+    let vises = match programme.as_str() {
+        "cd" | "pushd" | "chdir" => match arguments.first().copied() {
+            Some("-") => return vec![lieu.avant.clone()],
+            Some(dossier) => vec![dossier],
+            // `cd /d` : une option de `cmd` sans rien derrière est un disque.
+            None => match mots.get(1) {
+                Some(disque) if disque.starts_with('/') => vec![disque.as_str()],
+                _ if lieu.unix => vec!["~"],
+                _ => Vec::new(),
+            },
+        },
+        // La destination seule : copier depuis ailleurs vers le projet ne
+        // sort de rien.
+        "cp" | "mv" | "install" | "rsync" | "copy" | "move" | "xcopy" | "robocopy" | "ln" => {
+            arguments.last().copied().into_iter().collect()
+        }
+        "rm" | "rmdir" | "mkdir" | "touch" | "tee" | "chmod" | "chown" | "truncate" | "del"
+        | "erase" | "rd" | "md" | "shred" | "unlink" => arguments,
+        _ => Vec::new(),
+    };
+    vises
+        .into_iter()
+        .filter_map(|c| resoudre(c, &lieu.ici))
+        .collect()
+}
+
+/// Une commande sans ses redirections, et les fichiers où elles écrivent.
+fn separer_les_sorties(segment: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let (mut mots, mut sorties) = (Vec::new(), Vec::new());
+    let mut segment = segment.into_iter();
+    while let Some(mot) = segment.next() {
+        if mot == ">" {
+            sorties.extend(segment.next());
+        } else {
+            mots.push(mot);
         }
     }
-    None
+    (mots, sorties)
+}
+
+/// Le découpage d'une ligne de shell en cours de lecture.
+#[derive(Default)]
+struct Decoupe {
+    segments: Vec<Vec<String>>,
+    mots: Vec<String>,
+    mot: String,
+}
+
+impl Decoupe {
+    fn finir_mot(&mut self) {
+        if !self.mot.is_empty() {
+            self.mots.push(std::mem::take(&mut self.mot));
+        }
+    }
+
+    fn finir_commande(&mut self) {
+        self.finir_mot();
+        if !self.mots.is_empty() {
+            self.segments.push(std::mem::take(&mut self.mots));
+        }
+    }
+
+    /// Un `>` vient d'être lu : il devient un mot à part, même collé à ses
+    /// voisins, et son numéro de flux disparaît. `2>&1` n'écrit nulle part.
+    fn rediriger(&mut self, suite: &mut std::iter::Peekable<std::str::Chars>) {
+        if self.mot.chars().all(|c| c.is_ascii_digit()) {
+            self.mot.clear();
+        }
+        self.finir_mot();
+        while suite.next_if(|c| matches!(c, '>' | '|')).is_some() {}
+        if suite.next_if_eq(&'&').is_some() {
+            let mut flux = false;
+            while suite.next_if(|c| c.is_ascii_digit() || *c == '-').is_some() {
+                flux = true;
+            }
+            if flux {
+                return;
+            }
+        }
+        self.mots.push(">".into());
+    }
+}
+
+/// La commande sans le corps de ses heredocs : c'est du texte, où `<td>/x`
+/// n'écrit nulle part. Donné à un shell, il s'exécute : il reste.
+fn sans_les_corps(commande: &str) -> String {
+    let lignes: Vec<&str> = commande.split('\n').collect();
+    let mut gardees = Vec::with_capacity(lignes.len());
+    let mut guillemet = None;
+    let mut i = 0;
+    while let Some(ligne) = lignes.get(i) {
+        gardees.push(*ligne);
+        i += 1;
+        let fins = fins_de_heredoc(ligne, &mut guillemet);
+        let execute = segments_shell(ligne)
+            .iter()
+            .flatten()
+            .any(|mot| SHELLS_UNIX.contains(&programme(std::slice::from_ref(mot)).as_str()));
+        if execute {
+            continue;
+        }
+        for fin in fins {
+            // Sans sa fin, ce n'en était pas un (`$((1<<2))`) : tout se lit.
+            let Some(corps) = lignes[i..].iter().position(|l| fin.est(l)) else {
+                break;
+            };
+            i += corps + 1;
+        }
+    }
+    gardees.join("\n")
+}
+
+/// Ce qui clôt un heredoc.
+struct FinDeHeredoc {
+    mot: String,
+    /// `<<-` : des tabulations peuvent la précéder.
+    decalee: bool,
+}
+
+impl FinDeHeredoc {
+    fn est(&self, ligne: &str) -> bool {
+        let ligne = ligne.trim_end_matches('\r');
+        let ligne = match self.decalee {
+            true => ligne.trim_start_matches('\t'),
+            false => ligne,
+        };
+        ligne == self.mot
+    }
+}
+
+/// Les heredocs annoncés sur une ligne, dans l'ordre. `guillemet` est celui
+/// que les lignes précédentes ont laissé ouvert.
+fn fins_de_heredoc(ligne: &str, guillemet: &mut Option<char>) -> Vec<FinDeHeredoc> {
+    let mut fins = Vec::new();
+    let mut car = ligne.chars().peekable();
+    while let Some(c) = car.next() {
+        match *guillemet {
+            Some(q) if c == q => *guillemet = None,
+            Some(_) => {}
+            None if matches!(c, '\'' | '"') => *guillemet = Some(c),
+            None if c == '<' && car.next_if_eq(&'<').is_some() => {
+                // `<<<` donne un mot, pas des lignes.
+                if car.next_if_eq(&'<').is_some() {
+                    continue;
+                }
+                let decalee = car.next_if_eq(&'-').is_some();
+                while car.next_if(|c| matches!(c, ' ' | '\t')).is_some() {}
+                let mut mot = String::new();
+                while let Some(c) = car.next_if(|c| !c.is_whitespace() && !";|&<>()".contains(*c)) {
+                    if !matches!(c, '\'' | '"' | '\\') {
+                        mot.push(c);
+                    }
+                }
+                if !mot.is_empty() {
+                    fins.push(FinDeHeredoc { mot, decalee });
+                }
+            }
+            None => {}
+        }
+    }
+    fins
 }
 
 /// Les commandes d'une ligne de shell, chacune découpée en mots.
 fn segments_shell(commande: &str) -> Vec<Vec<String>> {
-    let mut segments = Vec::new();
-    let mut mots: Vec<String> = Vec::new();
-    let mut mot = String::new();
+    let mut lu = Decoupe::default();
     let mut guillemet: Option<char> = None;
     let mut car = commande.chars().peekable();
-    let finir_mot = |mot: &mut String, mots: &mut Vec<String>| {
-        if !mot.is_empty() {
-            mots.push(std::mem::take(mot));
-        }
-    };
     while let Some(c) = car.next() {
         match guillemet {
             Some(q) if c == q => guillemet = None,
-            Some(_) => mot.push(c),
+            Some(_) => lu.mot.push(c),
             None => match c {
                 '\'' | '"' => guillemet = Some(c),
-                ' ' | '\t' => finir_mot(&mut mot, &mut mots),
-                ';' | '\n' | '|' | '&' => {
-                    // `2>&1` et `&>` restent des redirections.
-                    if c == '&' && (mot.ends_with('>') || car.peek() == Some(&'>')) {
-                        mot.push(c);
-                        continue;
-                    }
-                    finir_mot(&mut mot, &mut mots);
-                    if !mots.is_empty() {
-                        segments.push(std::mem::take(&mut mots));
-                    }
-                }
-                _ => mot.push(c),
+                ' ' | '\t' => lu.finir_mot(),
+                '>' => lu.rediriger(&mut car),
+                // `&>` redirige les deux flux : la commande continue.
+                '&' if car.peek() == Some(&'>') => lu.finir_mot(),
+                ';' | '\n' | '\r' | '|' | '&' => lu.finir_commande(),
+                _ => lu.mot.push(c),
             },
         }
     }
-    finir_mot(&mut mot, &mut mots);
-    if !mots.is_empty() {
-        segments.push(mots);
-    }
-    segments
+    lu.finir_commande();
+    lu.segments
 }
 
 /// Un chemin écrit dans une commande, rendu absolu et sans `..`. `None`
@@ -679,6 +874,8 @@ fn resoudre(brut: &str, ici: &Path) -> Option<PathBuf> {
         }
         return resoudre(&dossier.to_string_lossy(), ici);
     }
+    let lecteur = lecteur_de_bash(brut).filter(|_| cfg!(windows));
+    let brut = lecteur.as_deref().unwrap_or(brut);
     let chemin = if brut == "~" || brut.starts_with("~/") {
         let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
         PathBuf::from(home).join(brut.trim_start_matches('~').trim_start_matches('/'))
@@ -691,6 +888,16 @@ fn resoudre(brut: &str, ici: &Path) -> Option<PathBuf> {
         }
     };
     Some(normaliser(&chemin))
+}
+
+/// `/d/projet`, comme bash l'écrit sous Windows, rendu `d:/projet`.
+fn lecteur_de_bash(brut: &str) -> Option<String> {
+    let suite = brut.strip_prefix('/')?;
+    let lettre = suite.chars().next().filter(char::is_ascii_alphabetic)?;
+    let reste = suite[1..]
+        .strip_prefix('/')
+        .or((suite.len() == 1).then_some(""))?;
+    Some(format!("{lettre}:/{reste}"))
 }
 
 /// Retirer `.` et `..` sans toucher au disque (le chemin n'existe pas forcément).
@@ -708,13 +915,21 @@ fn normaliser(chemin: &Path) -> PathBuf {
     sortie
 }
 
-fn est_option(mot: &str) -> bool {
-    mot.starts_with('-')
-        || mot.starts_with('>')
-        || mot.starts_with("1>")
-        || mot.starts_with("2>")
-        || mot.starts_with("&>")
-        || (mot.starts_with('/') && mot.len() <= 2)
+/// Les commandes de `cmd` : `/d` y est une option, alors que `rm -rf /d`
+/// vide un disque.
+const DE_CMD: [&str; 14] = [
+    "cd", "chdir", "pushd", "copy", "move", "xcopy", "robocopy", "del", "erase", "rd", "rmdir",
+    "md", "mkdir", "tree",
+];
+
+fn est_option(programme: &str, mot: &str) -> bool {
+    // `/` et `/*` ne sont jamais des options.
+    let a_la_windows =
+        |lettre: &str| matches!(lettre.as_bytes(), [o] if o.is_ascii_alphabetic() || *o == b'?');
+    (mot.len() > 1 && mot.starts_with('-'))
+        || (cfg!(windows)
+            && DE_CMD.contains(&programme)
+            && mot.strip_prefix('/').is_some_and(a_la_windows))
 }
 
 /// `/dev/null` et ses cousins : y écrire ne laisse rien.
@@ -819,21 +1034,36 @@ pub fn est_une_installation(spec: &ToolSpec, args: &serde_json::Value) -> bool {
 fn default_reason(spec: &ToolSpec, ctx: &ToolContext) -> String {
     if let Some(target) = &ctx.remote_target {
         return format!(
-            "Executes on {} ({}) — cannot be undone locally.",
+            "S'exécute sur {} ({}) : impossible à annuler d'ici.",
             target.label, target.kind
         );
     }
     match spec.name.as_str() {
-        "read_file" => "Reads the contents of a file in the workspace.".into(),
-        "write_file" => "Replaces the contents of a file. Revertible via git.".into(),
-        crate::edition::OUTIL => "Changes part of a file. Revertible via git.".into(),
-        "search" => "Searches the workspace for text patterns (no mutation).".into(),
-        "run_command" => "Runs a shell command in the project workspace.".into(),
-        crate::commande::SUIVRE => "Types into a command that is waiting for an answer.".into(),
-        "update_server_description" => "Edits a stored SSH server description.".into(),
-        "ssh_run_command" => "Runs a shell command on a remote SSH server.".into(),
+        "read_file" => "Lit un fichier du projet.".into(),
+        "write_file" => "Remplace le contenu d'un fichier.".into(),
+        crate::edition::OUTIL => "Modifie une partie d'un fichier.".into(),
+        "search" => "Cherche du texte dans le projet, sans rien modifier.".into(),
+        "run_command" => "Exécute une commande dans le dossier du projet.".into(),
+        crate::commande::SUIVRE => "Répond à une commande qui attend une réponse.".into(),
+        "update_server_description" => "Modifie la description d'un serveur SSH enregistré.".into(),
+        "ssh_run_command" => "Exécute une commande sur un serveur SSH distant.".into(),
         _ => spec.description.clone(),
     }
+}
+
+/// Un contenu entier s'il est court, sinon son début et sa fin : de quoi
+/// reconnaître ce qui va être écrit sans dérouler un fichier entier.
+fn debut_et_fin(contenu: &str) -> String {
+    const DEBUT: usize = 400;
+    const FIN: usize = 200;
+    let total = contenu.chars().count();
+    if total <= DEBUT + FIN {
+        return contenu.to_string();
+    }
+    let debut: String = contenu.chars().take(DEBUT).collect();
+    let fin: String = contenu.chars().skip(total - FIN).collect();
+    let coupes = total - DEBUT - FIN;
+    format!("{debut}\n[… {coupes} caractères …]\n{fin}")
 }
 
 /// Renders the preview/impact shown in the modal. Pure function — takes
@@ -844,31 +1074,16 @@ fn render_diff(spec: &ToolSpec, args: &serde_json::Value, ctx: &ToolContext) -> 
         "write_file" => {
             let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("?");
             let new = args.get("content").and_then(|v| v.as_str()).unwrap_or("");
-            // Diff segment: show absolute path, byte size, head + tail of
-            // the new content. Full unified diff against the current file
-            // is computed by the agent runtime (V1.1) — for now we expose
-            // enough that the user knows what is being overwritten.
-            let head: String = new.chars().take(400).collect();
-            let tail: String = new
-                .chars()
-                .rev()
-                .take(200)
-                .collect::<String>()
-                .chars()
-                .rev()
-                .collect();
             Some(format!(
-                "WRITE {}\n  size: {} bytes\n  --- head ---\n{}\n  --- tail ---\n{}\n",
-                path,
+                "{path} ({} octets)\n\n{}\n",
                 new.len(),
-                head,
-                tail,
+                debut_et_fin(new)
             ))
         }
         crate::edition::OUTIL => {
             let texte = |cle: &str| args.get(cle).and_then(|v| v.as_str()).unwrap_or("");
             Some(format!(
-                "EDIT {}\n  --- old ---\n{}\n  --- new ---\n{}\n",
+                "{}\n\n--- avant ---\n{}\n--- après ---\n{}\n",
                 texte("path"),
                 texte("old_string"),
                 texte("new_string"),
@@ -877,7 +1092,7 @@ fn render_diff(spec: &ToolSpec, args: &serde_json::Value, ctx: &ToolContext) -> 
         crate::commande::SUIVRE => Some(crate::commande::decrire_envoi(args)),
         "run_command" => {
             let cmd = args.get("command").and_then(|v| v.as_str()).unwrap_or("");
-            Some(format!("EXEC in {}\n$ {}", ctx.project_path.display(), cmd))
+            Some(format!("Dans {}\n$ {}", ctx.project_path.display(), cmd))
         }
         "ssh_run_command" => {
             let cmd = args.get("command").and_then(|v| v.as_str()).unwrap_or("");
@@ -886,7 +1101,7 @@ fn render_diff(spec: &ToolSpec, args: &serde_json::Value, ctx: &ToolContext) -> 
                 .as_ref()
                 .map(|t| t.label.as_str())
                 .unwrap_or("?");
-            Some(format!("EXEC on ssh://{target}\n$ {cmd}"))
+            Some(format!("Sur ssh://{target}\n$ {cmd}"))
         }
         "update_server_description" => {
             let id = args
@@ -897,7 +1112,7 @@ fn render_diff(spec: &ToolSpec, args: &serde_json::Value, ctx: &ToolContext) -> 
                 .get("description")
                 .and_then(|v| v.as_str())
                 .unwrap_or("");
-            Some(format!("UPDATE server {id}\n  → {desc}"))
+            Some(format!("Serveur {id}\n  → {desc}"))
         }
         _ => None, // read-only tools show no diff
     }
@@ -1113,7 +1328,7 @@ mod approval_tests {
         });
         assert!(d.needs_user_consent);
         assert_eq!(d.reason, "refactor");
-        assert!(d.diff.unwrap().contains("WRITE a.rs"));
+        assert!(d.diff.unwrap().contains("a.rs (2 octets)"));
     }
 
     #[test]
@@ -1412,15 +1627,6 @@ async fn exec_write_file(args: &serde_json::Value, project_root: &Path) -> ToolR
     }
 }
 
-/// Une commande sans fenêtre de console. L'application est une appli fenêtrée :
-/// chaque `cmd`, `rg` ou `grep` lancé sans ce drapeau ouvrait une console noire
-/// le temps de son exécution, à chaque appel d'outil du modèle.
-fn quiet_command(program: &str) -> tokio::process::Command {
-    let mut command = std::process::Command::new(program);
-    locaryn_config::hide_console(&mut command);
-    tokio::process::Command::from(command)
-}
-
 async fn exec_search(args: &serde_json::Value, project_root: &Path) -> ToolResult {
     let Some(pattern) = args.get("pattern").and_then(|v| v.as_str()) else {
         return err("missing required argument: pattern");
@@ -1672,8 +1878,38 @@ mod tests {
             "echo x > /dev/null",
             "grep -r foo . | head -5",
             "rm -rf build",
+            "cp a.txt b.txt > /dev/null",
+            "cd sous && npm test && cd - && touch a",
+            "npm test 2>erreurs.txt >&2",
+            "echo \"a>../b\"",
+            "cat > page.html << 'EOF'\n<td>/api/users</td>\n<script>// init\nEOF\necho fini",
+            "python - <<-FIN\ns = l' >/x\n\tFIN\ntouch a",
         ] {
             assert_eq!(hors(ok, &racine), None, "{ok}");
+        }
+        // Le projet nommé en entier, comme le fait un modèle qui connaît son dossier.
+        let entier = racine.display();
+        assert_eq!(hors(&format!("cd {entier} && touch a"), &racine), None);
+        if cfg!(windows) {
+            let bash = entier
+                .to_string()
+                .replace('\\', "/")
+                .replacen("C:/", "/c/", 1);
+            assert_eq!(hors(&format!("touch {bash}/a"), &racine), None, "{bash}");
+            // `cd` seul affiche le dossier, et la casse ne compte pas.
+            assert_eq!(hors("cd && dir", &racine), None);
+            let minuscules = entier.to_string().to_lowercase();
+            assert_eq!(hors(&format!("cd /d {minuscules} && dir"), &racine), None);
+            assert_eq!(hors("rd /s /q build", &racine), None);
+            // Un heredoc part dans bash : `cd` seul y mène à la maison.
+            for ko in [
+                "cd && cat > .bashrc << 'EOF'\nx\nEOF",
+                "cd /d && rm -rf * && cat << EOF\nx\nEOF",
+                "rm -rf /d",
+                "bash -c x; cd; rm -rf x",
+            ] {
+                assert!(hors(ko, &racine).is_some(), "{ko}");
+            }
         }
         // Ce qui écrit ailleurs est repéré.
         for ko in [
@@ -1685,8 +1921,30 @@ mod tests {
             "cd .. && touch fichier".to_string(),
             format!("mkdir -p '{autre}/a b'"),
             "touch ~/note.txt".to_string(),
-        ] {
-            assert!(hors(&ko, &racine).is_some(), "{ko}");
+            "echo\rrm -rf ../voisin".to_string(),
+        ]
+        .iter()
+        .map(String::as_str)
+        .chain([
+            "rm -rf /",
+            "rm -rf /*",
+            "mv dossier /",
+            "chmod -R 777 /",
+            "echo x>../f.txt",
+            "echo x>>../f.txt",
+            "prog 2>../journal.txt",
+            "prog 1> ../f",
+            "prog &>../f",
+            "prog >&../f",
+            "> ../f",
+            "cp todo.py ../voisin > /dev/null",
+            "cd sous && cd - && touch ../x",
+            "cat > ../x << EOF\ntexte\nEOF",
+            "cat > a << EOF\ntexte\nEOF\ntouch ../x",
+            "bash << EOF\nrm -rf ../voisin\nEOF",
+            "echo $((1<<2))\nrm -rf ../voisin",
+        ]) {
+            assert!(hors(ko, &racine).is_some(), "{ko}");
         }
         // Un autre outil n'est pas concerné.
         assert_eq!(

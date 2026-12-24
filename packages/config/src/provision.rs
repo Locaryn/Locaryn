@@ -126,6 +126,35 @@ pub fn load() -> Result<Option<Provisioning>, String> {
     Ok(None)
 }
 
+/// L'autorité du fichier de déploiement, quand il décrit ce serveur.
+///
+/// Un serveur change de certificat avec son adresse, pas d'autorité : sans
+/// elle, un poste qui n'a que l'empreinte publiée le refuse ensuite.
+pub fn autorite_deployee(server_url: &str) -> Option<String> {
+    match load() {
+        Ok(p) => p?.autorite_de(server_url),
+        Err(e) => {
+            tracing::warn!(erreur = %e, "autorité du fichier de déploiement non lue");
+            None
+        }
+    }
+}
+
+impl Provisioning {
+    fn autorite_de(&self, server_url: &str) -> Option<String> {
+        let adresse = |u: &str| normalise_url(u, 7474).map(|u| u.to_ascii_lowercase()).ok();
+        let demandee = adresse(server_url)?;
+        self.authority_pem
+            .clone()
+            // Sans empreinte, le serveur présente un certificat reconnu
+            // ailleurs, que cette autorité n'a pas signé.
+            .filter(|pem| {
+                pem.contains("BEGIN CERTIFICATE") && self.certificate_fingerprint.is_some()
+            })
+            .filter(|_| adresse(&self.server_url) == Some(demandee))
+    }
+}
+
 /// Write a provisioning file for distribution.
 pub fn write(dir: &Path, p: &Provisioning) -> Result<PathBuf, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("création de {} : {e}", dir.display()))?;
@@ -379,6 +408,30 @@ mod tests {
         assert_eq!(back.organisation, p.organisation);
         assert_eq!(back.certificate_fingerprint, p.certificate_fingerprint);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// L'autorité ne vaut que pour le serveur que le fichier décrit, quelle
+    /// que soit la façon dont son adresse est écrite.
+    #[test]
+    fn l_autorite_deployee_ne_vaut_que_pour_son_serveur() {
+        let lire = |json: &str| serde_json::from_str::<Provisioning>(json).unwrap();
+        let p = lire(
+            r#"{"serverUrl":"https://PC-Salon.local:7474/", "certificateFingerprint":"AB:CD",
+                "authorityPem":"-----BEGIN CERTIFICATE-----"}"#,
+        );
+        for ici in ["https://pc-salon.local:7474", "https://pc-salon.local"] {
+            assert!(p.autorite_de(ici).is_some(), "{ici}");
+        }
+        for ailleurs in ["https://pc-salon.local:9000", "https://10.0.0.2:7474", ""] {
+            assert!(p.autorite_de(ailleurs).is_none(), "{ailleurs}");
+        }
+        let vide = lire(r#"{"serverUrl":"https://10.0.0.2:7474","authorityPem":""}"#);
+        assert!(vide.autorite_de("https://10.0.0.2:7474").is_none());
+        let public = lire(
+            r#"{"serverUrl":"https://ia.exemple.fr",
+                "authorityPem":"-----BEGIN CERTIFICATE-----"}"#,
+        );
+        assert!(public.autorite_de("https://ia.exemple.fr").is_none());
     }
 
     #[test]

@@ -425,6 +425,7 @@ button {
   }
   .locaryn-msg-barre {
     position: static;
+    max-width: none;
     min-height: 0;
     padding: 0;
   }

@@ -1,5 +1,5 @@
 // Le catalogue de modèles pendant une relecture des extensions (#229).
-// Lancer : node --experimental-strip-types --test apps/desktop/tests/
+// Lancer : pnpm --dir apps/desktop test
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

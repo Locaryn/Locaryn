@@ -907,6 +907,12 @@ fn is_builtin_like(spec: &ToolSpec, server_of: &HashMap<String, String>) -> bool
 /// `-c`, et c'est lui qui refuse la requête.
 pub async fn server_context(client: &reqwest::Client, endpoint: &str) -> Option<usize> {
     let url = format!("{}/props", endpoint.trim_end_matches('/'));
+    let sonde = url.clone();
+    let absent =
+        tokio::task::spawn_blocking(move || locaryn_config::reseau::rien_n_ecoute(&sonde)).await;
+    if absent.unwrap_or(false) {
+        return None;
+    }
     let resp = client
         .get(url)
         .timeout(std::time::Duration::from_secs(2))

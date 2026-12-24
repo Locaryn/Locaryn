@@ -38,6 +38,11 @@ if [ "$profile" = "release" ]; then
   subdir="release"
 fi
 
+# Le service embarque l'interface pour navigateur (services/daemon/build.rs) :
+# la compiler d'abord, et refuser de partir sans elle.
+pnpm --dir apps/web build
+export LOCARYN_WEB_REQUIS=1
+
 ext=""
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*) ext=".exe" ;;

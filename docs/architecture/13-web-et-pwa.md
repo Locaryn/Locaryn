@@ -48,17 +48,19 @@ outils MCP, historique.
 
 ## 2. Daemon — servir le site
 
-- `tower-http` feature `fs` : `ServeDir` sur `{data_dir}/web` + **fallback SPA**
+- l'interface est **embarquée dans `locaryn-daemon`** à la compilation
+  (`services/daemon/build.rs`, `src/interface_web.rs`), avec un **fallback SPA**
   (toute route inconnue renvoie `index.html`) ;
 - MIME corrects : `.webmanifest` → `application/manifest+json`, `.js`, `.css`,
   `.woff2`, icônes ;
 - route `/` = le site, `/health` et `/v1/*` inchangés ;
-- build : `pnpm --dir apps/web build` puis copie de `dist` → `{data_dir}/web`
-  (script npm dédié).
+- build : `pnpm --dir apps/web build`, **avant** de compiler le service. La
+  release pose `LOCARYN_WEB_REQUIS=1` : sans interface, la compilation échoue.
 
-Décision recommandée : servir depuis `{data_dir}/web` (runtime) plutôt que
-d'embarquer le bundle dans le binaire — le site se met à jour sans rebuild du
-daemon.
+Un service compilé sans interface sert à défaut `{data_dir}/web`, rempli par
+`pnpm --dir apps/web run deploy`. L'interface embarquée passe toujours avant :
+elle est de la même version que l'API, alors que ce dossier a pu être laissé
+par une ancienne version.
 
 ## 3. PWA
 
@@ -129,12 +131,8 @@ Un certificat Let's Encrypt est exactement un « certificat fourni » : il n'y a
    (`port = 443`), ou sur un port >1024 avec une règle NAT externe
    `443 → <ip>:<port>`. Documenter selon le fournisseur d'accès (certains
    bloquent 80/443 entrants → port non standard + redirection).
-3. **Obtenir le certificat** — deux modes certbot :
-   - `certbot certonly --standalone -d <domaine>` : certbot écoute sur 80/443
-     à la place du daemon (l'arrêter pendant l'émission, ~30 s) ;
-   - `certbot certonly --webroot -w {data_dir}/web -d <domaine>` : le daemon
-     sert déjà `{data_dir}/web`, donc `.well-known/acme-challenge/` est servi
-     tel quel par `ServeDir` — **aucune coupure**.
+3. **Obtenir le certificat** — `certbot certonly --standalone -d <domaine>` :
+   certbot écoute sur le port 80 le temps de l'émission.
 4. **Config daemon** :
    ```toml
    [daemon]

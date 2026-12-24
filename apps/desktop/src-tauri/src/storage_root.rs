@@ -753,7 +753,11 @@ pub async fn remettre_a_zero(app: AppHandle, categories: Vec<String>) -> Result<
         return Err(format!("Catégorie inconnue : {inconnue}"));
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let nom = if cfg!(windows) { "locaryn.exe" } else { "locaryn" };
+    let nom = if cfg!(windows) {
+        "locaryn.exe"
+    } else {
+        "locaryn"
+    };
     let commande = exe
         .parent()
         .map(|d| d.join(nom))

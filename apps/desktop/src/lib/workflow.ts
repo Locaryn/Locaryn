@@ -17,8 +17,16 @@
 // Orchestration lives in the frontend: each step is a normal streamed turn.
 
 import { type StreamEvent, type TaskPlan, core } from "./core";
-import { sansReflexion } from "./goal";
 import { taskCenter } from "./taskCenter";
+
+/** Ce que le modèle a écrit, sans sa réflexion : le juge lisait la fin d'un
+ *  bloc `<think>` et la prenait pour un bilan. */
+function sansReflexion(texte: string): string {
+  return texte
+    .replace(/<think>[\s\S]*?<\/think>/g, "")
+    .replace(/<think>[\s\S]*$/, "")
+    .trim();
+}
 
 export interface WorkflowHooks {
   /** Forward stream events of the current step into the chat. */

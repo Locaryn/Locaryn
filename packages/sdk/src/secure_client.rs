@@ -21,7 +21,7 @@
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, Error as TlsError, SignatureScheme};
+use rustls::{CertificateError, DigitallySignedStruct, Error as TlsError, SignatureScheme};
 use std::sync::Arc;
 
 /// Decode a fingerprint as displayed to users — `AB:CD:…`, any case, with or
@@ -46,6 +46,9 @@ struct DeploymentVerifier {
     pinned: Option<[u8; 32]>,
     /// The deployment's own authority, if its certificate was installed.
     authority: Option<Arc<rustls::client::WebPkiServerVerifier>>,
+    /// Cette autorité est celle que le serveur s'est donnée : elle ne signe
+    /// que lui, quand celle d'une entreprise signe bien d'autres machines.
+    private_authority: bool,
     provider: Arc<rustls::crypto::CryptoProvider>,
 }
 
@@ -76,9 +79,20 @@ impl ServerCertVerifier for DeploymentVerifier {
             }
         }
 
-        match &self.authority {
-            Some(v) => v.verify_server_cert(end_entity, intermediates, server_name, ocsp, now),
-            None => Ok(ServerCertVerified::assertion()),
+        let Some(authority) = &self.authority else {
+            return Ok(ServerCertVerified::assertion());
+        };
+        match authority.verify_server_cert(end_entity, intermediates, server_name, ocsp, now) {
+            // Un poste déployé peut joindre son serveur par une adresse que
+            // celui-ci ignore (nom public, port redirigé). L'empreinte publiée
+            // le permettait ; le certificat suivant, signé par la même autorité
+            // privée, le permet aussi. La chaîne est vérifiée avant le nom.
+            Err(TlsError::InvalidCertificate(
+                CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. },
+            )) if self.pinned.is_some() && self.private_authority => {
+                Ok(ServerCertVerified::assertion())
+            }
+            verdict => verdict,
         }
     }
 
@@ -151,6 +165,37 @@ fn user_agent() -> String {
     )
 }
 
+/// Le vérificateur d'une autorité de déploiement. `None` : le fichier n'en
+/// contient aucune.
+fn verificateur(
+    pem: &str,
+    provider: &Arc<rustls::crypto::CryptoProvider>,
+) -> Result<Option<Arc<rustls::client::WebPkiServerVerifier>>, String> {
+    let mut roots = rustls::RootCertStore::empty();
+    for der in locaryn_config::mtls::pem_blocks(pem, "CERTIFICATE") {
+        roots
+            .add(CertificateDer::from(der))
+            .map_err(|e| format!("Le certificat d'autorité installé est illisible : {e}"))?;
+    }
+    if roots.is_empty() {
+        return Ok(None);
+    }
+    rustls::client::WebPkiServerVerifier::builder_with_provider(roots.into(), provider.clone())
+        .build()
+        .map(Some)
+        .map_err(|e| format!("autorité inutilisable : {e}"))
+}
+
+/// Toutes ces autorités ont-elles été créées par un serveur Locaryn ?
+fn autorite_de_locaryn(pem: &str) -> bool {
+    let nom = locaryn_config::mtls::NOM_DE_L_AUTORITE.as_bytes();
+    let certificats = locaryn_config::mtls::pem_blocks(pem, "CERTIFICATE");
+    !certificats.is_empty()
+        && certificats
+            .iter()
+            .all(|der| der.windows(nom.len()).any(|w| w == nom))
+}
+
 /// Build a client for one server.
 ///
 /// `client_pem` is the installed identity bundle, `authority_pem` the
@@ -167,26 +212,7 @@ pub fn build(
     let provider = Arc::new(rustls::crypto::ring::default_provider());
 
     let authority = match authority_pem {
-        Some(pem) => {
-            let mut roots = rustls::RootCertStore::empty();
-            for der in locaryn_config::mtls::pem_blocks(pem, "CERTIFICATE") {
-                roots.add(CertificateDer::from(der)).map_err(|e| {
-                    format!("Le certificat d'autorité installé est illisible : {e}")
-                })?;
-            }
-            if roots.is_empty() {
-                None
-            } else {
-                Some(
-                    rustls::client::WebPkiServerVerifier::builder_with_provider(
-                        roots.into(),
-                        provider.clone(),
-                    )
-                    .build()
-                    .map_err(|e| format!("autorité inutilisable : {e}"))?,
-                )
-            }
-        }
+        Some(pem) => verificateur(pem, &provider)?,
         None => None,
     };
 
@@ -209,6 +235,7 @@ pub fn build(
     let verifier = Arc::new(DeploymentVerifier {
         pinned,
         authority,
+        private_authority: authority_pem.is_some_and(autorite_de_locaryn),
         provider: provider.clone(),
     });
 
@@ -315,6 +342,59 @@ mod tests {
             .join("\n");
         assert!(identity(&cert_only).is_none());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Un certificat réémis, vu depuis une adresse que le serveur ignore.
+    #[test]
+    fn un_poste_deploye_garde_son_serveur_apres_un_nouveau_certificat() {
+        let racine = std::env::temp_dir().join(format!("locaryn_sc3_{}", std::process::id()));
+        let (chez_nous, ailleurs) = (racine.join("nous"), racine.join("autre"));
+        for d in [&chez_nous, &ailleurs] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let emettre = |d: &std::path::Path| {
+            let (cert, _) =
+                locaryn_config::mtls::issue_server(d, vec!["localhost".into()]).unwrap();
+            let ca = locaryn_config::mtls::issue_client(d, "poste", 30).unwrap();
+            (cert, ca.ca_pem)
+        };
+        let (cert, autorite) = emettre(&chez_nous);
+        let (cert_etranger, _) = emettre(&ailleurs);
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let entreprise = format!(
+            "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+            base64_of(b"Autorite de l'entreprise")
+        );
+        assert!(autorite_de_locaryn(&autorite));
+        for autre in [&entreprise, &format!("{autorite}{entreprise}"), ""] {
+            assert!(!autorite_de_locaryn(autre));
+        }
+        let accepte = |cert: &str, pinned: Option<[u8; 32]>, private_authority: bool| {
+            let der = locaryn_config::mtls::pem_blocks(cert, "CERTIFICATE").remove(0);
+            DeploymentVerifier {
+                pinned,
+                authority: verificateur(&autorite, &provider).unwrap(),
+                private_authority,
+                provider: provider.clone(),
+            }
+            .verify_server_cert(
+                &CertificateDer::from(der),
+                &[],
+                &ServerName::try_from("serveur.exemple.fr").unwrap(),
+                &[],
+                UnixTime::now(),
+            )
+            .is_ok()
+        };
+        let ancienne = Some([7u8; 32]);
+        assert!(accepte(&cert, ancienne, true));
+        assert!(!accepte(&cert_etranger, ancienne, true), "autre autorité");
+        assert!(
+            !accepte(&cert, None, true),
+            "sans déploiement, le nom compte"
+        );
+        assert!(!accepte(&cert, ancienne, false), "autorité d'entreprise");
+        std::fs::remove_dir_all(&racine).ok();
     }
 
     /// The three outcomes that matter, against a server that really demands a

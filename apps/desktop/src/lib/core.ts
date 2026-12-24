@@ -897,33 +897,6 @@ export interface ModelParams {
   seed: number;
 }
 
-/** Sampling and cloning-style controls for Qwen3-TTS.
- *
- *  Defaults match the engine's own. The values the app used to hardcode
- *  (temperature 0.7, timbre-only cloning) produced a flat, robotic delivery. */
-export interface TtsSampling {
-  /** Higher = more varied intonation. Engine default 0.9. */
-  temperature: number;
-  topK: number;
-  topP: number;
-  repetitionPenalty: number;
-  /** In-context cloning: condition on the reference audio *and* its
-   *  transcript so the speaker's rhythm carries over. Off = timbre only,
-   *  which reads the sentence flatly. */
-  expressive: boolean;
-  /** Transcript of the reference clip. Transcribed automatically if empty. */
-  referenceText: string;
-  /** Silence stretch applied after rendering: >1 = more measured delivery.
-   *  Post-processing, so it behaves identically on every engine. */
-  pauseScale: number;
-  /** Pitch shift of the rendered speech. Neutral at 1.0. */
-  pitch: number;
-  /** Presence and evenness. Neutral at 0.7 so old presets are unchanged. */
-  energy: number;
-  /** Consonant crispness (2-5 kHz band). Neutral at 0.8. */
-  clarity: number;
-}
-
 // ── Voice presets ──────────────────────────────────────────────────────
 // A saved voice: the reference recording plus how to speak with it, so a
 // voice can be reused without re-uploading a sample and re-tuning sliders.
@@ -1363,21 +1336,6 @@ export interface ServerSession {
   server_url: string;
   username: string;
   token: string;
-}
-
-/** Result of an audio / TTS generation. */
-export interface GeneratedAudio {
-  path: string;
-  simulated: boolean;
-}
-
-/** Verdict on whether a plain chat message is really an image request. */
-export interface ImageIntent {
-  is_image: boolean;
-  is_edit: boolean;
-  english_prompt: string;
-  quality: string;
-  reason: string;
 }
 
 /** A plan produced by the model for a substantial request. */
@@ -2166,6 +2124,8 @@ export interface CoreApi {
     chemin: string,
     action: "vscode" | "terminal" | "explorer",
   ): Promise<void>;
+  /** La branche git du dossier, `null` hors d'un dépôt. Ne crée rien. */
+  workspaceBranche(sessionId: string): Promise<string | null>;
   workspaceChanges(sessionId: string): Promise<WorkspaceChanges>;
   workspaceDiff(sessionId: string, chemin: string): Promise<string>;
   /** Les derniers commits du dépôt de la conversation, fichier par fichier. */
@@ -2186,12 +2146,8 @@ export interface CoreApi {
   extractDocument(nom: string, donnees: string): Promise<{ texte: string; tronque: boolean }>;
   /** Retire le dernier message de la personne et sa suite ; rend son texte. */
   rewindLastMessage(sessionId: string): Promise<string | null>;
-  /** `/objectif` : la consigne du premier tour. */
   /** `/equipe` : la consigne qui répartit la demande entre sous-agents. */
   equipeConsigne(demande: string): Promise<string>;
-  goalConsigne(goal: string): Promise<string>;
-  /** `/objectif` : le message qui relance un tour. */
-  goalRelance(reste: string): Promise<string>;
   /** `/objectif` : la dernière réponse remplit-elle l'objectif ? */
   judgeGoal(goal: string, answer: string): Promise<{ atteint: boolean; reste: string }>;
   /** Persist a message contributed by an extension without exposing its runtime. */
@@ -2889,6 +2845,7 @@ const tauriCore: CoreApi = {
   apercuExtrait: (contenu, svg) => invoke<string>("apercu_extrait", { contenu, svg }),
   workspaceOpenWith: (sessionId, chemin, action) =>
     invoke<void>("workspace_open_with", { sessionId, chemin, action }),
+  workspaceBranche: (sessionId) => invoke<string | null>("workspace_branche", { sessionId }),
   workspaceChanges: (sessionId) => invoke<WorkspaceChanges>("workspace_changes", { sessionId }),
   workspaceDiff: (sessionId, chemin) => invoke<string>("workspace_diff", { sessionId, chemin }),
   workspaceCommits: (sessionId) => invoke<WorkspaceCommit[]>("workspace_commits", { sessionId }),
@@ -2896,8 +2853,6 @@ const tauriCore: CoreApi = {
     invoke<string[]>("suggest_followups", { answer, question }),
   rewindLastMessage: (sessionId) => invoke<string | null>("rewind_last_message", { sessionId }),
   equipeConsigne: (demande) => invoke<string>("equipe_consigne", { demande }),
-  goalConsigne: (goal) => invoke<string>("goal_consigne", { goal }),
-  goalRelance: (reste) => invoke<string>("goal_relance", { reste }),
   judgeGoal: (goal, answer) =>
     invoke<{ atteint: boolean; reste: string }>("judge_goal", { goal, answer }),
   extractDocument: (nom, donnees) =>
@@ -4593,6 +4548,9 @@ Contenu de démonstration, avec **du gras** et une liste :
     };
   },
   async workspaceOpenWith() {},
+  async workspaceBranche() {
+    return "main";
+  },
   async workspaceChanges() {
     return {
       racine: "/tmp/locaryn-demo",
@@ -4647,10 +4605,6 @@ Contenu de démonstration, avec **du gras** et une liste :
   }),
   rewindLastMessage: async () => null,
   equipeConsigne: async (demande) => `[Équipe] ${demande}`,
-  goalConsigne: async (goal) => `${goal}
-
-[Objectif] Travaille jusqu'au bout.`,
-  goalRelance: async (reste) => `[Objectif] Il reste : ${reste}`,
   // Démo : atteint au deuxième tour, pour voir la carte avancer.
   judgeGoal: async () => {
     demoTours.current += 1;

@@ -1,4 +1,4 @@
-import { LoProgress, highlightCode, languageFromPath } from "@locaryn/ui-core";
+import { LoProgress, decrireOutil, highlightCode, languageFromPath } from "@locaryn/ui-core";
 import { useEffect, useRef } from "react";
 
 export type Brouillon = {
@@ -10,7 +10,7 @@ export type Brouillon = {
 };
 
 function taille(n: number): string {
-  if (n < 1000) return `${n} caractères`;
+  if (n < 1000) return `${n} caractère${n > 1 ? "s" : ""}`;
   return `${(n / 1000).toFixed(1)} k caractères`;
 }
 
@@ -28,11 +28,13 @@ export function ToolDraft({ brouillon }: { brouillon: Brouillon }) {
   }, [brouillon.tail]);
 
   const nom = brouillon.path?.split(/[\\/]/).pop();
+  // Le verbe de l'outil : une lecture qui s'écrit n'est pas une rédaction.
+  const { verbe } = decrireOutil(brouillon.tool, { path: nom }, "running", "");
   return (
     <div className="locaryn-outils">
       <div className="locaryn-outil" aria-live="polite">
         <div className="locaryn-outil-ligne">
-          <span className="locaryn-outil-verbe lo-lum">{nom ? "Rédige" : "Prépare"}</span>
+          <span className="locaryn-outil-verbe lo-lum">{nom ? verbe : "Prépare"}</span>
           <span className="locaryn-outil-cible" data-no-translate>
             {nom ?? brouillon.tool}
           </span>

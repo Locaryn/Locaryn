@@ -1,9 +1,35 @@
 //! Rendre des lignes dans un terminal d'essai, pour les tests.
 
+use super::service::{Nouvelle, Poste};
+use super::{App, Depart};
+use locaryn_sdk::LocarynClient;
 use ratatui::backend::TestBackend;
 use ratatui::text::Line;
 use ratatui::widgets::Paragraph;
 use ratatui::Terminal;
+use tokio::sync::mpsc::{self, UnboundedReceiver};
+
+/// L'application sans terminal ni service, et ce que ses tâches rapportent.
+pub(super) fn application(colonnes: usize, rangs: usize) -> (App, UnboundedReceiver<Nouvelle>) {
+    let poste = Poste {
+        client: LocarynClient::new("http://127.0.0.1:9", None).expect("client"),
+        local: false,
+    };
+    let depart = Depart {
+        projet: String::new(),
+        dossier: "D:/projet".into(),
+        agentic: true,
+        permission: None,
+        permission_demandee: None,
+        accepte: false,
+        reprise: None,
+        message: None,
+    };
+    let (fil, nouvelles) = mpsc::unbounded_channel();
+    let mut app = App::nouvelle_app(poste, &depart, fil);
+    (app.colonnes, app.rangs) = (colonnes, rangs);
+    (app, nouvelles)
+}
 
 /// Ce que montre un écran de `largeur` sur `hauteur`, rang par rang.
 pub fn a_l_ecran(lignes: Vec<Line<'static>>, largeur: u16, hauteur: u16) -> Vec<String> {
@@ -45,15 +71,18 @@ impl Fenetre {
             match c {
                 '\u{1b}' => self.sequence(&mut lettres),
                 '\r' => self.colonne = 0,
-                '\n' if self.rang + 1 == self.rangs.len() => self.defiler(),
-                '\n' => self.rang += 1,
+                '\n' => self.descendre(),
                 c => self.poser(c),
             }
         }
     }
 
     fn sequence(&mut self, lettres: &mut std::str::Chars<'_>) {
-        assert_eq!(lettres.next(), Some('['), "séquence inattendue");
+        match lettres.next() {
+            Some('D') => return self.descendre(),
+            Some('[') => {}
+            autre => panic!("séquence inattendue : {autre:?}"),
+        }
         let mut nombres = String::new();
         let action = loop {
             match lettres.next().expect("séquence finie") {
@@ -90,7 +119,11 @@ impl Fenetre {
         self.colonne += 1;
     }
 
-    fn defiler(&mut self) {
+    fn descendre(&mut self) {
+        if self.rang + 1 < self.rangs.len() {
+            self.rang += 1;
+            return;
+        }
         let sortie = self.rangs.remove(0);
         self.sorti.push(en_texte(&sortie));
         self.rangs.push(Vec::new());

@@ -30,6 +30,20 @@ function tailleLisible(d: DonneesLocaryn): string {
 }
 
 /**
+ * Thème, langue, présentation déjà vue : ces réglages vivent dans la page, que
+ * la commande d'effacement ne voit pas. Rend de quoi les remettre si
+ * l'effacement ne part pas.
+ */
+function oublierReglagesDeLaPage(): () => void {
+  const avant = Object.entries(localStorage);
+  localStorage.clear();
+  sessionStorage.clear();
+  return () => {
+    for (const [cle, valeur] of avant) localStorage.setItem(cle, String(valeur));
+  };
+}
+
+/**
  * Remettre Locaryn à zéro sans le désinstaller : la personne coche ce qu'elle
  * efface, confirme, et l'application redémarre. Rien n'est coché d'avance.
  */
@@ -62,9 +76,11 @@ export function RemiseAZero() {
   async function effacer() {
     setEnCours(true);
     setErreur(null);
+    const retablir = choix.has("reglages") ? oublierReglagesDeLaPage() : null;
     try {
       await core.remettreAZero([...choix]);
     } catch (e) {
+      retablir?.();
       setErreur(String(e));
       setEnCours(false);
       setConfirmer(false);

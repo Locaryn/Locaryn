@@ -299,7 +299,7 @@ export const demoCore: Coeur = {
     id: "usr-demo",
     username: "Marie",
     role: "admin",
-    server_url: "https://192.168.1.188:7474",
+    server_url: "https://192.168.1.50:7474",
   }),
   changePassword: async () => {},
   listServerUsers: async () => [
@@ -309,4 +309,6 @@ export const demoCore: Coeur = {
   createServerUser: async () => {},
   deleteServerUser: async () => {},
   approveToolCall: async () => {},
+  attention: async () => [],
+  answerAttention: async () => {},
 };

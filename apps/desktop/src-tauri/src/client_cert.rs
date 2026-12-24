@@ -9,6 +9,7 @@
 //! The file is copied into the application's own directory, so it keeps
 //! working after the user empties their Downloads folder.
 
+use locaryn_config::fichier_prive;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -39,18 +40,60 @@ fn ca_path() -> PathBuf {
 /// L'autorité épinglée pour un serveur ajouté à la main, au premier contact
 /// confirmé (voir [`sign_in`]). Un fichier par adresse : basculer d'un
 /// serveur à l'autre ne mélange pas leurs autorités.
-fn epingle_path(server_url: &str) -> PathBuf {
+fn epingle_path(dossier: &Path, server_url: &str) -> PathBuf {
     let h = locaryn_config::provision::sha256(server_url.trim_end_matches('/').as_bytes());
     let nom: String = h.iter().take(12).map(|b| format!("{b:02x}")).collect();
-    cert_dir().join("hotes").join(format!("{nom}.pem"))
+    dossier.join("hotes").join(format!("{nom}.pem"))
 }
 
-/// L'autorité qui vérifie ce serveur : celle d'un fichier de déploiement
-/// installé, sinon celle épinglée à son premier contact.
+/// L'autorité qui vérifie ce serveur : celle épinglée à son premier contact,
+/// sinon celle installée avec un certificat, sinon celle du fichier de
+/// déploiement de ce serveur. Dans cet ordre : un déploiement d'entreprise ne
+/// doit pas fermer le serveur de la maison, déjà confirmé.
 pub fn autorite_pour(server_url: &str) -> Option<String> {
-    std::fs::read_to_string(ca_path())
-        .or_else(|_| std::fs::read_to_string(epingle_path(server_url)))
+    std::fs::read_to_string(epingle_path(&cert_dir(), server_url))
+        .or_else(|_| std::fs::read_to_string(ca_path()))
         .ok()
+        .or_else(|| locaryn_config::provision::autorite_deployee(server_url))
+}
+
+/// L'autorité qu'un serveur vient de donner avec le certificat accepté par la
+/// personne remplace celle épinglée pour lui : un hôte réinstallé en a reçu
+/// une neuve, et l'ancienne le déclarait « injoignable ».
+///
+/// `source` est l'adresse d'où elle vient : un lien ne touche donc jamais à
+/// l'épingle d'un autre serveur que celui qui la publie.
+fn remplacer_l_epingle(dossier: &Path, source: &str, pem: &str) -> Result<(), String> {
+    let serveur = reqwest::Url::parse(source.trim())
+        .map_err(|e| format!("adresse de l'autorité : {e}"))?
+        .origin()
+        .ascii_serialization();
+    let epingle = epingle_path(dossier, &serveur);
+    if !epingle.is_file() || !pem.contains("BEGIN CERTIFICATE") {
+        return Ok(());
+    }
+    fichier_prive::ecrire(&epingle, pem)
+        .map_err(|e| format!("certificat du serveur non retenu : {e}"))
+}
+
+/// L'autorité connue ne vaut plus quand la personne vient d'en confirmer une
+/// autre (hôte réinstallé).
+fn encore_valable(pem: &str, confirmee: Option<&str>) -> bool {
+    confirmee.is_none_or(|e| {
+        locaryn_config::provision::certificate_fingerprint(pem)
+            .is_some_and(|connue| connue.eq_ignore_ascii_case(e.trim()))
+    })
+}
+
+/// La connexion a échoué alors que ce serveur était déjà épinglé : s'il
+/// présente maintenant une autre autorité, son empreinte à confirmer.
+///
+/// Un hôte réinstallé en reçoit une neuve. Sans cela, l'ancienne épingle le
+/// déclarait « injoignable » pour toujours, sans rien à faire à l'écran.
+async fn autorite_changee(server_url: &str, connue: &str) -> Option<String> {
+    let actuelle = premiere_autorite(server_url).await.ok()?;
+    let vue = locaryn_config::provision::certificate_fingerprint(&actuelle)?;
+    (!encore_valable(connue, Some(&vue))).then(|| format!("{PREFIXE_EMPREINTE}{vue}"))
 }
 
 /// Début de l'erreur qui demande de confirmer l'empreinte d'un serveur
@@ -188,7 +231,11 @@ pub async fn install_client_certificate_from_url(
                 .map_err(|e| format!("lecture de l'autorité : {e}"))?,
         ),
     };
-    register_client_certificate(&pem, ca.as_deref())
+    let statut = register_client_certificate(&pem, ca.as_deref())?;
+    if let (Some(source), Some(ca)) = (&ca_url, &ca) {
+        remplacer_l_epingle(&cert_dir(), source, ca)?;
+    }
+    Ok(statut)
 }
 
 /// Helper local : Basic seulement quand des identifiants ont été fournis —
@@ -224,9 +271,7 @@ fn register_client_certificate(pem: &str, ca: Option<&str>) -> Result<Certificat
         );
     }
 
-    std::fs::create_dir_all(cert_dir()).map_err(|e| format!("création du dossier : {e}"))?;
-    std::fs::write(cert_path(), pem).map_err(|e| format!("copie : {e}"))?;
-    restrict(&cert_path());
+    fichier_prive::ecrire(&cert_path(), pem).map_err(|e| format!("copie : {e}"))?;
 
     if let Some(ca) = ca.map(str::trim).filter(|s| !s.is_empty()) {
         if ca.contains("BEGIN CERTIFICATE") {
@@ -243,22 +288,6 @@ pub fn remove_client_certificate() -> Result<CertificateStatus, String> {
     let _ = std::fs::remove_file(cert_path());
     let _ = std::fs::remove_file(ca_path());
     client_certificate_status()
-}
-
-pub(crate) fn restrict(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-    }
-    #[cfg(windows)]
-    {
-        if let Ok(md) = std::fs::metadata(path) {
-            let mut p = md.permissions();
-            p.set_readonly(true);
-            let _ = std::fs::set_permissions(path, p);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -319,6 +348,30 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Hôte réinstallé, autorité neuve reçue de lui par un lien : elle prend
+    /// la place de l'épingle, sans toucher à celle d'un autre serveur.
+    #[test]
+    fn une_autorite_recue_d_un_serveur_remplace_son_epingle() {
+        const ANCIENNE: &str = "-----BEGIN CERTIFICATE-----ancienne";
+        const NEUVE: &str = "-----BEGIN CERTIFICATE-----neuve";
+        let dir = scratch("epingle");
+        let (ici, autre) = (
+            epingle_path(&dir, "https://192.168.1.10:7474/"),
+            epingle_path(&dir, "https://192.168.1.11:7474"),
+        );
+        let source = "https://192.168.1.10:7474/v1/pairing/ca";
+        remplacer_l_epingle(&dir, source, NEUVE).unwrap();
+        assert!(!ici.exists(), "aucune épingle : rien à remplacer");
+        fichier_prive::ecrire(&ici, ANCIENNE).unwrap();
+        fichier_prive::ecrire(&autre, ANCIENNE).unwrap();
+        remplacer_l_epingle(&dir, source, "<html>").unwrap();
+        assert_eq!(std::fs::read_to_string(&ici).unwrap(), ANCIENNE);
+        remplacer_l_epingle(&dir, source, NEUVE).unwrap();
+        assert_eq!(std::fs::read_to_string(&ici).unwrap(), NEUVE);
+        assert_eq!(std::fs::read_to_string(&autre).unwrap(), ANCIENNE);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn garbage_does_not_produce_a_fake_name() {
         assert_eq!(common_name("pas du pem"), None);
@@ -337,6 +390,32 @@ pub struct Session {
     pub server_url: String,
     pub username: String,
     pub token: String,
+}
+
+/// Garder la session ouverte, et l'hôte dans l'historique.
+fn retenir_la_session(session: Session) -> Result<Session, String> {
+    let json =
+        serde_json::to_string_pretty(&session).map_err(|e| format!("sérialisation : {e}"))?;
+    fichier_prive::ecrire(&token_path(), json).map_err(|e| format!("écriture du jeton : {e}"))?;
+    // L'historique ne doit jamais empêcher de se connecter. Aucun mot de passe
+    // ici — il ne l'est que sur choix explicite (`server_history::store_password`).
+    if let Err(e) = super::server_history::record(&session.server_url, &session.username, false) {
+        tracing::warn!(erreur = %e, "serveur non retenu dans l'historique");
+    }
+    Ok(session)
+}
+
+/// Le refus d'un serveur, avec sa raison quand il la donne (« Trop d'essais,
+/// réessayez dans 60 s ») plutôt qu'un simple code.
+async fn refus_explique(action: &str, resp: reqwest::Response) -> String {
+    let statut = resp.status();
+    let corps: serde_json::Value = resp.json().await.unwrap_or_default();
+    corps
+        .pointer("/detail")
+        .or_else(|| corps.pointer("/error/message"))
+        .and_then(|d| d.as_str())
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("Le serveur a refusé {action} ({statut})."))
 }
 
 /// L'autorité qu'un serveur publie, lue sans la vérifier (elle est publique ;
@@ -385,15 +464,12 @@ pub async fn sign_in(
 ) -> Result<Session, String> {
     let url = format!("{}/v1/auth/login", server_url.trim_end_matches('/'));
     // Un mot de passe ne part pas en clair sur le réseau.
-    if let Some(reste) = server_url.trim().strip_prefix("http://") {
-        let hote = reste.split(['/', ':']).next().unwrap_or_default();
-        if !matches!(hote, "localhost" | "127.0.0.1" | "[") {
-            return Err(
-                "Adresse non chiffrée refusée : un serveur Locaryn se joint en \
-                 https://. Remplacez « http:// » par « https:// »."
-                    .into(),
-            );
-        }
+    if locaryn_config::reseau::en_clair_sur_le_reseau(&server_url) {
+        return Err(
+            "Adresse non chiffrée refusée : un serveur Locaryn se joint en \
+             https://. Remplacez « http:// » par « https:// »."
+                .into(),
+        );
     }
 
     // The fingerprint is read here rather than taken from the caller: it is the
@@ -408,7 +484,8 @@ pub async fn sign_in(
     // connue : rien ne vérifiait le serveur, et le mot de passe partait vers
     // quiconque répondait. On récupère son autorité, la personne compare son
     // empreinte avec celle de l'écran Serveur de l'hôte, puis on l'épingle.
-    let mut autorite = autorite_pour(&server_url);
+    let mut autorite =
+        autorite_pour(&server_url).filter(|pem| encore_valable(pem, empreinte.as_deref()));
     let mut a_epingler = None;
     if fingerprint.is_none() && autorite.is_none() {
         let pem = premiere_autorite(&server_url).await?;
@@ -436,50 +513,52 @@ pub async fn sign_in(
         std::time::Duration::from_secs(20),
     )?;
 
-    let resp = client
+    let envoi = client
         .post(&url)
         .json(&serde_json::json!({ "username": username, "password": password }))
         .send()
-        .await
-        .map_err(|e| {
-            // A refused certificate is not a network problem, and telling the
-            // user to check their cable would send them the wrong way.
-            let chain = {
-                let mut s = String::new();
-                let mut cur: Option<&dyn std::error::Error> = Some(&e);
-                while let Some(c) = cur {
-                    s.push_str(&c.to_string());
-                    s.push(' ');
-                    cur = c.source();
-                }
-                s
-            };
-            if chain.contains("empreinte") {
-                "Le certificat présenté ne correspond pas à l'empreinte fournie par votre \
-                 administrateur. Ne saisissez pas votre mot de passe : signalez-le d'abord."
-                    .to_string()
-            } else if chain.contains("certificate required")
-                || chain.contains("CertificateRequired")
-            {
-                "Ce serveur exige un certificat client. Installez celui que votre \
-                 administrateur vous a transmis, puis réessayez."
-                    .to_string()
-            } else {
-                format!(
-                    "Serveur injoignable ({e}). Vérifiez qu'il est allumé et que vous êtes \
-                     sur le bon réseau."
-                )
+        .await;
+    if let (Err(_), None, None, Some(connue)) =
+        (&envoi, &fingerprint, &a_epingler, autorite.as_deref())
+    {
+        if let Some(a_confirmer) = autorite_changee(&server_url, connue).await {
+            return Err(a_confirmer);
+        }
+    }
+    let resp = envoi.map_err(|e| {
+        // A refused certificate is not a network problem, and telling the
+        // user to check their cable would send them the wrong way.
+        let chain = {
+            let mut s = String::new();
+            let mut cur: Option<&dyn std::error::Error> = Some(&e);
+            while let Some(c) = cur {
+                s.push_str(&c.to_string());
+                s.push(' ');
+                cur = c.source();
             }
-        })?;
+            s
+        };
+        if chain.contains("empreinte") {
+            "Le certificat présenté ne correspond pas à l'empreinte fournie par votre \
+                 administrateur. Ne saisissez pas votre mot de passe : signalez-le d'abord."
+                .to_string()
+        } else if chain.contains("certificate required") || chain.contains("CertificateRequired") {
+            "Ce serveur exige un certificat client. Installez celui que votre \
+                 administrateur vous a transmis, puis réessayez."
+                .to_string()
+        } else {
+            format!(
+                "Serveur injoignable ({e}). Vérifiez qu'il est allumé et que vous êtes \
+                     sur le bon réseau."
+            )
+        }
+    })?;
 
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         return Err("Identifiant ou mot de passe incorrect.".into());
     }
     if !resp.status().is_success() {
-        return Err(format!(
-            "Le serveur a refusé la connexion ({}).",
-            resp.status()
-        ));
+        return Err(refus_explique("la connexion", resp).await);
     }
 
     let body: serde_json::Value = resp
@@ -493,11 +572,8 @@ pub async fn sign_in(
         .to_string();
 
     if let Some(pem) = a_epingler {
-        let p = epingle_path(&server_url);
-        if let Some(d) = p.parent() {
-            let _ = std::fs::create_dir_all(d);
-        }
-        let _ = std::fs::write(&p, pem);
+        fichier_prive::ecrire(&epingle_path(&cert_dir(), &server_url), pem)
+            .map_err(|e| format!("certificat du serveur non retenu : {e}"))?;
     }
 
     let session = Session {
@@ -505,18 +581,7 @@ pub async fn sign_in(
         username,
         token,
     };
-    let json =
-        serde_json::to_string_pretty(&session).map_err(|e| format!("sérialisation : {e}"))?;
-    std::fs::create_dir_all(locaryn_config::default_data_dir())
-        .map_err(|e| format!("dossier de données : {e}"))?;
-    std::fs::write(token_path(), json).map_err(|e| format!("écriture du jeton : {e}"))?;
-    restrict(&token_path());
-    // L'historique se souvient de l'hôte pour la prochaine bascule (échec
-    // ignoré : l'historique ne doit jamais empêcher de se connecter). Aucun
-    // mot de passe ici — il ne l'est que sur choix explicite, via
-    // server_history::set_saved_password.
-    let _ = super::server_history::record(&session.server_url, &session.username, false);
-    Ok(session)
+    retenir_la_session(session)
 }
 
 /// The stored session, if the user already signed in.
@@ -667,10 +732,7 @@ pub async fn confirm_pairing(
         );
     }
     if !resp.status().is_success() {
-        return Err(format!(
-            "Le serveur a refusé l'appairage ({}).",
-            resp.status()
-        ));
+        return Err(refus_explique("l'appairage", resp).await);
     }
 
     let body: serde_json::Value = resp
@@ -693,16 +755,5 @@ pub async fn confirm_pairing(
         username: device_label,
         token,
     };
-    let json =
-        serde_json::to_string_pretty(&session).map_err(|e| format!("sérialisation : {e}"))?;
-    std::fs::create_dir_all(locaryn_config::default_data_dir())
-        .map_err(|e| format!("dossier de données : {e}"))?;
-    std::fs::write(token_path(), json).map_err(|e| format!("écriture du jeton : {e}"))?;
-    restrict(&token_path());
-    // L'historique se souvient de l'hôte pour la prochaine bascule (échec
-    // ignoré : l'historique ne doit jamais empêcher de se connecter). Aucun
-    // mot de passe ici — il ne l'est que sur choix explicite, via
-    // server_history::set_saved_password.
-    let _ = super::server_history::record(&session.server_url, &session.username, false);
-    Ok(session)
+    retenir_la_session(session)
 }

@@ -1,3 +1,4 @@
+import type { AttentionItem } from "@locaryn/ui-chat";
 import type { EtatOutil } from "@locaryn/ui-core";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { demoCore } from "./demo";
@@ -330,12 +331,10 @@ export interface BrouillonOutil {
 }
 
 /** Une question que le modèle pose, avec des réponses toutes prêtes. */
-export interface QuestionModele {
-  id: string;
-  question: string;
-  detail: string | null;
-  choix: { label: string; hint: string | null }[];
-  libre: boolean;
+export interface QuestionModele extends AttentionItem {
+  /** Le service garde la question et le modèle attend. Faux avec un service
+   *  plus ancien : la réponse part alors comme un message. */
+  attendue: boolean;
 }
 
 /** Le texte d'un document joint, tiré par le serveur. */
@@ -743,6 +742,15 @@ const core = {
   deleteServerUser: (userId: string) => invoke<void>("delete_server_user", { userId }),
   approveToolCall: (decision: ToolApprovalDecision) =>
     invoke<void>("approve_tool_call", { decision }),
+  /** Les questions du modèle en attente, toutes conversations confondues. */
+  attention: () => invoke<AttentionItem[]>("list_attention"),
+  /** Répondre à l'une d'elles ; `null` la passe. */
+  answerAttention: (id: string, reponse: { choice?: string | null; text?: string | null } | null) =>
+    invoke<void>("answer_attention", {
+      id,
+      choice: reponse?.choice ?? null,
+      text: reponse?.text ?? null,
+    }),
 };
 export type Coeur = typeof core;
 

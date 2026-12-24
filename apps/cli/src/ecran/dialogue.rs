@@ -7,6 +7,7 @@ use super::style::{accent, alerte, doux, gras, simple, style_accent, style_doux}
 use super::texte::{envelopper, ligne_partagee, paragraphe, propre, tronquer_chemin};
 use super::touches::Geste;
 use super::zone::Curseur;
+use locaryn_events::StreamEvent;
 use locaryn_sdk::conversation::Question;
 use ratatui::text::{Line, Span};
 use serde_json::Value;
@@ -27,6 +28,10 @@ const PORTEES: [(&str, &str); 4] = [
     ("always", "Toujours autoriser cet outil, partout"),
 ];
 
+/// Lignes d'un accord autour de l'aperçu, sans les choix : le titre, un vide
+/// et l'aide.
+const AUTOUR: usize = 3;
+
 #[derive(Debug, Clone)]
 pub struct Accord {
     pub call_id: String,
@@ -35,8 +40,53 @@ pub struct Accord {
     pub reason: String,
     pub is_remote: bool,
     pub installation: bool,
+    /// Le chemin hors du projet que la commande modifierait : elle se décide
+    /// à chaque fois, sans accord d'avance.
+    pub hors_projet: Option<String>,
     /// Le sous-agent qui demande ; `None` : la conversation elle-même.
     pub de: Option<String>,
+}
+
+impl Accord {
+    /// La demande que porte un événement, s'il en est une.
+    pub fn lire(e: &StreamEvent, de: Option<String>) -> Option<Self> {
+        match e {
+            StreamEvent::ToolApproval {
+                call_id,
+                tool,
+                args,
+                reason,
+                is_remote,
+                installation,
+                hors_projet,
+                ..
+            } => Some(Self {
+                call_id: call_id.clone(),
+                tool: tool.clone(),
+                args: args.clone(),
+                reason: reason.clone(),
+                is_remote: *is_remote,
+                installation: *installation,
+                hors_projet: hors_projet.clone(),
+                de,
+            }),
+            _ => None,
+        }
+    }
+
+    /// Les portées offertes : une seule pour une commande hors du projet.
+    fn portees(&self) -> &'static [(&'static str, &'static str)] {
+        match self.hors_projet {
+            Some(_) => &PORTEES[..1],
+            None => &PORTEES,
+        }
+    }
+
+    /// Ce qui sort de l'ordinaire, avant l'aperçu de l'appel.
+    pub fn avertissement(&self) -> Option<String> {
+        let chemin = self.hors_projet.as_ref()?;
+        Some(format!("Écrit hors du projet : {}", propre(chemin)))
+    }
 }
 
 /// Ce que la personne a décidé.
@@ -88,7 +138,7 @@ impl Dialogue {
 
     fn nombre(&self) -> usize {
         match &self.objet {
-            Objet::Accord(_) => PORTEES.len() + 1,
+            Objet::Accord(a) => a.portees().len() + 1,
             Objet::Question(q) => q.choices.len() + usize::from(q.free_text.is_some()),
         }
     }
@@ -171,7 +221,7 @@ impl Dialogue {
     fn valider(&mut self) -> Option<Decision> {
         let ecrit = self.ecrit();
         match &self.objet {
-            Objet::Accord(_) => Some(match PORTEES.get(self.choix) {
+            Objet::Accord(a) => Some(match a.portees().get(self.choix) {
                 Some((portee, _)) => Decision::Accorder { portee },
                 None => Decision::Refuser,
             }),
@@ -189,14 +239,27 @@ impl Dialogue {
         }
     }
 
-    pub fn lignes(&self, colonnes: usize) -> (Vec<Line<'static>>, Curseur) {
-        match &self.objet {
-            Objet::Accord(a) => (self.lignes_accord(a, colonnes), None),
+    /// La demande en `rangs` lignes au plus. Trop haute, elle défile autour du
+    /// choix, sous son titre.
+    pub fn lignes(&self, colonnes: usize, rangs: usize) -> (Vec<Line<'static>>, Curseur) {
+        let (mut lignes, curseur, choix) = match &self.objet {
+            Objet::Accord(a) => self.lignes_accord(a, colonnes, rangs),
             Objet::Question(q) => self.lignes_question(q, colonnes),
-        }
+        };
+        let trop = lignes.len().saturating_sub(rangs.max(2));
+        let coupe = trop.min(curseur.map_or(choix, |(r, _)| r).saturating_sub(1));
+        lignes.drain(1..=coupe);
+        lignes.truncate(rangs.max(2));
+        (lignes, curseur.map(|(r, c)| (r - coupe, c)))
     }
 
-    fn lignes_accord(&self, a: &Accord, colonnes: usize) -> Vec<Line<'static>> {
+    /// Les lignes, et le rang du choix en cours.
+    fn lignes_accord(
+        &self,
+        a: &Accord,
+        colonnes: usize,
+        rangs: usize,
+    ) -> (Vec<Line<'static>>, Curseur, usize) {
         let ailleurs = match (a.is_remote, a.installation) {
             (true, _) => vec![alerte("agit sur une autre machine")],
             (_, true) => vec![alerte("installe quelque chose")],
@@ -207,17 +270,31 @@ impl Dialogue {
             titre.push(doux(format!("  pour le sous-agent {de}")));
         }
         let mut lignes = vec![ligne_partagee(titre, ailleurs, colonnes)];
-        lignes.extend(apercu(a, colonnes));
-        lignes.push(Line::default());
-        for (i, (_, libelle)) in PORTEES.iter().enumerate() {
-            lignes.push(self.ligne_de_choix(i, libelle, None));
+        if let Some(t) = a.avertissement() {
+            let marge = [simple("    ")];
+            lignes.extend(envelopper(&[alerte(t)], colonnes, marge.to_vec(), &marge));
         }
-        lignes.push(self.ligne_de_choix(PORTEES.len(), "Refuser", None));
+        let pris = lignes.len() + AUTOUR + self.nombre();
+        let place = rangs.saturating_sub(pris).clamp(1, APERCU_MAX);
+        lignes.extend(apercu(a, colonnes, place));
+        lignes.push(Line::default());
+        let mut choix = 0;
+        let libelles = a.portees().iter().map(|(_, l)| *l).chain(["Refuser"]);
+        for (i, libelle) in libelles.enumerate() {
+            if i == self.choix {
+                choix = lignes.len();
+            }
+            lignes.extend(self.ligne_de_choix(i, libelle, None, colonnes));
+        }
         lignes.push(aide("Entrée valide · Échap refuse · Ctrl+O montre tout"));
-        lignes
+        (lignes, None, choix)
     }
 
-    fn lignes_question(&self, q: &Question, colonnes: usize) -> (Vec<Line<'static>>, Curseur) {
+    fn lignes_question(
+        &self,
+        q: &Question,
+        colonnes: usize,
+    ) -> (Vec<Line<'static>>, Curseur, usize) {
         let marge = [simple("  ")];
         let titre = [gras(propre(&q.title))];
         let mut lignes = envelopper(&titre, colonnes, marge.to_vec(), &marge);
@@ -225,8 +302,12 @@ impl Dialogue {
             lignes.extend(paragraphe(&propre(detail), colonnes, 2, style_doux()));
         }
         lignes.push(Line::default());
+        let mut choix = lignes.len();
         for (i, c) in q.choices.iter().enumerate() {
-            lignes.push(self.ligne_de_choix(i, &propre(&c.label), c.hint.as_deref()));
+            if i == self.choix {
+                choix = lignes.len();
+            }
+            lignes.extend(self.ligne_de_choix(i, &propre(&c.label), c.hint.as_deref(), colonnes));
         }
         let mut curseur = None;
         if let Some(invite) = &q.free_text {
@@ -240,7 +321,7 @@ impl Dialogue {
             (_, true) => "Entrée répond · Échap laisse le modèle décider",
             _ => "Entrée répond · un chiffre choisit · Échap laisse le modèle décider",
         }));
-        (lignes, curseur)
+        (lignes, curseur, choix)
     }
 
     /// Le champ libre : son numéro, puis ce qui s'y écrit.
@@ -252,7 +333,8 @@ impl Dialogue {
     ) -> (Vec<Line<'static>>, Curseur) {
         let rang = q.choices.len();
         if !self.ecrit() {
-            return (vec![self.ligne_de_choix(rang, &propre(invite), None)], None);
+            let ligne = self.ligne_de_choix(rang, &propre(invite), None, colonnes);
+            return (ligne, None);
         }
         let tete = match rang {
             0 => vec![accent("  › ")],
@@ -276,20 +358,28 @@ impl Dialogue {
         (lignes.collect(), Some((r, c + retrait)))
     }
 
-    fn ligne_de_choix(&self, rang: usize, libelle: &str, precision: Option<&str>) -> Line<'static> {
+    fn ligne_de_choix(
+        &self,
+        rang: usize,
+        libelle: &str,
+        precision: Option<&str>,
+        colonnes: usize,
+    ) -> Vec<Line<'static>> {
         let numero = rang + 1;
-        let mut ligne = if rang == self.choix {
-            vec![
+        let libelle = libelle.to_string();
+        let (tete, libelle) = match rang == self.choix {
+            true => (
                 accent(format!("  › {numero}  ")),
-                Span::styled(libelle.to_string(), style_accent()),
-            ]
-        } else {
-            vec![doux(format!("    {numero}  ")), simple(libelle.to_string())]
+                Span::styled(libelle, style_accent()),
+            ),
+            false => (doux(format!("    {numero}  ")), simple(libelle)),
         };
+        let suite = [simple(" ".repeat(tete.width()))];
+        let mut texte = vec![libelle];
         if let Some(p) = precision.filter(|p| !p.trim().is_empty()) {
-            ligne.push(doux(format!("  {}", propre(p))));
+            texte.push(doux(format!("  {}", propre(p))));
         }
-        Line::from(ligne)
+        envelopper(&texte, colonnes, vec![tete], &suite)
     }
 }
 
@@ -313,8 +403,8 @@ pub fn intitule(outil: &str) -> String {
     }
 }
 
-/// Ce que l'appel fera, assez pour décider.
-fn apercu(a: &Accord, colonnes: usize) -> Vec<Line<'static>> {
+/// Ce que l'appel fera, assez pour décider, en `max` lignes environ.
+fn apercu(a: &Accord, colonnes: usize, max: usize) -> Vec<Line<'static>> {
     let texte = |cle: &str| propre(a.args[cle].as_str().unwrap_or(""));
     let chemin = || {
         Line::from(simple(format!(
@@ -326,7 +416,7 @@ fn apercu(a: &Accord, colonnes: usize) -> Vec<Line<'static>> {
         "edit_file" => {
             let outil = Outil::nouveau(String::new(), a.tool.clone(), a.args.clone());
             let mut lignes = vec![chemin()];
-            lignes.extend(outil.diff(colonnes, APERCU_MAX));
+            lignes.extend(outil.diff(colonnes, max.saturating_sub(1).max(1)));
             lignes
         }
         "write_file" => {
@@ -335,24 +425,31 @@ fn apercu(a: &Accord, colonnes: usize) -> Vec<Line<'static>> {
                 .map(|l| Ecart::Ajoute(l.to_string()))
                 .collect();
             let mut lignes = vec![chemin()];
-            lignes.extend(lignes_de_diff(&ajouts, colonnes, APERCU_MAX));
+            lignes.extend(lignes_de_diff(
+                &ajouts,
+                colonnes,
+                max.saturating_sub(1).max(1),
+            ));
             lignes
         }
-        "run_command" => borner(paragraphe(&texte("command"), colonnes, 4, style_accent())),
+        "run_command" => borner(
+            paragraphe(&texte("command"), colonnes, 4, style_accent()),
+            max,
+        ),
         _ => {
             let mut lignes = paragraphe(&cible(&a.tool, &a.args), colonnes, 4, style_accent());
             let raison = a.reason.lines().next().unwrap_or("").trim();
             if a.tool.contains("__") && !raison.is_empty() {
                 lignes.extend(paragraphe(&propre(raison), colonnes, 4, style_doux()));
             }
-            borner(lignes)
+            borner(lignes, max)
         }
     }
 }
 
-fn borner(mut lignes: Vec<Line<'static>>) -> Vec<Line<'static>> {
-    if lignes.len() > APERCU_MAX {
-        lignes.truncate(APERCU_MAX);
+fn borner(mut lignes: Vec<Line<'static>>, max: usize) -> Vec<Line<'static>> {
+    if lignes.len() > max {
+        lignes.truncate(max.saturating_sub(1).max(1));
         lignes.push(aide("  … la suite avec Ctrl+O"));
     }
     lignes
@@ -372,6 +469,7 @@ mod tests {
             reason: String::new(),
             is_remote: false,
             installation: false,
+            hors_projet: None,
             de: None,
         })
     }
@@ -396,7 +494,7 @@ mod tests {
     }
 
     fn vu(d: &Dialogue) -> Vec<String> {
-        d.lignes(60)
+        d.lignes(60, 40)
             .0
             .iter()
             .map(|l| l.to_string().trim_end().to_string())
@@ -419,6 +517,47 @@ mod tests {
     }
 
     #[test]
+    fn une_commande_hors_du_projet_se_decide_a_chaque_fois() {
+        let mut d = accord("run_command", json!({"command":"rm -rf ../autre"}));
+        if let Objet::Accord(a) = &mut d.objet {
+            a.hors_projet = Some("../autre".into());
+        }
+        let l = vu(&d);
+        assert_eq!(l[1], "    Écrit hors du projet : ../autre");
+        assert_eq!(l[4..6], ["  › 1  Autoriser une fois", "    2  Refuser"]);
+        assert_eq!(d.geste(Geste::Lettre('3'), 60), None);
+        assert_eq!(d.geste(Geste::Lettre('2'), 60), Some(Decision::Refuser));
+    }
+
+    #[test]
+    fn a_l_etroit_le_titre_et_le_choix_restent_visibles() {
+        let commande = "echo un ; ".repeat(60);
+        let mut d = accord("run_command", json!({ "command": commande }));
+        for rangs in [18, 11, 6, 4] {
+            for _ in 0..5 {
+                let (l, _) = d.lignes(60, rangs);
+                let l: Vec<String> = l.iter().map(Line::to_string).collect();
+                assert!(l.len() <= rangs, "{rangs} : {l:?}");
+                assert!(l[0].contains("Exécuter cette commande ?"));
+                assert!(l.iter().any(|l| l.starts_with("  › ")), "{rangs} : {l:?}");
+                d.geste(Geste::Bas, 60);
+            }
+        }
+    }
+
+    #[test]
+    fn un_choix_trop_long_se_replie_sous_son_numero() {
+        let d = question(
+            &["Un choix dont le libellé dépasse largement la largeur de la fenêtre"],
+            None,
+            false,
+        );
+        let l = vu(&d);
+        assert!(l[2].starts_with("  › 1  Un choix"));
+        assert!(l[3].starts_with("       ") && !l[3].ends_with('…'));
+    }
+
+    #[test]
     fn un_accord_de_modification_montre_le_diff() {
         let args = json!({"path":"a.rs","old_string":"un","new_string":"deux"});
         let l = vu(&accord("edit_file", args));
@@ -438,7 +577,7 @@ mod tests {
         for c in "xml".chars() {
             assert_eq!(d.geste(Geste::Lettre(c), 60), None);
         }
-        assert_eq!(d.lignes(60).1, Some((4, 10)));
+        assert_eq!(d.lignes(60, 40).1, Some((4, 10)));
         let libre = Some(Decision::Choisir {
             choix: None,
             texte: Some("xml".into()),

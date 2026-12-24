@@ -26,37 +26,28 @@ pub fn fichier(data_dir: &Path) -> PathBuf {
     data_dir.join("host.token")
 }
 
+/// Trente-deux octets du système, en hexadécimal.
+fn secret_neuf() -> String {
+    use rand::RngCore;
+    let mut b = [0u8; 32];
+    rand::rngs::OsRng.fill_bytes(&mut b);
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
 /// Tirer un nouveau secret et l'écrire, lisible du seul propriétaire.
 /// Un secret par démarrage : un fichier copié la veille ne sert plus.
+///
+/// À n'appeler qu'une fois le port pris. Un second service lancé par erreur
+/// (l'application et `locaryn daemon start`) échoue sur le port occupé ; s'il
+/// avait déjà réécrit ce fichier, celui qui tourne refusait ensuite
+/// l'application de sa propre machine jusqu'au redémarrage.
 pub fn initialiser(data_dir: &Path) -> std::io::Result<()> {
     // Un seul secret par processus : le fichier est réécrit avec lui.
-    let secret = SECRET
-        .get_or_init(|| {
-            use rand::RngCore;
-            let mut b = [0u8; 32];
-            rand::rngs::OsRng.fill_bytes(&mut b);
-            b.iter().map(|x| format!("{x:02x}")).collect()
-        })
-        .clone();
-    std::fs::create_dir_all(data_dir)?;
-    let chemin = fichier(data_dir);
-    let _ = std::fs::remove_file(&chemin);
-    #[cfg(unix)]
-    {
-        use std::io::Write as _;
-        use std::os::unix::fs::OpenOptionsExt as _;
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&chemin)?;
-        f.write_all(secret.as_bytes())?;
-    }
-    // Sous Windows, le dossier de données est dans le profil de la personne,
-    // dont les droits excluent déjà les autres comptes.
-    #[cfg(not(unix))]
-    std::fs::write(&chemin, secret.as_bytes())?;
-    Ok(())
+    let secret = SECRET.get_or_init(secret_neuf);
+    locaryn_config::fichier_prive::ecrire(&fichier(data_dir), secret)?;
+    // Le même, là où `locaryn` tapé dans un terminal de cette machine le lit :
+    // il l'envoie en jeton (« Bearer »), faute de connaître l'en-tête.
+    locaryn_config::fichier_prive::ecrire(&locaryn_config::cli_token_file(data_dir), secret)
 }
 
 fn egal(a: &[u8], b: &[u8]) -> bool {
@@ -66,15 +57,24 @@ fn egal(a: &[u8], b: &[u8]) -> bool {
     a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y)) == 0
 }
 
-/// La requête vient-elle de l'application de cette machine ?
+/// L'application de cette machine : la boucle locale **et** le secret. La
+/// boucle seule ne suffit pas (le tunnel en vient), et le secret présenté du
+/// réseau n'a rien à y faire : l'application s'adresse toujours à 127.0.0.1.
+pub fn est_ici(pair: std::net::SocketAddr, headers: &axum::http::HeaderMap) -> bool {
+    pair.ip().to_canonical().is_loopback() && est_hote(headers)
+}
+
+/// La requête porte-t-elle le secret de l'hôte ?
 pub fn est_hote(headers: &axum::http::HeaderMap) -> bool {
     let Some(secret) = SECRET.get() else {
         return false;
     };
-    headers
-        .get(EN_TETE)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| egal(v.trim().as_bytes(), secret.as_bytes()))
+    let texte = |nom: &str| headers.get(nom).and_then(|v| v.to_str().ok());
+    let jeton = texte("authorization").and_then(|v| v.strip_prefix("Bearer "));
+    [texte(EN_TETE), jeton]
+        .into_iter()
+        .flatten()
+        .any(|v| egal(v.trim().as_bytes(), secret.as_bytes()))
 }
 
 // --- Échecs par adresse --------------------------------------------------------
@@ -124,6 +124,13 @@ mod tests {
         assert!(!est_hote(&h));
         h.insert(EN_TETE, secret.parse().unwrap());
         assert!(est_hote(&h));
+        // Le terminal de cette machine lit le même, et l'envoie en jeton.
+        let poste = std::fs::read_to_string(locaryn_config::cli_token_file(&d)).unwrap();
+        let mut h = axum::http::HeaderMap::new();
+        h.insert("authorization", format!("Bearer {poste}").parse().unwrap());
+        assert!(est_hote(&h));
+        h.insert("authorization", "Bearer faux".parse().unwrap());
+        assert!(!est_hote(&h));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;
@@ -131,6 +138,25 @@ mod tests {
             assert_eq!(mode & 0o777, 0o600);
         }
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// La boucle locale passe, en IPv4 comme en IPv6 ; une adresse du réseau
+    /// est refusée, et le tunnel (127.0.0.1 sans le secret) aussi.
+    #[test]
+    fn seule_l_application_de_cette_machine_est_ici() {
+        let d = std::env::temp_dir().join(format!("locaryn-ici-{}", uuid::Uuid::new_v4()));
+        initialiser(&d).unwrap();
+        let mut hote = axum::http::HeaderMap::new();
+        let secret = std::fs::read_to_string(fichier(&d)).unwrap();
+        hote.insert(EN_TETE, secret.parse().unwrap());
+        let ici = |a: &str, h: &axum::http::HeaderMap| est_ici(a.parse().unwrap(), h);
+        for local in ["127.0.0.1:5000", "[::1]:5000", "[::ffff:127.0.0.1]:5000"] {
+            assert!(ici(local, &hote), "{local}");
+        }
+        assert!(!ici("192.168.1.40:5000", &hote));
+        assert!(!ici("[::ffff:192.168.1.40]:5000", &hote));
+        assert!(!ici("127.0.0.1:5000", &axum::http::HeaderMap::new()));
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

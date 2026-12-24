@@ -37,7 +37,11 @@ export function LigneNoyau(props: Props) {
   return (
     <>
       <LigneReglage
-        nom={<span data-no-translate>{nom}</span>}
+        nom={
+          <span data-no-translate title={`v${noyau.version} · ${noyau.core?.driver ?? ""}`}>
+            {nom}
+          </span>
+        }
         aide={
           <>
             <span className="lo-une-ligne" title={noyau.core?.api_url}>

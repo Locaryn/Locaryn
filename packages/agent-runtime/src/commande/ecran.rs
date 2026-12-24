@@ -25,6 +25,9 @@ struct Case {
     inverse: bool,
 }
 
+/// Au-delà, un nombre de séquence ne désigne plus rien à l'écran.
+const NOMBRE_MAX: usize = 9_999;
+
 const VIDE: Case = Case {
     lettre: ' ',
     inverse: false,
@@ -537,7 +540,8 @@ impl Ecran {
         }
         let nombres: Vec<usize> = params
             .split([';', ':'])
-            .map(|p| p.parse().unwrap_or(0))
+            // Un nombre démesuré ferait déborder les calculs de position.
+            .map(|p| p.parse().unwrap_or(0).min(NOMBRE_MAX))
             .collect();
         let brut = |i: usize| nombres.get(i).copied().unwrap_or(0);
         let n = brut(0).max(1);
@@ -831,6 +835,7 @@ mod tests {
                 i % 17,
                 (i * 7) % 23
             ));
+            e.ecrire(&format!("a\u{1b}[{0};{0}{l}", usize::MAX));
             let mut r = Repere::default();
             assert!(!e.suite(&mut r, &tel_quel).lignes.is_empty());
         }

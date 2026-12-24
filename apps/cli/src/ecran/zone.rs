@@ -16,7 +16,7 @@ use super::texte::{couper_ligne, envelopper};
 use crossterm::queue;
 use crossterm::style::{Attribute, Print, SetAttribute, SetForegroundColor};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use std::io::{self, Write};
 
 const DEBUT_IMAGE: &str = "\u{1b}[?2026h\u{1b}[?25l";
@@ -24,6 +24,10 @@ const FIN_IMAGE: &str = "\u{1b}[?2026l";
 const VIDER_L_ECRAN: &str = "\u{1b}[H\u{1b}[J";
 const EFFACER_SUITE: &str = "\u{1b}[J";
 const EFFACER_FIN_DE_LIGNE: &str = "\u{1b}[K";
+/// Descendre d'un rang, et faire défiler depuis le dernier. Pas un « \n » : la
+/// sortie standard couperait l'image là, et l'on verrait un instant le bas
+/// sans sa ligne d'état.
+const DEFILER: &str = "\u{1b}D";
 const MONTRER_LE_CURSEUR: &str = "\u{1b}[?25h";
 
 /// Les rangs que le bas occupe toujours : un vide, le cadre, l'état.
@@ -181,7 +185,7 @@ impl Zone {
         image.extend_from_slice(DEBUT_IMAGE.as_bytes());
         for (i, l) in suite.iter().enumerate() {
             if i >= rangs {
-                write!(image, "\u{1b}[{rangs};1H\r\n")?;
+                write!(image, "\u{1b}[{rangs};1H{DEFILER}")?;
             } else if self.ecran.get(i) == Some(l) {
                 continue;
             } else {
@@ -315,12 +319,16 @@ fn disposer(
     ecran
 }
 
-/// Une ligne écrite pour une fenêtre plus large se replie sans rien perdre.
+/// Une ligne écrite pour une fenêtre plus large se replie sous sa marge, sans
+/// rien perdre.
 fn plier(l: &Line<'static>, place: usize) -> Vec<Line<'static>> {
     if l.width() <= place {
         return vec![l.clone()];
     }
-    envelopper(&l.spans, place, Vec::new(), &[])
+    let texte = l.to_string();
+    let marge = texte.len() - texte.trim_start_matches(' ').len();
+    let marge = Span::raw(" ".repeat(marge.min(place / 2)));
+    envelopper(&l.spans, place, Vec::new(), &[marge])
 }
 
 /// Pousser dans l'historique les `rangs` premiers rangs de la fenêtre.
@@ -328,7 +336,7 @@ fn faire_sortir(image: &mut Vec<u8>, taille: Taille, rangs: usize) -> io::Result
     if rangs > 0 {
         write!(image, "\u{1b}[{};1H{EFFACER_SUITE}", rangs + 1)?;
         write!(image, "\u{1b}[{};1H", taille.rangs)?;
-        image.extend(std::iter::repeat_n(b'\n', rangs));
+        image.extend_from_slice(DEFILER.repeat(rangs).as_bytes());
     }
     Ok(())
 }
@@ -464,6 +472,16 @@ mod tests {
     }
 
     #[test]
+    fn une_image_part_d_un_seul_bloc() {
+        let mut e = Essai::nouveau(40, 12);
+        let mut octets = Vec::new();
+        e.zone
+            .peindre(&mut octets, numeros(1, 60), Image::default())
+            .expect("écriture en mémoire");
+        assert!(!octets.contains(&b'\n'));
+    }
+
+    #[test]
     fn une_longue_reprise_arrive_entiere_dans_l_historique() {
         let mut e = Essai::nouveau(40, 12);
         e.peindre(numeros(1, 900), &[], &CADRE);
@@ -520,10 +538,14 @@ mod tests {
     #[test]
     fn une_fenetre_plus_etroite_replie_sans_couper() {
         let mut e = Essai::nouveau(40, 12);
-        e.peindre(lignes(&["un deux trois quatre cinq six sept"]), &[], &CADRE);
+        e.peindre(
+            lignes(&["  un deux trois quatre cinq six sept"]),
+            &[],
+            &CADRE,
+        );
         e.retailler(20, 12);
         e.peindre(Vec::new(), &[], &CADRE);
-        assert_eq!(e.montre()[..2], ["un deux trois", "quatre cinq six"]);
+        assert_eq!(e.montre()[..2], ["  un deux trois", "  quatre cinq six"]);
         e.verifier_le_bas(&CADRE);
     }
 

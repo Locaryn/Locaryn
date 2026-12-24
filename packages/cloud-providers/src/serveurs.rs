@@ -181,6 +181,13 @@ pub async fn ajouter(
     empreinte_confirmee: Option<&str>,
 ) -> Result<ServeurModeles, String> {
     let url = normaliser(adresse)?;
+    if locaryn_config::reseau::en_clair_sur_le_reseau(&url) {
+        return Err(
+            "Adresse non chiffrée refusée : votre mot de passe y passerait en clair. \
+             Remplacez « http:// » par « https:// »."
+                .into(),
+        );
+    }
     let mut serveurs = lister(host.data_dir);
     if serveurs.iter().any(|s| s.url == url) {
         return Err("Ce PC est déjà dans la liste.".into());
@@ -269,6 +276,9 @@ pub async fn ajouter(
         .map_err(|e| format!("Connexion impossible : {}", chaine(&e)))?;
     if session.status() == reqwest::StatusCode::UNAUTHORIZED {
         return Err("Identifiant ou mot de passe incorrect pour ce serveur.".into());
+    }
+    if session.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err("Trop d'essais de connexion. Patientez avant de réessayer.".into());
     }
     if !session.status().is_success() {
         return Err(format!(

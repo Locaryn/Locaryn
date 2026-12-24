@@ -116,6 +116,8 @@ pub struct Rafale {
     lignes: bool,
     /// Un Entrée dont on ne sait pas encore s'il envoie.
     attente: bool,
+    /// La dernière touche en suivait une autre de tout près.
+    pub en_cours: bool,
 }
 
 /// Ce qu'une touche dit de la rafale en cours.
@@ -145,6 +147,7 @@ impl Rafale {
         let ligne_collee = std::mem::take(&mut self.attente);
         self.lignes = (self.lignes && suit) || ligne_collee;
         self.derniere = Some(maintenant);
+        self.en_cours = suit;
         Arrivee {
             nouvelle: !suit,
             ligne_collee,
@@ -251,7 +254,9 @@ mod tests {
     fn les_lignes_d_un_collage_n_envoient_jamais() {
         let (mut r, t0) = (Rafale::default(), Instant::now());
         assert!(r.touche(t0).nouvelle);
+        assert!(!r.en_cours);
         r.touche(ms(t0, 1));
+        assert!(r.en_cours);
         r.entree();
         assert!(r.touche(ms(t0, 2)).ligne_collee);
         r.touche(ms(t0, 3));

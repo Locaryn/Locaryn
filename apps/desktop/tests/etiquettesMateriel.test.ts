@@ -1,5 +1,5 @@
 // Étiquettes d'appareil des cartes de modèles, avec de faux catalogues.
-// Lancer : node --experimental-strip-types --test apps/desktop/tests/
+// Lancer : pnpm --dir apps/desktop test
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {

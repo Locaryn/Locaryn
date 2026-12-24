@@ -15,8 +15,23 @@ if (-not (Get-Command -Name "pnpm" -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
-Write-Host "[Locaryn] Building locaryn-daemon and locaryn CLI in release mode..." -ForegroundColor Cyan
-cargo build --release -p locaryn-daemon -p locaryn-cli
+# Là où cargo dépose ses binaires : `target`, sauf si CARGO_TARGET_DIR dit autre chose.
+$TargetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root "target" }
+
+# Les trois compagnons déclarés dans `bundle.externalBin` (tauri.conf.json).
+$Sidecars = @("locaryn-daemon", "locaryn", "locaryn-server")
+
+pnpm install
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+# Le service embarque l'interface pour navigateur (services/daemon/build.rs).
+Write-Host "[Locaryn] Building the web interface..." -ForegroundColor Cyan
+pnpm --dir apps/web build
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$env:LOCARYN_WEB_REQUIS = "1"
+
+Write-Host "[Locaryn] Building locaryn-daemon, locaryn CLI and locaryn-server in release mode..." -ForegroundColor Cyan
+cargo build --release -p locaryn-daemon -p locaryn-cli -p locaryn-server
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $BinariesDir = Join-Path $Root "apps\desktop\src-tauri\binaries"
@@ -24,21 +39,20 @@ $ServersDir = Join-Path $ReleaseDir "servers"
 New-Item -ItemType Directory -Path $BinariesDir -Force | Out-Null
 New-Item -ItemType Directory -Path $ServersDir -Force | Out-Null
 
-Copy-Item (Join-Path $Root "target\release\locaryn-daemon.exe") (Join-Path $BinariesDir "locaryn-daemon-x86_64-pc-windows-msvc.exe") -Force
-Copy-Item (Join-Path $Root "target\release\locaryn.exe") (Join-Path $BinariesDir "locaryn-x86_64-pc-windows-msvc.exe") -Force
-Copy-Item (Join-Path $Root "target\release\locaryn-daemon.exe") (Join-Path $ServersDir "locaryn-daemon.exe") -Force
-Copy-Item (Join-Path $Root "target\release\locaryn.exe") (Join-Path $ServersDir "locaryn.exe") -Force
+foreach ($Sidecar in $Sidecars) {
+    $Built = Join-Path $TargetDir "release\$Sidecar.exe"
+    Copy-Item $Built (Join-Path $BinariesDir "$Sidecar-x86_64-pc-windows-msvc.exe") -Force
+    Copy-Item $Built (Join-Path $ServersDir "$Sidecar.exe") -Force
+}
 
 Write-Host "[Locaryn] Building desktop app for Windows..." -ForegroundColor Cyan
 
 Push-Location (Join-Path $Root "apps\desktop")
-pnpm install
-if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
 pnpm tauri build --no-sign
 if ($LASTEXITCODE -ne 0) { Pop-Location; exit $LASTEXITCODE }
 Pop-Location
 
-$BundleDir = Join-Path $Root "target\release\bundle"
+$BundleDir = Join-Path $TargetDir "release\bundle"
 if (Test-Path $BundleDir) {
     Copy-Item "$BundleDir\*" $DesktopDir -Recurse -Force
     Write-Host "[Locaryn] Desktop bundles copied to $DesktopDir" -ForegroundColor Green

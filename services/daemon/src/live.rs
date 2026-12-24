@@ -96,10 +96,10 @@ pub fn publier(session: Uuid, ev: &StreamEvent) {
             }),
             StreamEvent::ToolOutput { call_id, text },
         ) if deja_a == call_id => locaryn_agent_runtime::commande::recoller(deja, text),
-        // Le résultat remplace la sortie en direct de son appel.
+        // Le résultat remplace la sortie en direct et la demande d'accord.
         (_, StreamEvent::ToolResult { call_id, .. }) => {
             direct.tampon.retain(
-                |e| !matches!(e, StreamEvent::ToolOutput { call_id: c, .. } if c == call_id),
+                |e| !matches!(e, StreamEvent::ToolApproval { call_id: c, .. } | StreamEvent::ToolOutput { call_id: c, .. } if c == call_id),
             );
             direct.tampon.push(ev.clone());
         }

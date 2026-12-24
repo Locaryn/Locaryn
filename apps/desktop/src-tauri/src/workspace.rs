@@ -439,6 +439,19 @@ fn lire_statut(sortie: &str) -> (Option<String>, Vec<Modification>) {
     (branche, fichiers)
 }
 
+/// La branche du dossier de la conversation, `None` hors d'un dépôt. Lecture
+/// seule : regarder une conversation ne crée jamais de dépôt chez la personne.
+#[tauri::command]
+pub async fn workspace_branche(
+    core: State<'_, Core>,
+    session_id: Uuid,
+) -> Result<Option<String>, String> {
+    let racine = racine(&core, session_id).await?;
+    let sortie = git(&racine, &["symbolic-ref", "--short", "--quiet", "HEAD"]).await?;
+    let branche = String::from_utf8_lossy(&sortie.stdout).trim().to_string();
+    Ok((sortie.status.success() && !branche.is_empty()).then_some(branche))
+}
+
 #[tauri::command]
 pub async fn workspace_changes(
     core: State<'_, Core>,
@@ -453,8 +466,9 @@ pub async fn workspace_changes(
         // dépôt » et restait vide quel que soit le travail du modèle. Créer
         // le dépôt fait fonctionner les deux onglets sans rien casser — le
         // modèle y écrira ses commits à partir de là.
-        // Sauf si la personne a coupé la création de dépôts dans les réglages.
-        let cree = locaryn_config::git::init_auto()
+        // Sauf si la personne a coupé la création de dépôts dans les réglages,
+        // ou si le dossier est trop large pour être suivi en entier.
+        let cree = locaryn_agent_runtime::git_suivi::creation_permise(&racine)
             && git(&racine, &["init"]).await?.status.success();
         if !cree {
             return Ok(Modifications {

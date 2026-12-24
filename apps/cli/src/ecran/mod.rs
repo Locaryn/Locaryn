@@ -16,7 +16,7 @@ mod commandes;
 pub mod composition;
 pub mod dialogue;
 mod direct;
-mod equipe;
+pub mod equipe;
 #[cfg(test)]
 mod essai;
 mod fichiers;
@@ -51,6 +51,7 @@ use saisie::Saisie;
 use service::{Avancement, Moteur, Nouvelle, Poste, Reprise};
 use std::collections::VecDeque;
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{self, UnboundedReceiver};
 use tokio::task::AbortHandle;
@@ -83,6 +84,8 @@ pub struct Depart {
     /// Celle que la ligne de commande impose, s'il y en a une.
     pub permission_demandee: Option<TrustLevel>,
     pub reprise: Option<Reprise>,
+    /// Accepter les outils sans demander, sauf hors du projet.
+    pub accepte: bool,
     /// Un premier message, donné sur la ligne de commande.
     pub message: Option<String>,
 }
@@ -91,6 +94,8 @@ pub struct Depart {
 struct EnFile {
     id: String,
     texte: String,
+    /// Remis au service : lui seul sait si le modèle l'a lu.
+    remis: bool,
 }
 
 /// Une commande que le modèle a laissée ouverte.
@@ -107,6 +112,7 @@ struct App {
     projet: String,
     dossier: String,
     agentic: bool,
+    accepte: bool,
     session: Option<String>,
     modele: Option<String>,
     permission: Option<TrustLevel>,
@@ -154,6 +160,8 @@ struct App {
     quitter: Option<Instant>,
     regard: Instant,
     mesure: Instant,
+    /// L'absence de modèle a été dite.
+    conseille: bool,
     /// L'écran est à vider avant la prochaine image.
     effacement: bool,
     /// La fenêtre vient de changer de taille.
@@ -174,6 +182,7 @@ impl App {
             projet: depart.projet.clone(),
             dossier: depart.dossier.clone(),
             agentic: depart.agentic,
+            accepte: depart.accepte,
             session: None,
             modele: None,
             permission: None,
@@ -211,6 +220,7 @@ impl App {
             quitter: None,
             regard: Instant::now(),
             mesure: Instant::now(),
+            conseille: false,
             effacement: false,
             retaille: None,
             remplissage: false,
@@ -326,17 +336,58 @@ impl Terminal {
             std::io::ErrorKind::Unsupported => Ok(()),
             _ => Err(e),
         })?;
+        dire_les_paniques_au_propre();
         Ok(Self)
     }
 }
 
 impl Drop for Terminal {
     fn drop(&mut self) {
-        let mut sortie = std::io::stdout();
-        // Le programme s'arrête : rien d'utile à faire d'un terminal disparu.
-        let _ = sortie.write_all(b"\x1b[?2004l\x1b[?25h");
-        let _ = sortie.flush();
-        let _ = terminal::disable_raw_mode();
+        remettre_le_terminal();
+    }
+}
+
+fn remettre_le_terminal() {
+    let mut sortie = std::io::stdout();
+    // Le programme s'arrête : rien d'utile à faire d'un terminal disparu.
+    let _ = quitter_la_vue(&mut sortie);
+    let _ = sortie.write_all(b"\x1b[?2004l\x1b[?25h");
+    let _ = sortie.flush();
+    let _ = terminal::disable_raw_mode();
+}
+
+/// Le message d'une panique s'écrit avant tout `Drop` : dans l'écran de
+/// rechange, il disparaîtrait avec lui.
+fn dire_les_paniques_au_propre() {
+    let suite = std::panic::take_hook();
+    let principal = std::thread::current().id();
+    std::panic::set_hook(Box::new(move |panique| {
+        // Une tâche qui panique n'arrête pas l'interface.
+        if std::thread::current().id() == principal {
+            remettre_le_terminal();
+            // Sous la saisie, sur une fin d'écran propre.
+            let mut sortie = std::io::stdout();
+            let _ = sortie.write_all(b"\r\n\x1b[J");
+            let _ = sortie.flush();
+        }
+        suite(panique);
+    }));
+}
+
+/// L'écran de rechange est-il montré ? Hors de [`Toile`] : une panique doit
+/// pouvoir le quitter.
+static VUE_MONTREE: AtomicBool = AtomicBool::new(false);
+
+fn entrer_dans_la_vue(sortie: &mut impl Write) -> std::io::Result<()> {
+    VUE_MONTREE.store(true, Ordering::Relaxed);
+    sortie.write_all(b"\x1b[?1049h")
+}
+
+/// Revenir à l'écran ordinaire, si on l'avait quitté.
+fn quitter_la_vue(sortie: &mut impl Write) -> std::io::Result<()> {
+    match VUE_MONTREE.swap(false, Ordering::Relaxed) {
+        true => sortie.write_all(b"\x1b[?1049l"),
+        false => Ok(()),
     }
 }
 
@@ -365,7 +416,7 @@ impl Toile {
         }
         if app.vue.is_some() {
             if self.vue.is_none() {
-                sortie.write_all(b"\x1b[?1049h")?;
+                entrer_dans_la_vue(&mut sortie)?;
             }
             let zone = match self.vue.take().filter(|z| z.taille() == app.taille()) {
                 Some(zone) => zone,
@@ -376,9 +427,8 @@ impl Toile {
                 .insert(zone)
                 .peindre(&mut sortie, Vec::new(), app.composer_la_vue());
         }
-        if self.vue.take().is_some() {
-            sortie.write_all(b"\x1b[?1049l")?;
-        }
+        self.vue = None;
+        quitter_la_vue(&mut sortie)?;
         if self.bas.taille() != app.taille() {
             self.bas
                 .retailler(&mut sortie, app.taille(), rang_du_curseur())?;
@@ -402,9 +452,8 @@ impl Toile {
     /// Rendre le terminal tel qu'une commande ordinaire le laisserait.
     fn rendre(&mut self) -> std::io::Result<()> {
         let mut sortie = std::io::stdout();
-        if self.vue.take().is_some() {
-            sortie.write_all(b"\x1b[?1049l")?;
-        }
+        self.vue = None;
+        quitter_la_vue(&mut sortie)?;
         self.bas.rendre(&mut sortie)
     }
 }
@@ -485,7 +534,7 @@ fn lire_le_clavier(app: &mut App, toile: &mut Toile, premier: Event) -> anyhow::
     while let Some(evenement) = suivant {
         touches += 1;
         match evenement {
-            Event::Key(t) => app.toucher(t, toile)?,
+            Event::Key(t) => app.toucher(t, Instant::now(), toile)?,
             Event::Paste(texte) => app.coller(&texte),
             Event::Resize(..) => {
                 app.mesurer();
@@ -498,5 +547,23 @@ fn lire_le_clavier(app: &mut App, toile: &mut Toile, premier: Event) -> anyhow::
             false => None,
         };
     }
-    Ok(touches <= 3)
+    // Une image par touche ralentirait un collage que la console livre au
+    // compte-gouttes.
+    Ok(touches <= 3 && !app.rafale.en_cours)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l_ecran_de_rechange_se_quitte_une_seule_fois() {
+        let mut sortie = Vec::new();
+        quitter_la_vue(&mut sortie).expect("écriture en mémoire");
+        assert!(sortie.is_empty());
+        entrer_dans_la_vue(&mut sortie).expect("écriture en mémoire");
+        quitter_la_vue(&mut sortie).expect("écriture en mémoire");
+        quitter_la_vue(&mut sortie).expect("écriture en mémoire");
+        assert_eq!(sortie, b"\x1b[?1049h\x1b[?1049l");
+    }
 }

@@ -97,6 +97,15 @@
   color: var(--text-faint);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.locaryn-chat-log[data-erreur] {
+  color: var(--text-muted);
+}
+.locaryn-chat-log[data-erreur] > svg {
+  margin-right: 8px;
+  vertical-align: -3px;
+  color: var(--danger);
 }
 .locaryn-chat-column {
   display: flex;

@@ -60,7 +60,7 @@ async fn lancer(cli: options::Cli) -> anyhow::Result<()> {
         connexion::assurer(&poste).await?;
     }
     match cli.cmd {
-        Some(cmd) => sous::executer(cmd, poste).await,
+        Some(cmd) => sous::executer(cmd, poste, cli.conversation).await,
         None => conversation::ouvrir(poste, cli.conversation, true).await,
     }
 }

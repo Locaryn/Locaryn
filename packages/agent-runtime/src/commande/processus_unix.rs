@@ -53,12 +53,51 @@ fn membres(pid: u32) -> Vec<arbre::Repere> {
     photo
         .processes()
         .iter()
+        // Un fil d'exécution n'est pas un programme de plus (Linux les liste).
+        .filter(|(_, p)| p.thread_kind().is_none())
         .filter(|(_, p)| p.session_id().map(|s| s.as_u32()) == Some(pid))
         .map(|(membre, p)| arbre::Repere {
             pid: membre.as_u32(),
             debut: p.start_time(),
         })
         .collect()
+}
+
+/// Ces processus, moins les applications à fenêtre et ce qu'elles ont lancé.
+fn sans_les_applications(cibles: Vec<arbre::Repere>) -> Vec<arbre::Repere> {
+    let fenetres: Vec<u32> = cibles
+        .iter()
+        .map(|r| r.pid)
+        .filter(|pid| a_une_fenetre(*pid))
+        .collect();
+    if fenetres.is_empty() {
+        return cibles;
+    }
+    let a_elles = arbre::descendants_dans(&arbre::photographier(), &fenetres);
+    cibles
+        .into_iter()
+        .filter(|r| !fenetres.contains(&r.pid) && !a_elles.contains(r))
+        .collect()
+}
+
+/// Une application à fenêtre a chargé de quoi parler à l'écran. Seul Linux se
+/// lit ainsi ; sous macOS, `open` confie l'application au système, hors d'ici.
+fn a_une_fenetre(pid: u32) -> bool {
+    const ECRANS: [&str; 3] = ["/libwayland-client.so", "/libX11.so", "/libxcb.so"];
+    std::fs::read_to_string(format!("/proc/{pid}/maps"))
+        .is_ok_and(|charges| ECRANS.iter().any(|e| charges.contains(e)))
+        && !arbre::est_sans_fenetre(pid)
+}
+
+impl Session {
+    fn cibles(&self) -> Vec<arbre::Repere> {
+        if self.pid == 0 {
+            return Vec::new();
+        }
+        let mut cibles = arbre::descendants(self.pid);
+        cibles.extend(membres(self.pid));
+        cibles
+    }
 }
 
 impl Processus for Session {
@@ -79,11 +118,12 @@ impl Processus for Session {
     }
 
     fn tuer(&self) {
-        if self.pid != 0 {
-            let mut cibles = arbre::descendants(self.pid);
-            cibles.extend(membres(self.pid));
-            arbre::tuer(&cibles);
-        }
+        arbre::tuer(&self.cibles());
+        self.fermer();
+    }
+
+    fn quitter(&self) {
+        arbre::tuer(&sans_les_applications(self.cibles()));
         self.fermer();
     }
 }
@@ -124,6 +164,16 @@ impl Processus for Tubes {
     fn fermer(&self) {}
 
     fn tuer(&self) {
+        arbre::tuer(&self.cibles());
+    }
+
+    fn quitter(&self) {
+        arbre::tuer(&sans_les_applications(self.cibles()));
+    }
+}
+
+impl Tubes {
+    fn cibles(&self) -> Vec<arbre::Repere> {
         let photo = arbre::photographier();
         let mut cibles = arbre::descendants_dans(&photo, &[self.pid]);
         cibles.extend(
@@ -136,6 +186,6 @@ impl Processus for Tubes {
                     debut: p.start_time(),
                 }),
         );
-        arbre::tuer(&cibles);
+        cibles
     }
 }

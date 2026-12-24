@@ -1583,9 +1583,6 @@ mod tests {
         assert_eq!(tronquer("court", 50), "court");
     }
 
-    /// Un serveur qui écrit beaucoup sur sa sortie d'erreur doit pouvoir
-    /// continuer : sans lecture, il se bloquait sur un tube plein (#129).
-    #[cfg(unix)]
     /// Le serveur des deux essais plus bas : ce même programme de test, relancé
     /// pour ce seul cas. Il ne répond à un appel qu'une fois le précédent
     /// annulé, et dit alors lequel l'a été.
@@ -1652,6 +1649,9 @@ mod tests {
         client.shutdown().await.unwrap();
     }
 
+    /// Un serveur qui écrit beaucoup sur sa sortie d'erreur doit pouvoir
+    /// continuer : sans lecture, il se bloquait sur un tube plein (#129).
+    #[cfg(unix)]
     #[tokio::test]
     async fn une_sortie_d_erreur_bavarde_ne_bloque_pas_le_serveur() {
         use tokio::io::AsyncReadExt;

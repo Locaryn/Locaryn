@@ -72,6 +72,7 @@ pub async fn installer(etape: &(dyn Fn(&str) + Send + Sync)) -> Result<(), Super
     let uv = installer_uv(&racine).await?;
 
     etape("Installation de Python…");
+    vider_l_environnement(&racine)?;
     let venv = racine.join("venv");
     lancer(
         std::process::Command::new(&uv)
@@ -94,6 +95,19 @@ pub async fn installer(etape: &(dyn Fn(&str) + Send + Sync)) -> Result<(), Super
     ecrire_manifeste()?;
     etape("MLX est prêt.");
     Ok(())
+}
+
+/// Repartir de zéro : `uv venv` refuse un dossier déjà là, et un essai
+/// interrompu en laisse un, parfois trop incomplet pour que `--clear`
+/// l'accepte. La marque part d'abord : un nouvel essai interrompu à son tour
+/// ne doit pas passer pour une installation finie.
+fn vider_l_environnement(racine: &Path) -> std::io::Result<()> {
+    let absent_ou_retire = |r: std::io::Result<()>| match r {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        r => r,
+    };
+    absent_ou_retire(std::fs::remove_file(racine.join(".installe")))?;
+    absent_ou_retire(std::fs::remove_dir_all(racine.join("venv")))
 }
 
 async fn installer_uv(racine: &Path) -> Result<PathBuf, SupervisorError> {
@@ -313,6 +327,19 @@ pub fn conseilles(memoire_gpu_go: f64) -> Vec<ModeleConseille> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn un_essai_interrompu_ne_bloque_pas_le_suivant() {
+        let racine = std::env::temp_dir().join(format!("locaryn-mlx-{}", std::process::id()));
+        std::fs::create_dir_all(racine.join("venv").join("bin")).unwrap();
+        std::fs::create_dir_all(racine.join("uv")).unwrap();
+        std::fs::write(racine.join(".installe"), "0.1").unwrap();
+        vider_l_environnement(&racine).unwrap();
+        assert!(!racine.join("venv").exists() && !racine.join(".installe").exists());
+        assert!(racine.join("uv").is_dir(), "l'installateur est gardé");
+        vider_l_environnement(&racine).expect("rien à retirer n'est pas une erreur");
+        std::fs::remove_dir_all(&racine).unwrap();
+    }
 
     #[test]
     fn un_mac_de_16_go_se_voit_conseiller_un_modele_qui_tient() {

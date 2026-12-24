@@ -410,21 +410,17 @@ mod tests {
     #[test]
     fn une_reflexion_jamais_fermee_ne_donne_ni_titre_ni_fait() {
         // Le modèle a épuisé ses jetons à réfléchir : il n'y a pas de réponse.
-        assert!(
-            nettoyer(
-                "<think>
+        assert!(nettoyer(
+            "<think>
 Okay, l'utilisateur demande"
-            )
-            .is_none()
-        );
-        assert!(
-            super::lire_faits(
-                "<think>
+        )
+        .is_none());
+        assert!(super::lire_faits(
+            "<think>
 - il hésite
 - il compare"
-            )
-            .is_empty()
-        );
+        )
+        .is_empty());
         assert_eq!(super::lire_le_numero("<think>Hmm, 1 ou 3", 3), None);
     }
 
@@ -856,7 +852,7 @@ pub fn lire_actions(brut: &str) -> Vec<MemoryAction> {
 
 #[cfg(test)]
 mod profil_tests {
-    use super::{Fait, lire_faits, lire_le_numero};
+    use super::{lire_faits, lire_le_numero, Fait};
 
     #[test]
     fn les_faits_bien_formes_sont_gardes() {
@@ -955,7 +951,7 @@ mod profil_tests {
 
 #[cfg(test)]
 mod memory_command_tests {
-    use super::{MemoryAction, lire_actions};
+    use super::{lire_actions, MemoryAction};
 
     #[test]
     fn oublie_reconnait_un_identifiant_seul() {

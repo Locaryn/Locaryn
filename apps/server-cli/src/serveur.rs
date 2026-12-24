@@ -216,11 +216,16 @@ fn tuer(pid: u32) -> bool {
 
 pub async fn arreter() -> Result<String> {
     let port = port();
-    let pid = pid_enregistre().or_else(|| pid_a_l_ecoute(port));
+    let pid = pid_enregistre()
+        .into_iter()
+        .chain(pid_a_l_ecoute(port))
+        .find(|pid| locaryn_mcp::arbre::est_le_service(*pid));
     let _ = std::fs::remove_file(fichier_pid());
     let Some(pid) = pid else {
         return Ok(if ecoute(port) {
-            format!("Le port {port} est occupé, mais par quel processus : impossible de le savoir.")
+            format!(
+                "Le port {port} est occupé, mais pas par le service Locaryn : rien n'a été arrêté."
+            )
         } else {
             "Le service n'est pas en marche.".to_string()
         });

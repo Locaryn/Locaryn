@@ -125,7 +125,7 @@ function Accueil({ projet, onIdee }: { projet: string | null; onIdee: (t: string
 /** L'accord à demander maintenant : celui de la réponse, sinon d'un sous-agent. */
 function prochainAccord({ accords, equipe }: EtatFil) {
   if (accords[0]) return { demande: accords[0] };
-  for (const { nom, accord } of equipe) if (accord) return { demande: accord, agent: nom };
+  for (const agent of equipe) if (agent.accord) return { demande: agent.accord, agent };
   return null;
 }
 
@@ -210,9 +210,12 @@ export function Conversation({ id, projet, onCreee, onModeles }: Props) {
       <div className="locaryn-composer">
         {id && accord && (
           <Accord
-            key={accord.demande.call_id}
-            {...accord}
-            onRepondre={(oui, portee) => void accorder(id, accord.demande, oui, portee)}
+            key={`${accord.agent?.id}:${accord.demande.call_id}`}
+            demande={accord.demande}
+            agent={accord.agent?.nom}
+            onRepondre={(oui, portee) =>
+              void accorder(id, accord.demande, oui, portee, accord.agent?.id)
+            }
           />
         )}
         {id && !accord && (

@@ -93,25 +93,6 @@ export function isCloudOnlyFamily(f: ModelFamily): boolean {
   return f.variants.length > 0 && f.variants.every((v) => v.quants.includes("cloud"));
 }
 
-// ── TTS Capabilities ───────────────────────────────────────────────────────
-
-/** What a TTS model can do. Every flag gates a UI section. */
-export interface TTSCapabilities {
-  /** Upload a reference audio sample to clone a voice (zero-shot). */
-  cloning: boolean;
-  /** Generate a voice from a text description/prompt. */
-  voiceDesign: boolean;
-  /** The model exposes fine-grained control sliders (pitch, speed, energy). */
-  expressiveness: boolean;
-  /** Whether the model outputs audio in real-time chunks. */
-  streaming: boolean;
-  /** Specific languages supported (empty = unknown, ["all"] = multilingual). */
-  languages: string[];
-  /** Runtime format: "onnx" = single-file, "repo" = full HF repo,
-   *  "gguf" = quantized single-file, "torch" = .pth checkpoint. */
-  format: "onnx" | "repo" | "gguf" | "torch" | "unknown";
-}
-
 // ── Model classification ───────────────────────────────────────────────
 
 /** All possible types a model can be. Components use this to filter pickers. */

@@ -120,7 +120,11 @@ fn ligne_de_texte(source: &str, colonnes: usize) -> Vec<Line<'static>> {
         let cite = [Span::styled(brut(cite.trim_start()), style_doux())];
         return envelopper(&cite, colonnes, marge.to_vec(), &suite);
     }
-    let retrait = (source.len() - t.len()).min(8);
+    // Un espace seul vient de la coupe des jetons, pas d'un retrait voulu.
+    let retrait = match source.len() - t.len() {
+        0 | 1 => 0,
+        n => n.min(8),
+    };
     let (puce, corps) = puce(t);
     let tete = vec![
         simple(format!("{MARGE}{}", " ".repeat(retrait))),

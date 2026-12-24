@@ -87,7 +87,7 @@ function LanguageStep({ tx }: { tx: Texts }) {
             selected={langue === l.id}
             onClick={() => setLang(l.id)}
             icon="translate"
-            title={`${l.flag}  ${l.label}`}
+            title={l.label}
           />
         ))}
       </div>

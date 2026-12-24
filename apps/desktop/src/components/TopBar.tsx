@@ -15,6 +15,8 @@ type Props = {
   /** Le titre de la conversation ou de l'écran ouvert. */
   titre: string;
   sessionId: string | null;
+  /** Une conversation libre a son propre dépôt, que personne n'a demandé. */
+  dansUnProjet: boolean;
   mode: ConnectionMode;
   demo: boolean;
   provider: ProviderSummary | null;
@@ -106,7 +108,7 @@ function BoutonEspace({ ouvert, onClick }: { ouvert: boolean; onClick: () => voi
 export function TopBar(props: Props) {
   const { chat, titre, demo, mode, provider, replie, espaceOuvert } = props;
   const simple = useSimpleUi();
-  const branche = useBranche(props.sessionId, chat && !simple);
+  const branche = useBranche(props.sessionId, chat && !simple && props.dansUnProjet);
   const [activite, setActivite] = useState(false);
   const [probleme, setProbleme] = useState(false);
 

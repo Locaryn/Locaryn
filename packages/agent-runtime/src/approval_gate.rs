@@ -229,6 +229,9 @@ impl GateBureau {
 #[async_trait::async_trait]
 impl ApprovalGate for GateBureau {
     async fn already_allowed(&self, req: &ApprovalRequest) -> bool {
+        if req.a_chaque_fois {
+            return false;
+        }
         let etat = self.etat.lock().await;
         etat.session.contains(&req.tool)
             || etat
@@ -252,13 +255,9 @@ impl ApprovalGate for GateBureau {
 
     async fn request(&self, req: ApprovalRequest) -> ApprovalOutcome {
         // Déjà accordé plus tôt ? On ne redemande pas.
-        {
-            let projet = req.project_id.to_string();
-            let etat = self.etat.lock().await;
-            if etat.session.contains(&req.tool) || etat.durables.autorise(&req.tool, &projet) {
-                tracing::debug!(tool = %req.tool, "accord déjà donné, pas de question");
-                return ApprovalOutcome::Allow;
-            }
+        if self.already_allowed(&req).await {
+            tracing::debug!(tool = %req.tool, "accord déjà donné, pas de question");
+            return ApprovalOutcome::Allow;
         }
 
         let (tx, rx) = oneshot::channel();
@@ -311,6 +310,7 @@ mod tests {
             diff: None,
             is_remote: false,
             project_id: uuid::Uuid::nil(),
+            a_chaque_fois: false,
         }
     }
 
@@ -341,6 +341,22 @@ mod tests {
 
         assert!(gate.already_allowed(&demande("c2", "ssh_exec")).await);
         assert!(!gate.already_allowed(&demande("c3", "write_file")).await);
+    }
+
+    /// Un « toujours » accordé à l'outil ne répond pas à la place de la
+    /// personne pour une commande qui écrit hors du projet.
+    #[tokio::test]
+    async fn une_demande_a_chaque_fois_attend_malgre_un_accord() {
+        let gate = GateBureau::pour_test(Duration::from_millis(50));
+        gate.etat.lock().await.session.insert("run_command".into());
+        assert!(gate
+            .request(demande("c1", "run_command"))
+            .await
+            .is_allowed());
+        let mut dehors = demande("c2", "run_command");
+        dehors.a_chaque_fois = true;
+        assert!(!gate.already_allowed(&dehors).await);
+        assert!(!gate.request(dehors).await.is_allowed());
     }
 
     /// Le cas nominal : la réponse débloque l'appel qui attendait.

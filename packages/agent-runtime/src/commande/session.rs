@@ -4,7 +4,9 @@ use super::ecran::{Ecran, Repere};
 use super::etapes::Etapes;
 use super::invite::{reconnaitre, Attente, Vue};
 use super::processus::{lancer, Lance, Lancement, Processus, COLONNES, RANGS};
+use crate::tools::Lieu;
 use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
@@ -43,6 +45,8 @@ pub(super) struct Interieur {
     pub repondu: bool,
     /// Un appel d'outil attend cette commande en ce moment.
     pub suivie: bool,
+    /// Où se trouve le shell, si c'en est un, d'après ce qu'on lui a tapé.
+    pub lieu: Lieu,
     vu: Instant,
     /// Le dernier envoi, tant que rien n'est venu depuis.
     sans_reaction: Option<Instant>,
@@ -59,6 +63,7 @@ pub struct Session {
     pub conversation: uuid::Uuid,
     pub commande: String,
     pub debut: Instant,
+    projet: PathBuf,
     interieur: Mutex<Interieur>,
     ecriture: Mutex<Box<dyn Write + Send>>,
     processus: Box<dyn Processus>,
@@ -71,6 +76,7 @@ impl Session {
         id: String,
         conversation: uuid::Uuid,
         commande: &str,
+        projet: &Path,
         lancement: &Lancement,
     ) -> Result<Arc<Self>, String> {
         let Lance {
@@ -84,6 +90,7 @@ impl Session {
             conversation,
             commande: commande.to_string(),
             debut: Instant::now(),
+            projet: projet.to_path_buf(),
             interieur: Mutex::new(Interieur {
                 ecran: Ecran::nouveau(COLONNES.into(), RANGS.into(), !terminal),
                 etapes: Etapes::default(),
@@ -91,6 +98,7 @@ impl Session {
                 rendue: None,
                 repondu: false,
                 suivie: false,
+                lieu: Lieu::au_projet(projet),
                 vu: Instant::now(),
                 sans_reaction: None,
                 code: None,
@@ -103,6 +111,7 @@ impl Session {
             terminal,
             reveil: Notify::new(),
         });
+        session.suivre_le_shell(commande);
         for lecture in lectures {
             let s = session.clone();
             std::thread::spawn(move || s.lire(lecture));
@@ -110,6 +119,11 @@ impl Session {
         let s = session.clone();
         std::thread::spawn(move || s.guetter_la_fin());
         Ok(session)
+    }
+
+    /// Un `cd` tapé dans un shell ouvert déplace ce qui s'y tapera ensuite.
+    pub(super) fn suivre_le_shell(&self, tape: &str) {
+        crate::tools::suivre_le_shell(tape, &self.projet, &mut self.interieur().lieu);
     }
 
     pub(super) fn interieur(&self) -> MutexGuard<'_, Interieur> {
@@ -247,5 +261,10 @@ impl Session {
 
     pub(super) fn tuer(&self) {
         self.processus.tuer();
+    }
+
+    /// Arrêter sans que la personne l'ait demandé pour cette commande.
+    pub(super) fn quitter(&self) {
+        self.processus.quitter();
     }
 }

@@ -7,7 +7,7 @@
 //! dans un fichier temporaire à la bonne extension et l'interprète du langage
 //! le lit directement.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Ce qu'il faut pour exécuter un langage : l'extension du fichier, puis le
 /// programme et ses arguments, le chemin du fichier venant à la suite.
@@ -113,7 +113,7 @@ pub fn ligne_de_terminal(
 
 /// Supprimer les extraits d'il y a plus d'un jour : le terminal les lit et ne
 /// les rend pas, ils s'accumulaient dans le dossier temporaire.
-fn nettoyer_anciens(dossier: &std::path::Path) {
+fn nettoyer_anciens(dossier: &Path) {
     let limite = std::time::Duration::from_secs(24 * 3600);
     let Ok(entrees) = std::fs::read_dir(dossier) else {
         return;
@@ -136,9 +136,16 @@ fn nettoyer_anciens(dossier: &std::path::Path) {
 /// Un fichier temporaire pour ce bloc, dans le dossier temporaire de
 /// l'application (sur le volume des données, pas sur le disque système).
 pub fn fichier_temporaire(extension: &str, code: &str) -> std::io::Result<PathBuf> {
-    let dossier = locaryn_config::ensure_temp_dir().join("extraits");
-    std::fs::create_dir_all(&dossier)?;
-    nettoyer_anciens(&dossier);
+    ecrire_extrait(
+        &locaryn_config::ensure_temp_dir().join("extraits"),
+        extension,
+        code,
+    )
+}
+
+fn ecrire_extrait(dossier: &Path, extension: &str, code: &str) -> std::io::Result<PathBuf> {
+    std::fs::create_dir_all(dossier)?;
+    nettoyer_anciens(dossier);
     let chemin = dossier.join(format!(
         "extrait_{}.{extension}",
         uuid::Uuid::new_v4().simple()
@@ -193,9 +200,10 @@ mod tests {
 
     #[test]
     fn un_extrait_va_dans_un_fichier_a_la_bonne_extension() {
-        let f = fichier_temporaire("py", "print('é')").unwrap();
+        let dossier = std::env::temp_dir().join(format!("locaryn-extraits-{}", std::process::id()));
+        let f = ecrire_extrait(&dossier, "py", "print('é')").unwrap();
         assert_eq!(f.extension().and_then(|e| e.to_str()), Some("py"));
         assert_eq!(std::fs::read_to_string(&f).unwrap(), "print('é')");
-        let _ = std::fs::remove_file(f);
+        std::fs::remove_dir_all(&dossier).unwrap();
     }
 }

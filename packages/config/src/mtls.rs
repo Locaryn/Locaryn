@@ -13,8 +13,12 @@
 //! **Deliberately opt-in.** Enabling it stops every existing client until each
 //! has a certificate — a decision, never a surprise from an update.
 
+use crate::fichier_prive;
 use anyhow::Context;
 use std::path::{Path, PathBuf};
+
+/// Le nom que porte l'autorité qu'un serveur se crée.
+pub const NOM_DE_L_AUTORITE: &str = "Locaryn local CA";
 
 /// Files making up the local certificate authority.
 pub struct Authority {
@@ -71,7 +75,7 @@ pub fn authority(data_dir: &Path) -> anyhow::Result<Authority> {
     params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Constrained(0));
     params.distinguished_name = {
         let mut dn = rcgen::DistinguishedName::new();
-        dn.push(rcgen::DnType::CommonName, "Locaryn local CA");
+        dn.push(rcgen::DnType::CommonName, NOM_DE_L_AUTORITE);
         dn.push(rcgen::DnType::OrganizationName, "Locaryn");
         dn
     };
@@ -88,8 +92,7 @@ pub fn authority(data_dir: &Path) -> anyhow::Result<Authority> {
 
     let (cert_pem, key_pem) = (cert.pem(), key.serialize_pem());
     std::fs::write(&cert_path, &cert_pem).context("écriture du certificat d'autorité")?;
-    std::fs::write(&key_path, &key_pem).context("écriture de la clé d'autorité")?;
-    restrict(&key_path);
+    fichier_prive::ecrire(&key_path, &key_pem).context("écriture de la clé d'autorité")?;
     tracing::info!(path = %cert_path.display(), "autorité de certification créée");
 
     Ok(Authority { cert_pem, key_pem })
@@ -139,51 +142,13 @@ pub fn issue_client(data_dir: &Path, name: &str, days: u32) -> anyhow::Result<Cl
 
     let bundle = format!("{}{}", cert.pem(), key.serialize_pem());
     let path = client_cert_path(data_dir, name);
-    std::fs::create_dir_all(path.parent().unwrap()).context("création du dossier clients")?;
-    // Sous Windows, `restrict` laisse le précédent en lecture seule : le
-    // réémettre (un appareil qui redemande le sien) échouait à l'écriture.
-    rendre_inscriptible(&path);
-    std::fs::write(&path, &bundle).context("écriture du certificat client")?;
-    restrict(&path);
+    fichier_prive::ecrire(&path, &bundle).context("écriture du certificat client")?;
 
     Ok(ClientCredential {
         path,
         bundle_pem: bundle,
         ca_pem: ca.cert_pem,
     })
-}
-
-/// Lever la lecture seule d'un fichier existant, avant de le remplacer.
-fn rendre_inscriptible(path: &Path) {
-    #[cfg(windows)]
-    if let Ok(md) = std::fs::metadata(path) {
-        let mut p = md.permissions();
-        if p.readonly() {
-            #[allow(clippy::permissions_set_readonly_false)]
-            p.set_readonly(false);
-            if let Err(e) = std::fs::set_permissions(path, p) {
-                tracing::warn!(erreur = %e, ?path, "certificat client verrouillé");
-            }
-        }
-    }
-    #[cfg(not(windows))]
-    let _ = path;
-}
-
-fn restrict(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-    }
-    #[cfg(windows)]
-    {
-        if let Ok(md) = std::fs::metadata(path) {
-            let mut p = md.permissions();
-            p.set_readonly(true);
-            let _ = std::fs::set_permissions(path, p);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -206,6 +171,44 @@ mod tests {
             "{noms}"
         );
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    /// Une version antérieure a écrit la liste des noms à côté d'un certificat
+    /// qui ne les portait pas : toute connexion vérifiée échouait ensuite.
+    #[test]
+    fn le_certificat_fait_foi_et_non_la_liste_de_noms() {
+        let d = scratch("noms-faux");
+        let (cert, cle) = issue_server(&d, vec!["localhost".into(), "10.0.0.2".into()]).unwrap();
+        let (chemin_cert, chemin_cle) = server_cert_paths(&d);
+        std::fs::write(&chemin_cert, &cert).unwrap();
+        std::fs::write(&chemin_cle, &cle).unwrap();
+        let liste = d.join("tls").join("server-names.txt");
+        std::fs::write(&liste, "localhost\n10.0.0.9\npc.local").unwrap();
+        let demandes = || {
+            vec![
+                "localhost".to_string(),
+                "10.0.0.9".into(),
+                "pc.local".into(),
+            ]
+        };
+
+        ensure_server_cert(&d, demandes()).unwrap();
+        let neuf = std::fs::read_to_string(&chemin_cert).unwrap();
+        assert_ne!(neuf, cert, "10.0.0.9 n'était pas couverte");
+        let der = pem_blocks(&neuf, "CERTIFICATE").remove(0);
+        for nom in demandes() {
+            assert!(couvre(&der, &nom), "{nom}");
+        }
+        assert!(!couvre(&der, "10.0.0.8") && !couvre(&der, "autre.local"));
+        ensure_server_cert(&d, demandes()).unwrap();
+        assert_eq!(std::fs::read_to_string(&chemin_cert).unwrap(), neuf);
+
+        // Sans liste, un simple nom en plus ne change pas un certificat que des
+        // clients épinglent ; une adresse, si.
+        std::fs::remove_file(&liste).unwrap();
+        ensure_server_cert(&d, vec!["localhost".into(), "pc2.local".into()]).unwrap();
+        assert_eq!(std::fs::read_to_string(&chemin_cert).unwrap(), neuf);
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     use super::*;
@@ -248,12 +251,6 @@ mod tests {
             a.bundle_pem, b.bundle_pem,
             "une nouvelle clé à chaque émission"
         );
-        let _ = std::fs::metadata(&b.path).map(|m| {
-            let mut p = m.permissions();
-            #[allow(clippy::permissions_set_readonly_false)]
-            p.set_readonly(false);
-            std::fs::set_permissions(&b.path, p)
-        });
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -347,6 +344,23 @@ pub fn server_cert_paths(data_dir: &Path) -> (PathBuf, PathBuf) {
     (dir.join("server-cert.pem"), dir.join("server-key.pem"))
 }
 
+/// Le certificat vaut-il pour ce nom ou cette adresse ?
+///
+/// Lu dans ses octets : un nom y figure en `dNSName` (0x82), une adresse en
+/// `iPAddress` (0x87), chacun précédé de sa longueur.
+fn couvre(der: &[u8], nom: &str) -> bool {
+    let (etiquette, valeur) = match nom.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => (0x87, ip.octets().to_vec()),
+        Ok(std::net::IpAddr::V6(ip)) => (0x87, ip.octets().to_vec()),
+        Err(_) => (0x82, nom.as_bytes().to_vec()),
+    };
+    let Ok(longueur) = u8::try_from(valeur.len()) else {
+        return false;
+    };
+    let motif: Vec<u8> = [etiquette, longueur].into_iter().chain(valeur).collect();
+    der.windows(motif.len()).any(|w| w == motif)
+}
+
 /// Write — or reuse — a server certificate signed by the authority.
 pub fn ensure_server_cert(
     data_dir: &Path,
@@ -362,14 +376,13 @@ pub fn ensure_server_cert(
     let couverts: Vec<String> = std::fs::read_to_string(&noms_path)
         .map(|t| t.lines().map(str::to_string).collect())
         .unwrap_or_default();
-    let tout_couvert = names.iter().all(|n| couverts.contains(n));
-    if cert_path.is_file() && key_path.is_file() && (tout_couvert || couverts.is_empty()) {
-        if couverts.is_empty() {
-            // Certificat d'une version antérieure : on ne sait pas ce qu'il
-            // couvre, on le garde, et on note ce qu'on lui demande désormais
-            // pour comparer au prochain démarrage.
-            let _ = std::fs::write(&noms_path, names.join("\n"));
-        }
+    let en_place = std::fs::read_to_string(&cert_path)
+        .ok()
+        .and_then(|pem| pem_blocks(&pem, "CERTIFICATE").into_iter().next());
+    let suffisant = en_place
+        .as_deref()
+        .is_some_and(|der| suffit(der, &names, &couverts));
+    if suffisant && key_path.is_file() {
         return Ok((cert_path, key_path));
     }
     let mut noms = couverts;
@@ -380,15 +393,43 @@ pub fn ensure_server_cert(
     }
     let (cert_pem, key_pem) = issue_server(data_dir, noms.clone())?;
     std::fs::create_dir_all(cert_path.parent().unwrap()).context("création du dossier tls")?;
-    let _ = std::fs::write(&noms_path, noms.join("\n"));
-    std::fs::write(&cert_path, cert_pem).context("écriture du certificat serveur")?;
-    // Sous Windows, `restrict` a laissé l'ancienne clé en lecture seule : la
-    // réémettre pour une nouvelle adresse échouait sur « accès refusé ».
-    rendre_inscriptible(&key_path);
-    std::fs::write(&key_path, key_pem).context("écriture de la clé serveur")?;
-    restrict(&key_path);
-    tracing::info!("certificat serveur émis par l'autorité locale");
+    if let Err(e) = std::fs::write(&noms_path, noms.join("\n")) {
+        tracing::warn!(erreur = %e, "liste des noms du certificat non enregistrée");
+    }
+    std::fs::write(&cert_path, &cert_pem).context("écriture du certificat serveur")?;
+    fichier_prive::ecrire(&key_path, key_pem).context("écriture de la clé serveur")?;
+    if en_place.is_some() {
+        avertir_du_remplacement(&cert_pem, &noms);
+    } else {
+        tracing::info!("certificat serveur émis par l'autorité locale");
+    }
     Ok((cert_path, key_path))
+}
+
+/// Le certificat en place vaut-il pour tous ces noms ?
+///
+/// Il fait foi, pas la liste : elle avait été écrite à côté d'un certificat
+/// plus ancien qui ne couvrait rien de ce qu'elle disait, et l'adresse du PC
+/// n'y entrait plus jamais. Sans liste (une version antérieure), seule une
+/// adresse manquante vaut d'en changer.
+fn suffit(der: &[u8], noms: &[String], couverts: &[String]) -> bool {
+    noms.iter().all(|n| {
+        let adresse = n.parse::<std::net::IpAddr>().is_ok();
+        couvre(der, n) || (couverts.is_empty() && !adresse)
+    })
+}
+
+/// Un poste qui ne vérifie que l'empreinte refuse le nouveau certificat :
+/// l'administrateur doit l'apprendre ici, pas de ses utilisateurs.
+fn avertir_du_remplacement(cert_pem: &str, noms: &[String]) {
+    tracing::warn!(
+        noms = %noms.join(", "),
+        empreinte = %crate::provision::certificate_fingerprint(cert_pem).unwrap_or_default(),
+        "certificat du serveur remplacé pour couvrir une nouvelle adresse. L'autorité est la \
+         même : les appareils qui la connaissent se connectent comme avant. Un poste déployé \
+         avec locaryn-connect.json peut être refusé, s'il est en version 0.4.74 ou antérieure \
+         ou passe par une adresse absente de cette liste : redistribuez-lui ce fichier"
+    );
 }
 
 /// Decode every PEM block of a given kind into DER.

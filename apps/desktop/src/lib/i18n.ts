@@ -205,9 +205,9 @@ export function useI18n() {
   return { lang, langue, setLang, t } as const;
 }
 
-export const LANGUAGES: { id: Langue; label: string; flag: string }[] = [
-  { id: "fr", label: "Français", flag: "🇫🇷" },
-  { id: "en", label: "English", flag: "🇬🇧" },
-  { id: "es", label: "Español", flag: "🇪🇸" },
-  { id: "de", label: "Deutsch", flag: "🇩🇪" },
+export const LANGUAGES: { id: Langue; label: string }[] = [
+  { id: "fr", label: "Français" },
+  { id: "en", label: "English" },
+  { id: "es", label: "Español" },
+  { id: "de", label: "Deutsch" },
 ];

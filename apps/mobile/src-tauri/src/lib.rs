@@ -277,9 +277,7 @@ async fn register_address(address: String) -> Result<MobileStatus, String> {
         _ => String::new(),
     };
 
-    let mut store = servers::load();
-    store.active = Some(format!("adresse:{url}"));
-    store.upsert(servers::KnownServer {
+    let mut serveur = servers::KnownServer {
         key_id: format!("adresse:{url}"),
         name: url
             .trim_start_matches("http://")
@@ -291,9 +289,48 @@ async fn register_address(address: String) -> Result<MobileStatus, String> {
         travelling: false,
         access_mode: String::new(),
         client_pem: String::new(),
-    });
+    };
+    if !autorite_acceptee(&serveur).await? {
+        serveur.authority_pem.clear();
+    }
+
+    let mut store = servers::load();
+    store.active = Some(serveur.key_id.clone());
+    store.upsert(serveur);
     servers::save(&store)?;
     Ok(status())
+}
+
+/// L'autorité que ce serveur publie signe-t-elle le certificat qu'il présente ?
+///
+/// Un service réglé avec son propre certificat, ou placé derrière un proxy
+/// TLS, publie quand même son autorité locale : la retenir le rendait
+/// injoignable juste après un ajout réussi.
+async fn autorite_acceptee(serveur: &servers::KnownServer) -> Result<bool, String> {
+    let client = client_for_with(serveur, std::time::Duration::from_secs(6))?;
+    let essai = client
+        .get(format!("{}/v1/info", serveur.current_url))
+        .send()
+        .await;
+    match essai {
+        Err(e) if certificat_refuse(&e) => {
+            tracing::warn!(erreur = %e, "autorité du serveur non retenue : elle ne signe pas son certificat");
+            Ok(false)
+        }
+        // Un réseau qui flanche ne dit rien du certificat : on ne renonce pas
+        // à le vérifier pour autant.
+        Err(e) => {
+            tracing::warn!(erreur = %e, "autorité du serveur retenue sans avoir pu l'essayer");
+            Ok(true)
+        }
+        Ok(_) => Ok(true),
+    }
+}
+
+/// La connexion a-t-elle échoué parce que le certificat du serveur ne convient pas ?
+fn certificat_refuse(erreur: &reqwest::Error) -> bool {
+    std::iter::successors(Some(erreur as &dyn std::error::Error), |e| e.source())
+        .any(|e| e.to_string().contains("invalid peer certificate"))
 }
 
 /// Reprendre le serveur déjà connu à une nouvelle adresse, après un échec.
@@ -585,6 +622,18 @@ async fn sign_out() -> MobileStatus {
     status()
 }
 
+/// Une adresse que seule l'autorité du serveur peut certifier : une IP, un nom
+/// de machine (`pc-salon`, `pc-salon.local`). Aucune autorité publique ne le
+/// fait pour elles.
+fn sur_le_reseau_local(adresse: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(adresse) else {
+        return false;
+    };
+    let hote = url.host_str().unwrap_or_default();
+    let ip = hote.trim_start_matches('[').trim_end_matches(']');
+    ip.parse::<std::net::IpAddr>().is_ok() || !hote.contains('.') || hote.ends_with(".local")
+}
+
 /// An HTTP client anchored on the deployment's own authority.
 ///
 /// Shared by sign-in and by messaging so both trust exactly the same thing —
@@ -633,9 +682,13 @@ pub(crate) fn client_for_with(
             // Certificat auto-signé, mais signé par une autorité que nous
             // connaissons : le nom d'hôte, lui, ne peut pas correspondre à une
             // adresse de réseau local. On garde donc la vérification de la
-            // chaîne et on ne lâche que le nom.
+            // chaîne et on ne lâche que le nom — mais alors cette autorité
+            // seule compte : sans nom à comparer, le certificat public de
+            // n'importe quel site aurait suffi à se faire passer pour ce PC.
+            // Un nom de domaine (tunnel, proxy) garde les autorités publiques.
             builder = builder
                 .add_root_certificate(cert)
+                .tls_built_in_root_certs(!sur_le_reseau_local(&server.current_url))
                 .danger_accept_invalid_hostnames(true);
         }
         None => {
@@ -986,7 +1039,12 @@ async fn send_message_stream(
         .post(format!("{base}/v1/sessions/{session_id}/messages"))
         .bearer_auth(&session.token)
         .timeout(DUREE_REPONSE)
-        .json(&serde_json::json!({ "content": text, "images": images.unwrap_or_default() }));
+        .json(&serde_json::json!({
+            "content": text,
+            "images": images.unwrap_or_default(),
+            // Cet écran sait poser les questions du modèle : l'outil attend.
+            "questions": true,
+        }));
     let reponse = async {
         let resp = envoi.send().await.map_err(|_| unreachable(&server))?;
         relayer_reponse(resp, &client, &base, &session.token, |ev| {
@@ -3050,6 +3108,53 @@ async fn delete_server_user(user_id: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Les questions du modèle qui attendent une réponse, telles que le service les
+/// garde.
+#[tauri::command]
+async fn list_attention() -> Result<Vec<serde_json::Value>, String> {
+    let (client, server, session) = authenticated()?;
+    let base = server.current_url.trim_end_matches('/');
+    let resp = client
+        .get(format!("{base}/v1/attention"))
+        .bearer_auth(&session.token)
+        .send()
+        .await
+        .map_err(|_| unreachable(&server))?;
+    if !resp.status().is_success() {
+        return Err(format!("Le serveur a répondu {}.", resp.status()));
+    }
+    resp.json().await.map_err(|e| e.to_string())
+}
+
+/// Répondre à une question du modèle ; ni choix ni texte la passe.
+#[tauri::command]
+async fn answer_attention(
+    id: String,
+    choice: Option<String>,
+    text: Option<String>,
+) -> Result<(), String> {
+    let (client, server, session) = authenticated()?;
+    let base = server.current_url.trim_end_matches('/');
+    let route = format!("{base}/v1/attention/{id}");
+    let demande = if choice.is_none() && text.is_none() {
+        client.delete(route)
+    } else {
+        client
+            .post(route)
+            .json(&serde_json::json!({ "choice": choice, "text": text }))
+    };
+    let resp = demande
+        .bearer_auth(&session.token)
+        .send()
+        .await
+        .map_err(|_| unreachable(&server))?;
+    // 404 : tranchée ailleurs, ou la réponse a été arrêtée. Rien à refaire.
+    if !resp.status().is_success() && resp.status() != reqwest::StatusCode::NOT_FOUND {
+        return Err(format!("Le serveur a répondu {}.", resp.status()));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn approve_tool_call(decision: ToolApprovalDecision) -> Result<(), String> {
     let (client, server, session) = authenticated()?;
@@ -3108,6 +3213,8 @@ pub fn run() {
             create_server_user,
             delete_server_user,
             approve_tool_call,
+            list_attention,
+            answer_attention,
             send_message,
             list_media_models,
             list_conversations,
@@ -3277,6 +3384,21 @@ mod adresse_tests {
     }
 
     #[test]
+    fn une_adresse_locale_ne_se_fie_qu_a_l_autorite_du_serveur() {
+        for local in [
+            "https://192.168.1.20:7474",
+            "https://[fe80::1]:7474",
+            "https://pc-salon:7474",
+            "https://pc-salon.local:7474",
+        ] {
+            assert!(super::sur_le_reseau_local(local), "{local}");
+        }
+        for domaine in ["https://abc.trycloudflare.com", "https://chat.exemple.fr"] {
+            assert!(!super::sur_le_reseau_local(domaine), "{domaine}");
+        }
+    }
+
+    #[test]
     fn refus_du_vide_et_des_schemas_inconnus() {
         assert!(normalise_address("   ").is_err());
         assert!(normalise_address("ftp://serveur").is_err());
@@ -3284,6 +3406,79 @@ mod adresse_tests {
             normalise_address("http://192.168.1.20").is_err(),
             "jamais de clair"
         );
+    }
+}
+
+#[cfg(test)]
+mod autorite_tests {
+    use super::{autorite_acceptee, servers::KnownServer};
+    use std::io::{Read as _, Write as _};
+
+    /// Un serveur HTTPS d'une seule réponse, avec ce certificat ; rend son adresse.
+    fn servir(dossier: &std::path::Path) -> String {
+        let (cert, cle) =
+            locaryn_config::mtls::ensure_server_cert(dossier, vec!["localhost".into()]).unwrap();
+        let der = |f, genre| {
+            let pem = std::fs::read_to_string(f).unwrap();
+            locaryn_config::mtls::pem_blocks(&pem, genre).remove(0)
+        };
+        let fournisseur = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+        let config = rustls::ServerConfig::builder_with_provider(fournisseur)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![der(cert, "CERTIFICATE").into()],
+                der(cle, "PRIVATE KEY").try_into().unwrap(),
+            )
+            .unwrap();
+        let ecoute = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("https://{}", ecoute.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (tcp, _) = ecoute.accept().unwrap();
+            let tls = rustls::ServerConnection::new(std::sync::Arc::new(config)).unwrap();
+            let mut flux = rustls::StreamOwned::new(tls, tcp);
+            // Le client qui refuse le certificat raccroche ici : c'est l'essai.
+            if flux.read(&mut [0u8; 2048]).is_ok() {
+                let reponse = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
+                flux.write_all(reponse.as_bytes()).unwrap();
+            }
+        });
+        url
+    }
+
+    fn serveur(url: &str, authority_pem: &str) -> KnownServer {
+        KnownServer {
+            key_id: "essai".into(),
+            name: "essai".into(),
+            home_url: url.into(),
+            current_url: url.into(),
+            authority_pem: authority_pem.into(),
+            travelling: false,
+            access_mode: String::new(),
+            client_pem: String::new(),
+        }
+    }
+
+    /// L'autorité publiée n'est retenue que si elle signe le certificat servi.
+    #[test]
+    fn une_autorite_qui_ne_signe_pas_le_certificat_n_est_pas_retenue() {
+        let d = std::env::temp_dir().join(format!("locaryn-autorite-{}", std::process::id()));
+        let (ici, entreprise) = (d.join("ici"), d.join("entreprise"));
+        let autorite = locaryn_config::mtls::authority(&ici).unwrap().cert_pem;
+        let essai =
+            |url: &str| tauri::async_runtime::block_on(autorite_acceptee(&serveur(url, &autorite)));
+        assert_eq!(essai(&servir(&ici)), Ok(true), "son propre certificat");
+        assert_eq!(
+            essai(&servir(&entreprise)),
+            Ok(false),
+            "un autre certificat"
+        );
+        let ferme = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let adresse = format!("https://{}", ferme.local_addr().unwrap());
+        drop(ferme);
+        assert_eq!(essai(&adresse), Ok(true), "une panne ne dit rien");
+        std::fs::remove_dir_all(&d).unwrap();
     }
 }
 

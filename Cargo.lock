@@ -3571,7 +3571,7 @@ checksum = "92daf443525c4cce67b150400bc2316076100ce0b3686209eb8cf3c31612e6f0"
 
 [[package]]
 name = "locaryn-agent-runtime"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "async-trait",
  "axum",
@@ -3604,7 +3604,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-auth"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "argon2 0.5.3",
  "chrono",
@@ -3619,7 +3619,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-cli"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3648,7 +3648,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-cloud-providers"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "chrono",
  "flate2",
@@ -3672,7 +3672,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-command-runtime"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "locaryn-shared-types",
  "serde",
@@ -3681,7 +3681,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-config"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -3691,11 +3691,12 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.18",
  "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "locaryn-core-bridge"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "async-trait",
  "axum",
@@ -3716,7 +3717,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-daemon"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3757,7 +3758,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-desktop"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3778,7 +3779,6 @@ dependencies = [
  "locaryn-hook-runtime",
  "locaryn-llmfit",
  "locaryn-mcp",
- "locaryn-preview",
  "locaryn-provider-supervisor",
  "locaryn-sdk",
  "locaryn-shared-types",
@@ -3815,7 +3815,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-enterprise"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3828,7 +3828,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-events"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "bytes",
  "futures",
@@ -3841,7 +3841,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-extensions"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "chrono",
  "futures",
@@ -3866,7 +3866,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-hook-runtime"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "serde",
  "serde_json",
@@ -3875,7 +3875,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-llmfit"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "locaryn-config",
  "serde",
@@ -3884,7 +3884,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-lsp-adapters"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "serde",
  "serde_json",
@@ -3893,7 +3893,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-mcp"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3912,7 +3912,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-media"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "locaryn-config",
  "serde",
@@ -3922,7 +3922,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-mobile"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "futures",
  "jni 0.21.1",
@@ -3930,21 +3930,22 @@ dependencies = [
  "locaryn-shared-types",
  "locaryn-travel",
  "reqwest 0.12.28",
+ "rustls",
  "serde",
  "serde_json",
- "tao 0.35.3",
  "tauri",
  "tauri-build",
  "tauri-plugin-barcode-scanner",
  "tauri-plugin-deep-link",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
+ "tauri-runtime-wry",
  "tracing",
 ]
 
 [[package]]
 name = "locaryn-plugin-sdk"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "async-trait",
  "locaryn-extensions",
@@ -3956,7 +3957,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-preview"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "locaryn-shared-types",
  "serde",
@@ -3964,7 +3965,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-provider-supervisor"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "clap",
@@ -3983,7 +3984,6 @@ dependencies = [
  "tar",
  "thiserror 2.0.18",
  "tokio",
- "tokio-util",
  "tracing",
  "tracing-subscriber",
  "zip",
@@ -3991,7 +3991,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-remote-server"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "axum",
@@ -4006,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-rules-runtime"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "locaryn-config",
  "thiserror 2.0.18",
@@ -4014,7 +4014,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-sdk"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "bytes",
  "futures",
@@ -4032,12 +4032,13 @@ dependencies = [
 
 [[package]]
 name = "locaryn-server"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "clap",
  "crossterm",
  "locaryn-config",
+ "locaryn-mcp",
  "locaryn-storage",
  "ratatui",
  "rpassword",
@@ -4048,7 +4049,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-shared-types"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "chrono",
  "serde",
@@ -4058,7 +4059,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-skill-runtime"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "locaryn-shared-types",
  "serde",
@@ -4067,7 +4068,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-ssh"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "anyhow",
  "russh",
@@ -4077,7 +4078,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-storage"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "chrono",
  "locaryn-auth",
@@ -4095,7 +4096,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-travel"
-version = "0.4.74"
+version = "0.4.75"
 dependencies = [
  "locaryn-config",
  "qrcode",
@@ -7499,46 +7500,6 @@ dependencies = [
 
 [[package]]
 name = "tao"
-version = "0.35.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1c93047acf68669466a34690ac58cca7010bd1b201e1ec86f1fd0a75d3dd4a9"
-dependencies = [
- "bitflags 2.13.1",
- "block2",
- "core-foundation 0.10.1",
- "core-graphics",
- "crossbeam-channel",
- "dbus",
- "dispatch2",
- "dlopen2 0.8.2",
- "dpi",
- "gdkwayland-sys",
- "gdkx11-sys",
- "gtk",
- "jni 0.21.1",
- "libc",
- "log",
- "ndk",
- "ndk-sys",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "objc2-ui-kit",
- "once_cell",
- "parking_lot",
- "percent-encoding",
- "raw-window-handle",
- "tao-macros",
- "unicode-segmentation",
- "url",
- "windows 0.61.3",
- "windows-core 0.61.2",
- "windows-version",
- "x11-dl",
-]
-
-[[package]]
-name = "tao"
 version = "0.37.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "02ca9c0ce2a2fd70dc4ef4449ca5e8d30e6fa0db111cd8008594602a06a68371"
@@ -7964,7 +7925,7 @@ dependencies = [
  "percent-encoding",
  "raw-window-handle",
  "softbuffer",
- "tao 0.37.3",
+ "tao",
  "tauri-runtime",
  "tauri-utils",
  "url",

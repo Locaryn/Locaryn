@@ -10,7 +10,7 @@ mod voyage;
 
 use crate::ecran::composition::nom_de_permission;
 use crate::ecran::service::Poste;
-use crate::options::{Cmd, DaemonCmd, McpCmd};
+use crate::options::{Cmd, Conversation, DaemonCmd, McpCmd};
 use crate::{conversation, service_local};
 use locaryn_sdk::SdkError;
 use std::path::Path;
@@ -25,10 +25,13 @@ pub fn sans_service(cmd: &Cmd) -> bool {
     }
 }
 
-pub async fn executer(cmd: Cmd, poste: Poste) -> anyhow::Result<()> {
+/// `avant` : les options données avant la commande.
+pub async fn executer(cmd: Cmd, poste: Poste, avant: Conversation) -> anyhow::Result<()> {
     let client = &poste.client;
     match cmd {
-        Cmd::Chat(options) => conversation::ouvrir(poste, options, false).await,
+        Cmd::Chat {
+            conversation: c, ..
+        } => conversation::ouvrir(poste, c.completer(avant), false).await,
         Cmd::Status => etat(&poste).await,
         Cmd::Projects { action } => projets::projets(action, client).await,
         Cmd::Sessions { action } => projets::conversations(action, &poste).await,

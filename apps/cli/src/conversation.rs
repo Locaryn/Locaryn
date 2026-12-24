@@ -31,6 +31,7 @@ pub async fn ouvrir(poste: Poste, options: Conversation, agentic: bool) -> anyho
         agentic,
         permission: options.permission.or(Some(projet.trust_level)),
         reprise,
+        accepte: options.accepter,
         message: None,
         permission_demandee: options.permission,
     };
@@ -40,7 +41,7 @@ pub async fn ouvrir(poste: Poste, options: Conversation, agentic: bool) -> anyho
     }
     if let Some(id) = ecran::converser(poste, depart).await? {
         let chat = if agentic { "" } else { "chat " };
-        println!("Pour reprendre : locaryn {chat}--resume {id}");
+        println!("\nPour reprendre : locaryn {chat}--resume {id}");
     }
     Ok(())
 }

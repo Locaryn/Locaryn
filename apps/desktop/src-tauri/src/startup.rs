@@ -123,9 +123,7 @@ pub fn build_main_window(app: &AppHandle) -> tauri::Result<()> {
     fenetre.with_webview(move |vue| {
         crate::permissions_web::brancher(app_vue, MAIN_LABEL.to_string(), vue)
     })?;
-    if let Some(w) = app.get_webview_window(MAIN_LABEL) {
-        crate::webview_natif::epurer(&w);
-    }
+    crate::webview_natif::epurer(&fenetre);
     arm_deadline(app.clone());
     Ok(())
 }

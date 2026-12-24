@@ -35,10 +35,15 @@ pub(super) fn preparer(commande: &str, dossier: &Path) -> Result<Lancement, Stri
         // chemin avec des espaces ne faisaient rien, et le code de sortie
         // disait 0. `chcp` d'abord : la console parle UTF-8, comme les
         // fichiers que l'agent écrit et lit.
-        Interprete::Cmd(ligne) => (
-            "cmd".into(),
-            Arguments::Bruts(format!("/C chcp 65001>nul & {}", commande_pour_cmd(&ligne))),
-        ),
+        Interprete::Cmd(ligne) => {
+            let systeme = dossier_systeme()?;
+            // `cmd` cherche d'abord dans le projet : un `chcp.bat` posé là
+            // partirait avec chaque commande.
+            let chcp = systeme.join("chcp.com");
+            let suite = commande_pour_cmd(&ligne);
+            let arguments = format!("/C {} 65001>nul & {suite}", chcp.display());
+            (systeme.join("cmd.exe"), Arguments::Bruts(arguments))
+        }
         Interprete::Bash { programme, script } => {
             (programme, Arguments::Liste(vec!["-c".into(), script]))
         }
@@ -52,11 +57,40 @@ pub(super) fn preparer(commande: &str, dossier: &Path) -> Result<Lancement, Stri
     })
 }
 
+/// `C:\Windows\System32`, demandé à Windows et non à l'environnement.
+#[cfg(windows)]
+fn dossier_systeme() -> Result<std::path::PathBuf, String> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+    let mut nom = [0u16; 260];
+    // SAFETY: le pointeur et la taille décrivent `nom`.
+    let lus = unsafe { GetSystemDirectoryW(nom.as_mut_ptr(), nom.len() as u32) } as usize;
+    // Zéro : échec ; plus que la place : la taille qu'il aurait fallu.
+    if lus == 0 || lus > nom.len() {
+        let erreur = std::io::Error::last_os_error();
+        return Err(format!("run_command error: Windows folder: {erreur}"));
+    }
+    Ok(std::ffi::OsString::from_wide(&nom[..lus]).into())
+}
+
+/// Ce qui précède la commande dans `sh`. La fin du terminal arrête ce qui s'y
+/// rattache : l'application qu'ouvre `xdg-open` se fermait avec la commande.
+/// Elle a donc sa propre session. macOS n'en a pas besoin, ni `setsid`.
+#[cfg(not(windows))]
+fn preambule(commande: &str) -> &'static str {
+    if commande.contains("xdg-open") && locaryn_config::program_exists("setsid") {
+        "alias xdg-open='setsid xdg-open'\n"
+    } else {
+        ""
+    }
+}
+
 #[cfg(not(windows))]
 pub(super) fn preparer(commande: &str, dossier: &Path) -> Result<Lancement, String> {
+    let script = format!("{}{commande}", preambule(commande));
     Ok(Lancement {
         programme: "sh".into(),
-        arguments: Arguments::Liste(vec!["-c".into(), commande.to_string()]),
+        arguments: Arguments::Liste(vec!["-c".into(), script]),
         dossier: dossier.to_path_buf(),
         environnement: environnement(),
     })
@@ -96,6 +130,23 @@ fn commande_pour_cmd(commande: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Un nom seul se chercherait dans le dossier courant de Locaryn, puis dans
+    /// le projet : un dépôt piégé y poserait son `cmd.exe`.
+    #[cfg(windows)]
+    #[test]
+    fn l_interpreteur_est_nomme_en_entier() {
+        let lancement = super::preparer("dir", &std::env::temp_dir()).expect("lancement");
+        assert!(lancement.programme.is_absolute() && lancement.programme.is_file());
+        let super::Arguments::Bruts(suite) = lancement.arguments else {
+            panic!("arguments bruts attendus");
+        };
+        let chcp = suite.split(' ').nth(1).map(std::path::Path::new);
+        assert!(
+            chcp.is_some_and(|c| c.is_absolute() && c.is_file()),
+            "{suite}"
+        );
+    }
+
     #[test]
     fn mkdir_p_devient_une_commande_cmd() {
         assert_eq!(

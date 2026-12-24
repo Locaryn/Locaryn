@@ -31,8 +31,13 @@ export function ConversationMemory({
     const dehors = (e: MouseEvent) => {
       if (boite.current && !boite.current.contains(e.target as Node)) setOuvert(false);
     };
+    const echap = (e: KeyboardEvent) => e.key === "Escape" && setOuvert(false);
     document.addEventListener("mousedown", dehors);
-    return () => document.removeEventListener("mousedown", dehors);
+    document.addEventListener("keydown", echap);
+    return () => {
+      document.removeEventListener("mousedown", dehors);
+      document.removeEventListener("keydown", echap);
+    };
   }, [ouvert]);
 
   if (fenetre === null || fenetre <= 0) return null;

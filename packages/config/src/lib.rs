@@ -9,6 +9,7 @@
 
 pub mod api_fournisseur;
 pub mod donnees;
+pub mod fichier_prive;
 pub mod git;
 pub mod lien_connexion;
 pub mod mtls;
@@ -435,16 +436,7 @@ pub fn set_hf_token(token: &str) -> std::io::Result<()> {
             _ => Ok(()),
         };
     }
-    if let Some(dossier) = fichier.parent() {
-        std::fs::create_dir_all(dossier)?;
-    }
-    std::fs::write(&fichier, token)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&fichier, std::fs::Permissions::from_mode(0o600))?;
-    }
-    Ok(())
+    fichier_prive::ecrire(&fichier, token)
 }
 
 /// Engine binaries (llama-server, sd). Hundreds of megabytes, so they follow
@@ -584,7 +576,8 @@ pub fn models_dir() -> PathBuf {
     }
     // Legacy location used by early builds — keep it if it already has models.
     let legacy = PathBuf::from(r"D:\Documents\Syncho\models");
-    if legacy.is_dir() {
+    // Un profil d'essai ne voit jamais ces poids : la remise à zéro les effacerait.
+    if profil_d_essai().is_none() && legacy.is_dir() {
         let has_weights = std::fs::read_dir(&legacy)
             .map(|entries| {
                 entries.flatten().any(|e| {
@@ -690,8 +683,18 @@ pub fn load(project: Option<&Path>) -> Result<Config, ConfigError> {
 
     // env overrides (LOCARYN_*)
     apply_env(&mut cfg);
+    suivre_le_port(&mut cfg);
 
     Ok(cfg)
+}
+
+/// L'adresse du service de ce poste suit son port, tant que personne n'en a
+/// désigné une autre : changer `daemon.port` laissait `locaryn` frapper à
+/// l'ancien, puis lancer un second service.
+fn suivre_le_port(cfg: &mut Config) {
+    if cfg.connection.local_url == default_local_url() && cfg.daemon.port != 0 {
+        cfg.connection.local_url = format!("http://127.0.0.1:{}", cfg.daemon.port);
+    }
 }
 
 /// Le choix des micro-tâches tel que le lisent tous les appelants.
@@ -778,15 +781,7 @@ fn merge(into: &mut Config, other: Config) {
     if other.connection.remote_url.is_some() {
         into.connection.remote_url = other.connection.remote_url;
     }
-    if other.daemon.port != default_daemon_port() {
-        into.daemon.port = other.daemon.port;
-    }
-    if other.daemon.bind != default_daemon_bind() {
-        into.daemon.bind = other.daemon.bind;
-    }
-    if other.daemon.data_dir.is_some() {
-        into.daemon.data_dir = other.daemon.data_dir;
-    }
+    merge_service(&mut into.daemon, other.daemon);
     if other.remote.is_some() {
         into.remote = other.remote;
     }
@@ -813,6 +808,27 @@ fn merge(into: &mut Config, other: Config) {
         into.assistance.default_trust = other.assistance.default_trust;
     }
     into.assistance.debrided_models = other.assistance.debrided_models;
+    // Même oubli : le délai d'éjection revenait à 30 min au redémarrage.
+    if other.assistance.idle_unload_secs.is_some() {
+        into.assistance.idle_unload_secs = other.assistance.idle_unload_secs;
+    }
+    into.assistance.memory_learning_off |= other.assistance.memory_learning_off;
+}
+
+/// Les options du service écrites dans le fichier.
+fn merge_service(into: &mut DaemonConfig, other: DaemonConfig) {
+    if other.port != default_daemon_port() {
+        into.port = other.port;
+    }
+    if other.bind != default_daemon_bind() {
+        into.bind = other.bind;
+    }
+    into.data_dir = other.data_dir.or(into.data_dir.take());
+    into.tls_cert = other.tls_cert.or(into.tls_cert.take());
+    into.tls_key = other.tls_key.or(into.tls_key.take());
+    into.travel = other.travel.or(into.travel.take());
+    into.require_client_cert |= other.require_client_cert;
+    into.open_router_port |= other.open_router_port;
 }
 
 fn apply_env(cfg: &mut Config) {
@@ -933,6 +949,22 @@ pub fn micro_effectif(choisi: &str, modele_actif: Option<&str>) -> String {
         return modele_actif.unwrap_or(choisi).to_string();
     }
     choisi.to_string()
+}
+
+#[cfg(test)]
+mod adresse_tests {
+    use super::{suivre_le_port, Config};
+
+    #[test]
+    fn l_adresse_locale_suit_le_port_sauf_si_on_l_a_choisie() {
+        let mut cfg = Config::default();
+        cfg.daemon.port = 8123;
+        suivre_le_port(&mut cfg);
+        assert_eq!(cfg.connection.local_url, "http://127.0.0.1:8123");
+        cfg.connection.local_url = "http://127.0.0.1:9999".into();
+        suivre_le_port(&mut cfg);
+        assert_eq!(cfg.connection.local_url, "http://127.0.0.1:9999");
+    }
 }
 
 #[cfg(test)]
@@ -1138,6 +1170,18 @@ mod program_tests {
             "commande-qui-nexiste-pas-42"
         );
         assert!(!program_exists("commande-qui-nexiste-pas-42"));
+    }
+
+    #[test]
+    fn merge_garde_les_reglages_ecrits_dans_le_fichier() {
+        let lu = parse_json_or_toml(
+            r#"{"assistance":{"idle_unload_secs":3600},"daemon":{"require_client_cert":true}}"#,
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        merge(&mut cfg, lu);
+        assert_eq!(cfg.assistance.idle_unload_secs, Some(3600));
+        assert!(cfg.daemon.require_client_cert);
     }
 
     #[test]

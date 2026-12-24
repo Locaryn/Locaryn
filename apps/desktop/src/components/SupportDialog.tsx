@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type EtatSoutien, core, coreMode } from "../lib/core";
 import { echecJournalise, echecVisible } from "../lib/messages";
+import { CarteModale } from "./CarteModale";
 
 /** Envoyé par la conversation à la fin d'une réponse. */
 export const REPONSE_FINIE_EVENT = "locaryn:reponse-finie";
@@ -124,6 +125,12 @@ export function SupportDialog() {
     if (coreMode !== "tauri" && !new URLSearchParams(window.location.search).has("soutien")) {
       return;
     }
+    // Une réponse est repartie entre-temps : la proposition attend la suivante,
+    // plutôt que de recouvrir le travail en cours ou une question posée.
+    let enReponse = false;
+    const surGeneration = (e: Event) => {
+      enReponse = (e as CustomEvent<boolean>).detail;
+    };
     const surReponse = () => {
       if (demande.current) return;
       demande.current = true;
@@ -131,13 +138,18 @@ export function SupportDialog() {
         core
           .soutienEtat()
           .then((e) => {
-            if (e.proposer) setEtat(e);
+            if (enReponse) demande.current = false;
+            else if (e.proposer) setEtat(e);
           })
           .catch(echecJournalise("SupportDialog : soutienEtat"));
       }, 1500);
     };
+    window.addEventListener("locaryn:generation", surGeneration);
     window.addEventListener(REPONSE_FINIE_EVENT, surReponse);
-    return () => window.removeEventListener(REPONSE_FINIE_EVENT, surReponse);
+    return () => {
+      window.removeEventListener("locaryn:generation", surGeneration);
+      window.removeEventListener(REPONSE_FINIE_EVENT, surReponse);
+    };
   }, []);
 
   // Le bilan des étoiles, posé en arrière-plan : la fenêtre ne fige plus.
@@ -183,11 +195,10 @@ export function SupportDialog() {
   return createPortal(
     <div className="locaryn-maj-layer">
       <div className="locaryn-maj-scrim" aria-hidden="true" />
-      <div
+      <CarteModale
         className="locaryn-maj locaryn-soutien"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Soutenir Locaryn"
+        label="Soutenir Locaryn"
+        onFermer={() => setEtat(null)}
       >
         {vue === "question" && (
           <>
@@ -281,7 +292,7 @@ export function SupportDialog() {
             </div>
           </>
         )}
-      </div>
+      </CarteModale>
     </div>,
     document.body,
   );

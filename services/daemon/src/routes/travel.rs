@@ -19,8 +19,15 @@ use std::sync::Arc;
 /// La boucle locale ne suffit pas : le tunnel que ce mode ouvre se connecte
 /// lui-même depuis 127.0.0.1. Il faut aussi le secret de l'hôte, que seule
 /// l'application de cette machine sait lire (voir `crate::hote`).
-fn hors_de_cette_machine(pair: SocketAddr, headers: &axum::http::HeaderMap) -> Option<Response> {
-    (!pair.ip().to_canonical().is_loopback() || !crate::hote::est_hote(headers)).then(|| {
+///
+/// Sans mode serveur, rien n'est exposé : la boucle locale suffit, et la
+/// réponse utile est « activez le mode serveur », pas un refus.
+fn hors_de_cette_machine(
+    s: &DaemonState,
+    pair: SocketAddr,
+    headers: &axum::http::HeaderMap,
+) -> Option<Response> {
+    (s.auth_required && !crate::hote::est_ici(pair, headers)).then(|| {
         (
             StatusCode::FORBIDDEN,
             Json(serde_json::json!({ "error": { "code": "local_only", "message": "Le mode voyage se règle depuis la machine qui le sert." } })),
@@ -42,7 +49,7 @@ pub async fn status(
     ConnectInfo(pair): ConnectInfo<SocketAddr>,
     headers: axum::http::HeaderMap,
 ) -> Response {
-    if let Some(refus) = hors_de_cette_machine(pair, &headers) {
+    if let Some(refus) = hors_de_cette_machine(&s, pair, &headers) {
         return refus;
     }
     Json(s.travel.status(&data_dir(&s)).await).into_response()
@@ -62,7 +69,7 @@ pub async fn set(
     headers: axum::http::HeaderMap,
     Json(body): Json<SetBody>,
 ) -> Response {
-    if let Some(refus) = hors_de_cette_machine(pair, &headers) {
+    if let Some(refus) = hors_de_cette_machine(&s, pair, &headers) {
         return refus;
     }
     let Some(name) = body.provider.filter(|p| !p.trim().is_empty()) else {
@@ -118,7 +125,7 @@ pub async fn home(
     ConnectInfo(pair): ConnectInfo<SocketAddr>,
     headers: axum::http::HeaderMap,
 ) -> Response {
-    if let Some(refus) = hors_de_cette_machine(pair, &headers) {
+    if let Some(refus) = hors_de_cette_machine(&s, pair, &headers) {
         return refus;
     }
     match crate::travel::TravelState::home_link(&data_dir(&s), &s.url_locale()) {
@@ -139,29 +146,4 @@ fn bad_request(message: String) -> Response {
         Json(serde_json::json!({ "error": { "code": "bad_request", "message": message } })),
     )
         .into_response()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::hors_de_cette_machine;
-
-    /// La boucle locale passe, en IPv4 comme en IPv6 ; une adresse du réseau
-    /// est refusée.
-    #[test]
-    fn le_mode_voyage_ne_se_regle_que_depuis_cette_machine() {
-        let dossier = std::env::temp_dir().join(format!("locaryn-voyage-{}", uuid::Uuid::new_v4()));
-        crate::hote::initialiser(&dossier).unwrap();
-        let secret = std::fs::read_to_string(crate::hote::fichier(&dossier)).unwrap();
-        let mut hote = axum::http::HeaderMap::new();
-        hote.insert(crate::hote::EN_TETE, secret.parse().unwrap());
-        let sans = axum::http::HeaderMap::new();
-        let ici = |a: &str, h| hors_de_cette_machine(a.parse().unwrap(), h).is_none();
-        assert!(ici("127.0.0.1:5000", &hote));
-        assert!(ici("[::1]:5000", &hote));
-        assert!(ici("[::ffff:127.0.0.1]:5000", &hote));
-        assert!(!ici("192.168.1.40:5000", &hote));
-        // Le tunnel arrive de 127.0.0.1, sans le secret : refusé.
-        assert!(!ici("127.0.0.1:5000", &sans));
-        let _ = std::fs::remove_dir_all(&dossier);
-    }
 }

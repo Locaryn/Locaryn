@@ -10,7 +10,7 @@ use crate::options::McpCmd;
 use crate::tableau;
 use locaryn_mcp::{build_client, McpConfig, McpServerEntry, Transport};
 use locaryn_sdk::LocarynClient;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub async fn executer(action: McpCmd, client: &LocarynClient) -> anyhow::Result<()> {
     let nommer = |nom: &str| format!("Serveur « {nom} »");
@@ -67,7 +67,7 @@ fn cible(e: &McpServerEntry) -> String {
     }
 }
 
-fn lister(fichier: &PathBuf) -> anyhow::Result<()> {
+fn lister(fichier: &Path) -> anyhow::Result<()> {
     let cfg = lire(fichier)?;
     if cfg.mcp_servers.is_empty() {
         println!("Aucun serveur MCP enregistré. Pour en ajouter un :");

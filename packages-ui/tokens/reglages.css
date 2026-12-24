@@ -72,6 +72,7 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 .lo-rail-entree,
 .lo-rail-mode {
@@ -149,6 +150,7 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 .lo-volet-contenu {
   box-sizing: border-box;

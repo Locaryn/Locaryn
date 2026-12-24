@@ -15,12 +15,17 @@ if ! command -v pnpm &> /dev/null; then
     exit 1
 fi
 
+cd "$ROOT"
+pnpm install
+
+# Tauri refuse d'empaqueter sans les compagnons de `bundle.externalBin`.
+bash "$ROOT/scripts/stage-desktop-sidecars.sh"
+
 echo "[Locaryn] Building desktop app..."
 cd "$ROOT/apps/desktop"
-pnpm install || exit $?
 pnpm tauri build || exit $?
 
-BUNDLE_DIR="$ROOT/target/release/bundle"
+BUNDLE_DIR="${CARGO_TARGET_DIR:-$ROOT/target}/release/bundle"
 if [ -d "$BUNDLE_DIR" ]; then
     cp -r "$BUNDLE_DIR"/* "$DESKTOP_DIR/"
     echo "[Locaryn] Desktop bundles copied to $DESKTOP_DIR"

@@ -9,6 +9,38 @@
 // et « {n} » un nombre seulement, pour un gabarit trop court pour être sûr.
 
 export const EN_EXACT: Record<string, string> = {
+  Ouvre: "Opens",
+  Ouvert: "Opened",
+  Relit: "Rereads",
+  Relu: "Reread",
+  Clique: "Clicks",
+  Cliqué: "Clicked",
+  Remplit: "Fills in",
+  Rempli: "Filled in",
+  Défile: "Scrolls",
+  Défilé: "Scrolled",
+  Revient: "Goes back",
+  Revenu: "Went back",
+  "dans la page": "in the page",
+  "1 autre ensuite": "1 more after this",
+  "{} autres ensuite": "{} more after this",
+  "Sous-agent « {} »": "Sub-agent “{}”",
+  "Sous-agent « {} » arrêté, le modèle en est informé":
+    "Sub-agent “{}” stopped; the model has been told",
+  "Lit un fichier du projet.": "Reads a project file.",
+  "Remplace le contenu d'un fichier.": "Replaces the contents of a file.",
+  "Modifie une partie d'un fichier.": "Changes part of a file.",
+  "Cherche du texte dans le projet, sans rien modifier.":
+    "Searches the project for text, without changing anything.",
+  "Exécute une commande dans le dossier du projet.": "Runs a command in the project folder.",
+  "Répond à une commande qui attend une réponse.": "Answers a command that is waiting for input.",
+  "Modifie la description d'un serveur SSH enregistré.":
+    "Edits the description of a saved SSH server.",
+  "Exécute une commande sur un serveur SSH distant.": "Runs a command on a remote SSH server.",
+  "Aucun modèle n'est choisi. Ouvrez Modèles pour en télécharger ou en choisir un, puis renvoyez votre message.":
+    "No model is selected. Open Models to download or pick one, then send your message again.",
+  refusé: "denied",
+  Outil: "Tool",
   "Renommer avec l'IA": "Rename with AI",
   "Attend votre accord": "Waiting for your approval",
   "Au travail": "Working",
@@ -96,7 +128,6 @@ export const EN_EXACT: Record<string, string> = {
     "A file is held by another program, often the antivirus, or the folder refuses writes. Wait a moment, then try again.",
   "Locaryn n'a pas pu télécharger Node.js depuis nodejs.org. Vérifiez la connexion, le pare-feu ou le proxy, puis réessayez — ou installez Node.js vous-même : Locaryn le trouvera sans redémarrer.":
     "Locaryn could not download Node.js from nodejs.org. Check the connection, firewall or proxy, then try again — or install Node.js yourself: Locaryn will find it without restarting.",
-  "Ranger ma mémoire maintenant": "Tidy my memory now",
   "Trier la mémoire maintenant": "Sort memory now",
   "Locaryn range déjà tout seul quand vous ne l'utilisez pas. Ce bouton le fait tout de suite, sur toutes vos conversations.":
     "Locaryn already tidies up by itself when you are not using it. This button does it right now, across all your conversations.",
@@ -110,8 +141,6 @@ export const EN_EXACT: Record<string, string> = {
   "Aide-moi à écrire un message poli": "Help me write a polite message",
   "Explique-moi un sujet simplement": "Explain a topic to me simply",
   "Donne-moi des idées pour ce week-end": "Give me ideas for this weekend",
-  "Paramètres système avancés": "Advanced system settings",
-  "Découvrir et installer d'autres modèles": "Discover and install more models",
   "Choisir, supprimer, ouvrir le dossier": "Choose, delete, open the folder",
   "Marketplace d'extensions": "Extension marketplace",
   "Ajouter des morphs et des skills": "Add morphs and skills",
@@ -128,12 +157,10 @@ export const EN_EXACT: Record<string, string> = {
   "En cas de problème, les journaux disent ce qui s'est passé. Votre dossier personnel, vos clés et vos jetons y sont masqués.":
     "When something goes wrong, the logs say what happened. Your home folder, keys and tokens are masked.",
   "Voir les journaux": "View logs",
-  "Masquer les journaux": "Hide logs",
   "Journaux copiés : collez-les dans votre message (Discord, e-mail…).":
     "Logs copied: paste them into your message (Discord, email…).",
   "Envoyer à l'équipe": "Send to the team",
   "Journaux envoyés à l'équipe Locaryn. Merci !": "Logs sent to the Locaryn team. Thank you!",
-  "Envoyer automatiquement les rapports d'erreur": "Send error reports automatically",
   "Un plantage, un moteur qui ne démarre pas ou une conversation qui échoue envoient le résumé de l'erreur et les journaux (masqués) à l'équipe Locaryn, pour corriger plus vite. Jamais vos conversations ni vos fichiers.":
     "A crash, an engine that won't start or a failed conversation sends the error summary and the (masked) logs to the Locaryn team so it can be fixed faster. Never your conversations or files.",
   "Distribution par défaut": "Default distribution",
@@ -141,7 +168,6 @@ export const EN_EXACT: Record<string, string> = {
   "Un petit modèle local aide le contrôle du bureau et du navigateur à choisir où cliquer et à vérifier le résultat, en une fraction de seconde, sans occuper le modèle de conversation. Il s'installe tout seul avec ces morphs (environ 1,3 Go, sur le disque de vos modèles).":
     "A small local model helps desktop and browser control choose where to click and check the result in a fraction of a second, without tying up the chat model. It installs itself with those morphs (about 1.3 GB, on your models drive).",
   "Installé (processeur)": "Installed (CPU)",
-  "Installé (carte NVIDIA)": "Installed (NVIDIA GPU)",
   "Non installé": "Not installed",
   "Installation en cours…": "Installing…",
   Réinstaller: "Reinstall",
@@ -190,31 +216,17 @@ export const EN_EXACT: Record<string, string> = {
     ") use a calibration matrix to preserve as much coherence as possible while drastically reducing size.",
   "+ Ajouter un connecteur MCP personnalisé…": "+ Add a custom MCP connector…",
   "+ Ajouter un projet": "+ Add a project",
-  "+ Ajouter une marketplace": "+ Add a marketplace",
   "+ Ajouter une variable": "+ Add a variable",
   "+ Définir un identifiant administrateur": "+ Set an administrator login",
-  "+ Installer un Morph ou un Skill": "+ Install a Morph or a Skill",
   "+ Nouveau": "+ New",
-  "+ Nouvelle session projet": "+ New project session",
-  ", arrêtée sur demande.": ", stopped on request.",
   ", build Vulkan — GPU NVIDIA/AMD/Intel). Pas de service externe à assembler.":
     ", Vulkan build — NVIDIA/AMD/Intel GPU). No external service to set up.",
   ", et joignable depuis cette machine seulement.": ", and reachable from this machine only.",
-  ", ils n'injectent pas d'écrans ou de composants graphiques dans l'application hôte.":
-    ", they do not inject screens or graphical components into the host app.",
   ", l'état se met à jour tout seul.": ", the status updates by itself.",
-  ", pendant les téléchargements de modèles. Créez-le sur":
-    ", during model downloads. Create it on",
-  ", puis proposer les variantes GGUF compatibles et leur projecteur vision.":
-    ", then offer the compatible GGUF variants and their vision projector.",
-  ", qui refusent les téléchargements anonymes. Le token est envoyé uniquement à huggingface.co, dans l'en-tête":
-    ", which refuse anonymous downloads. The token is only sent to huggingface.co, in the header",
   ", un dossier local ou une archive": ", a local folder or an archive",
   ", une URL GitHub (y compris": ", a GitHub URL (including",
   ", ÷4 VRAM), activée avec Flash Attention. Léger impact sur la qualité aux très longs contextes.":
     ", ÷4 VRAM), enabled with Flash Attention. Slight quality impact at very long contexts.",
-  ". Ajoutez-en une par": ". Add one per",
-  ". Laisse vide pour rester en local.": ". Leave empty to stay local.",
   ". Le format est détecté automatiquement : plugin Locaryn, plugin Claude Code, extension Gemini CLI, paquet OpenCode ou":
     ". The format is detected automatically: Locaryn plugin, Claude Code plugin, Gemini CLI extension, OpenCode package or",
   ". Les modèles ne sont jamais fournis avec l'app : vous les téléchargez, et chacun garde sa propre licence.":
@@ -232,16 +244,9 @@ export const EN_EXACT: Record<string, string> = {
   "1 serveur sera ajouté.": "1 server will be added.",
   "192.168.1.100 ou srv.domaine.com": "192.168.1.100 or srv.domain.com",
   "412 étoiles": "412 stars",
-  "= Large (précision renforcée).": "= Large (higher precision).",
-  "= Medium (recommandé),": "= Medium (recommended),",
-  "= Small (légèrement allégé),": "= Small (slightly lighter),",
   ACTIF: "ACTIVE",
   "AUCUNE EXTENSION": "NO EXTENSION",
-  "AVIS DE RESPONSABILITÉ & SÉCURITÉ :": "LIABILITY & SAFETY NOTICE:",
   "AWQ / EXL2 / GPTQ (nécessite ExLlamaV2 / vLLM)": "AWQ / EXL2 / GPTQ (requires ExLlamaV2 / vLLM)",
-  "Abliteration (retrait des refus)": "Abliteration (refusal removal)",
-  "Accès réseau ou machine sans modification d'UI": "Network or machine access without UI changes",
-  "Accéder au Marketplace de Modèles": "Open the Model Marketplace",
   "Accélérer la génération avec un petit modèle draft.":
     "Speed up generation with a small draft model.",
   Actif: "Active",
@@ -252,47 +257,33 @@ export const EN_EXACT: Record<string, string> = {
   "Activer le canal de mise à jour Bêta de l'application": "Enable the app's Beta update channel",
   "Activer les garde-fous": "Enable safeguards",
   Actualiser: "Refresh",
-  "Adaptateurs LoRA chargés": "Loaded LoRA adapters",
   "Adresse copiée": "Address copied",
   "Adresse de connexion (Mobile / Web)": "Connection address (Mobile / Web)",
   "Adresse du serveur": "Server address",
   "Adresse du serveur (ex: https://192.168.1.50:7474)":
     "Server address (e.g. https://192.168.1.50:7474)",
   "Adresse ou recherche": "Address or search",
-  "Affichage en Liste Détaillée": "Detailed list view",
   Afficher: "Show",
   "Afficher :": "Show:",
-  "Afficher Tous les Modèles": "Show all models",
   "Afficher le code en grand": "Show code full size",
-  "Afficher le token": "Show token",
-  "Afficher les Morphs en version Bêta / Non testée": "Show Beta / untested Morphs",
   "Afficher les Morphs en version Bêta dans le catalogue": "Show Beta Morphs in the catalog",
   "Afficher les messages en attente": "Show queued messages",
   "Afficher les suivants": "Show next ones",
   "Afficher uniquement les modèles NSFW / sans garde-fous connus":
     "Only show NSFW / known unguarded models",
-  "Afficher uniquement les modèles classiques avec garde-fous":
-    "Only show standard models with safeguards",
   "Afficher uniquement les modèles réentraînables via Fine-Tuning / LoRA":
     "Only show models trainable via Fine-Tuning / LoRA",
-  "Afficher uniquement les modèles sans garde-fous / oblitérés":
-    "Only show unguarded / obliterated models",
-  "Agent autonome et système de mémoire persistante":
-    "Autonomous agent and persistent memory system",
   Aide: "Help",
   "AirLLM — Gros modèles sur petit GPU": "AirLLM — Big models on a small GPU",
   Ajouter: "Add",
-  "Ajouter au contexte": "Add to context",
   "Ajouter ce PC": "Add this PC",
   "Ajouter depuis un dépôt": "Add from a repository",
   "Ajouter un PC": "Add a PC",
   "Ajouter un connecteur MCP": "Add an MCP connector",
-  "Ajouter un débridage": "Add an unlock",
   "Ajouter un emplacement SSH": "Add an SSH location",
   "Ajouter un emplacement de travail SSH": "Add an SSH workspace",
   "Ajouter un modèle": "Add a model",
   "Ajouter un test pour ce composant": "Add a test for this component",
-  "Ajouter une marketplace": "Add a marketplace",
   "Ajouter/retirer prend effet au prochain démarrage du serveur (changement de modèle ou premier message).":
     "Adding/removing takes effect on the next server start (model change or first message).",
   "Ajoutez ce qu'il faut savoir pour y travailler.": "Add what one needs to know to work on it.",
@@ -303,8 +294,6 @@ export const EN_EXACT: Record<string, string> = {
   "Analyse de la source…": "Analyzing source…",
   "Analyse de type précise et autocomplétion pour le code du projet.":
     "Precise type analysis and autocompletion for the project's code.",
-  "Analyse des fichiers et des quantifications HuggingFace…":
-    "Analyzing HuggingFace files and quantizations…",
   "Analyse du PC en cours… la compatibilité de chaque modèle s'affichera automatiquement.":
     "Scanning the PC… each model's compatibility will show automatically.",
   "Analyse visuelle et compréhension graphique multimodale.":
@@ -312,17 +301,12 @@ export const EN_EXACT: Record<string, string> = {
   "Analyser le code existant": "Analyze existing code",
   "Analyser le dossier et écrire LOCARYN.md, le contexte que le modèle relira":
     "Analyze the folder and write LOCARYN.md, the context the model will reread",
-  "Analyser les composants de mon PC pour adapter les recommandations":
-    "Scan my PC's hardware to tailor recommendations",
-  "Analyseur de Performances & Compatibilité Matérielle":
-    "Performance & Hardware Compatibility Analyzer",
   Annuler: "Cancel",
   "Annuler (": "Cancel (",
   "Annuler le téléchargement en cours": "Cancel the current download",
   Aperçu: "Preview",
   "Aperçu HTML": "HTML preview",
   "Aperçu SVG": "SVG preview",
-  "Aperçu indisponible pour cette source :": "Preview unavailable for this source:",
   "Appareil refusé. Son code ne vaut plus rien : affichez un nouveau QR pour recommencer.":
     "Device refused. Its code is no longer valid: show a new QR to start again.",
   Apparence: "Appearance",
@@ -348,29 +332,21 @@ export const EN_EXACT: Record<string, string> = {
   "Arrêté.": "Stopped.",
   "Arrêt…": "Stopping…",
   Aucun: "None",
-  "Aucun adaptateur préchargé.": "No preloaded adapter.",
-  "Aucun adaptateur. Ajoutez-en depuis Paramètres → Moteur IA.":
-    "No adapter. Add some from Settings → AI Engine.",
   "Aucun catalogue en cache. Lancez « Actualiser » pour lire les marketplaces Claude Code, l'index Gemini CLI et les plugins OpenCode publiés sur npm. Les serveurs MCP sont classés dans « Connecteurs & MCP ».":
     "No cached catalog. Click “Refresh” to read the Claude Code marketplaces, the Gemini CLI index and the OpenCode plugins published on npm. MCP servers are listed under “Connectors & MCP”.",
   "Aucun certificat": "No certificate",
-  "Aucun compte utilisateur configuré.": "No user account configured.",
-  "Aucun connecteur MCP configuré": "No MCP connector configured",
   "Aucun document indexé": "No indexed document",
   "Aucun dossier spécifique": "No specific folder",
-  "Aucun entraînement en cours...": "No training in progress...",
   "Aucun fichier de poids standard n'a été identifié. Ce dépôt semble être un paquet multi-fichiers (par exemple un modèle TTS). Installer le dépôt complet téléchargera aussi ses fichiers de configuration.":
     "No standard weight file was found. This repository looks like a multi-file package (a TTS model for instance). Installing the whole repository will also download its configuration files.",
   "Aucun fichier temporaire à supprimer.": "No temporary file to delete.",
   "Aucun lot pour l'instant — aucune soumission réelle n'est encore câblée.":
     "No batch yet — no real submission is wired yet.",
-  "Aucun module de Studio actif": "No active Studio module",
   "Aucun modèle TTS détecté. Installez-en un depuis le Marketplace pour pouvoir le choisir.":
     "No TTS model detected. Install one from the Marketplace to choose it.",
   "Aucun modèle chargé": "No model loaded",
   "Aucun modèle chargé : ce réglage servira au prochain chargement.":
     "No model loaded: this setting will apply to the next load.",
-  "Aucun modèle correspondant dans cette catégorie.": "No matching model in this category.",
   "Aucun modèle d'image détecté. Installez un checkpoint de diffusion depuis l'extension Génération d'images pour pouvoir le choisir.":
     "No image model detected. Install a diffusion checkpoint from the Image generation extension to choose it.",
   "Aucun modèle en mémoire": "No model in memory",
@@ -392,7 +368,6 @@ export const EN_EXACT: Record<string, string> = {
   "Aucun résultat pour cette recherche.": "No results for this search.",
   "Aucun résultat.": "No results.",
   "Aucun skill indexé pour ce noyau.": "No skill indexed for this core.",
-  "Aucun — ne rien nommer automatiquement": "None — don't name anything automatically",
   Aucune: "None",
   "Aucune archive ne correspond à «": "No archive matches “",
   "Aucune archive à rechercher pour le moment.": "No archive to search yet.",
@@ -408,7 +383,6 @@ export const EN_EXACT: Record<string, string> = {
   "Aucune conversation ne correspond à votre recherche.": "No conversation matches your search.",
   "Aucune conversation ouverte. Envoyez un premier message : elle est créée, et ses permissions se règlent ici. Les nouvelles conversations démarrent avec le réglage de Réglages → Compte.":
     "No open conversation. Send a first message: it gets created, and its permissions are set here. New conversations start with the setting from Settings → Account.",
-  "Aucune conversation récente à afficher.": "No recent conversation to show.",
   "Aucune description fournie pour ce paquet.": "No description provided for this package.",
   "Aucune exception : cette conversation suit le réglage du projet, ou celui des nouvelles conversations.":
     "No exception: this conversation follows the project's setting, or the one for new conversations.",
@@ -437,13 +411,10 @@ export const EN_EXACT: Record<string, string> = {
   "Autorise l'agent à effectuer des recherches en ligne pour la documentation du projet.":
     "Lets the agent search online for project documentation.",
   "Autoriser et activer": "Allow and enable",
-  "Autoriser l'affichage et l'installation des Morphs en version préliminaire ou non vérifiés (marqués en ambre) dans le store.":
-    "Allow showing and installing pre-release or unverified Morphs (marked in amber) in the store.",
   "Autoriser les notifications du système": "Allow system notifications",
   "Avancement dans la barre des tâches": "Progress in the taskbar",
   Avancé: "Advanced",
   "Avatar personnalisé": "Custom avatar",
-  "Avis de Responsabilité & Cadre Légal :": "Liability Notice & Legal Framework:",
   "Bande passante mémoire non mesurable en démonstration, 48 Go/s supposés.":
     "Memory bandwidth cannot be measured in demo, 48 GB/s assumed.",
   "Basculer le moteur AirLLM : les modèles trop lourds pour ce PC deviennent exécutables localement (chargement des couches une par une, un GPU 4 Go de VRAM suffit)":
@@ -452,7 +423,6 @@ export const EN_EXACT: Record<string, string> = {
   "Base de données PostgreSQL ou MySQL": "PostgreSQL or MySQL database",
   Bibliothèque: "Library",
   "Bientôt disponible": "Coming soon",
-  "Bêta · non testé": "Beta · untested",
   "C'est déjà le dossier utilisé.": "This is already the folder in use.",
   "C'est le cœur : ce que le modèle reçoit avant chaque conversation de cette figure. Écrivez ce qu'il doit faire, et surtout ce qu'il ne doit pas faire — une consigne négative tient mieux qu'un ton demandé.":
     "This is the core: what the model receives before each conversation of this figure. Write what it must do, and above all what it must not do — a negative instruction holds better than a requested tone.",
@@ -462,15 +432,11 @@ export const EN_EXACT: Record<string, string> = {
     "This is the exact text of a conversation where tools are offered. If it is empty or only contains the tool rules, a refusal comes from the model itself: its training is speaking, and only another model will change that.",
   "C'est une décision du projet, pas une préférence.":
     "This is a project decision, not a preference.",
-  "CONTEXTE DU PROJET": "PROJECT CONTEXT",
   CONVERSATIONS: "CONVERSATIONS",
-  "CPU uniquement — aucune couche sur GPU": "CPU only — no layer on the GPU",
   "Cache 4/8-bit pour allonger le contexte à VRAM égale.":
     "4/8-bit cache to extend the context for the same VRAM.",
   "Cache 4/8-bit pour contexte long à VRAM égale": "4/8-bit cache for long context at equal VRAM",
   "Cache Q8 (÷2 VRAM, sans perte visible)": "Q8 cache (÷2 VRAM, no visible loss)",
-  "Calcul et soustraction du vecteur de refus...":
-    "Computing and subtracting the refusal vector...",
   "Calcule l'attention par blocs : moins de mémoire, plus rapide sur les longs contextes. Nécessaire pour compresser le cache. À laisser activé.":
     "Computes attention in blocks: less memory, faster on long contexts. Required to compress the cache. Keep it on.",
   "Calcule le vecteur de direction de refus d'un modèle **déjà installé** et applique une projection orthogonale pour neutraliser les filtres.":
@@ -478,7 +444,6 @@ export const EN_EXACT: Record<string, string> = {
   "Canal de mise à jour Bêta (Testeurs)": "Beta update channel (Testers)",
   "Capacité aux outils non vérifiée": "Tool support not verified",
   "Capacités :": "Capabilities:",
-  "Capacités du moteur": "Engine capabilities",
   "Caractère du modèle": "Model personality",
   "Catalogue de modèles": "Model catalog",
   "Catalogue des connecteurs": "Connector catalog",
@@ -546,7 +511,6 @@ export const EN_EXACT: Record<string, string> = {
   "Cette conversation": "This conversation",
   "Cette conversation est confiée à un noyau alternatif : sa mémoire, ses skills et son fournisseur lui appartiennent.":
     "This conversation is handled by an alternative core: its memory, skills and provider belong to it.",
-  "Cette conversation pèse déjà ~": "This conversation already weighs ~",
   "Cette extension déclare son propre appairage : son QR ne passe pas par les segments natifs du panneau de droite.":
     "This extension declares its own pairing: its QR does not go through the native segments of the right panel.",
   "Cette extension ne déclare aucun connecteur MCP modifiable.":
@@ -559,8 +523,6 @@ export const EN_EXACT: Record<string, string> = {
     "This machine is ARM64: the x64 version runs under emulation, more slowly. Install the Windows ARM64 version (",
   "Change la langue des textes de l'application. Les noms de modèles, de marques et les termes techniques restent inchangés.":
     "Changes the language of the app's texts. Model names, brands and technical terms stay unchanged.",
-  "Changer de Modèle Installé": "Switch installed model",
-  "Changer de dossier…": "Change folder…",
   "Changer de modèle": "Change model",
   "Changer la portée exige l'application Locaryn, pas le navigateur.":
     "Changing the scope requires the Locaryn app, not the browser.",
@@ -568,7 +530,6 @@ export const EN_EXACT: Record<string, string> = {
   "Chargement des préférences…": "Loading preferences…",
   "Chargement du modèle en mémoire…": "Loading the model into memory…",
   "Chargement du modèle…": "Loading the model…",
-  "Chargement rapide, moins de RAM copiée": "Fast loading, less RAM copied",
   "Charger des .gguf et régler leur intensité à chaud, sans redémarrage.":
     "Load .gguf files and tune their strength live, without restart.",
   "Charger et garder en mémoire": "Load and keep in memory",
@@ -587,14 +548,11 @@ export const EN_EXACT: Record<string, string> = {
     "Choose the precision (Q4/Q5/Q6/Q8) when downloading from the marketplace.",
   "Choisir le modèle à installer": "Choose the model to install",
   "Choisir parmi les modèles installés": "Choose among installed models",
-  "Choisir un avatar": "Choose an avatar",
   "Choisir un dossier sur cette machine": "Choose a folder on this machine",
-  "Choisir un dossier…": "Choose a folder…",
   "Choisir un modèle": "Choose a model",
   "Choisir un modèle parmi ceux installés": "Choose a model among installed ones",
   "Choisir un modèle à charger en mémoire": "Choose a model to load into memory",
   "Choisir un projet": "Choose a project",
-  "Choisir une archive ZIP…": "Choose a ZIP archive…",
   "Mémoire libre": "Memory free",
   "Mémoire à moitié pleine": "Memory half full",
   "Bientôt pleine": "Almost full",
@@ -621,23 +579,19 @@ export const EN_EXACT: Record<string, string> = {
   "Cochez des conversations": "Tick conversations",
   "Cochez les connecteurs auxquels ce projet a le droit d'accéder durant les sessions de chat.":
     "Tick the connectors this project may access during chat sessions.",
-  "Code QR à faire scanner": "QR code to scan",
   "Code de confirmation — à saisir sur le téléphone": "Confirmation code — enter it on the phone",
   "Code de connexion": "Connection code",
   Coller: "Paste",
   "Coller du JSON": "Paste JSON",
   "Collez ici le texte à indexer…": "Paste the text to index here…",
-  "Collez le bloc": "Paste the block",
   "Collez votre clé": "Paste your key",
   "Collez votre clé pour utiliser vos modèles payants ici.":
     "Paste your key to use your paid models here.",
   "Combien le modèle doit réfléchir avant de répondre":
     "How much the model should think before answering",
-  "Commande par défaut": "Default command",
   "Commande à lancer": "Command to run",
   "Commandes pour le flux de commit git.": "Commands for the git commit flow.",
   Compatibilité: "Compatibility",
-  "Composants Matériels de votre Machine :": "Your Machine's Hardware:",
   "Comprendre les suffixes (_K_M, _0, IQ, Q6_K vs Q8_0) ▼":
     "Understand the suffixes (_K_M, _0, IQ, Q6_K vs Q8_0) ▼",
   "Compresser la conversation": "Compress the conversation",
@@ -647,34 +601,24 @@ export const EN_EXACT: Record<string, string> = {
   "Compression du cache KV": "KV cache compression",
   Compte: "Account",
   "Compte & Profil": "Account & Profile",
-  "Compte local autonome — aucune connexion distante configurée.":
-    "Standalone local account — no remote connection configured.",
   "Compte relié à un serveur Locaryn.": "Account linked to a Locaryn server.",
   "Compte rendu du sous-agent": "Sub-agent report",
   "Compte ·": "Account ·",
-  "Compte → Archives": "Account → Archives",
-  "Configuration du Fine-Tuning LoRA": "LoRA Fine-Tuning setup",
   "Configuration générale de votre profil, de vos Morphs, de vos compétences et du moteur d'inférence.":
     "General setup of your profile, your Morphs, your skills and the inference engine.",
   "Configure comment le modèle est exécuté sur ta machine":
     "Configure how the model runs on your machine",
   "Configurés (": "Configured (",
   "Confirmation de responsabilité": "Responsibility confirmation",
-  "Confirmations demandées, action par action": "Confirmations asked, action by action",
   "Confirmer le mot de passe": "Confirm password",
   "Connecteur MCP · arrêté": "MCP connector · stopped",
-  "Connecteurs MCP déclarés (": "Declared MCP connectors (",
   "Connectez cette application à un serveur ou supercalculateur IA distant (ex: DGX Spark).":
     "Connect this app to a remote AI server or supercomputer (e.g. DGX Spark).",
   Connexion: "Connection",
   "Connexion de": "Connection from",
-  "Connexion distante (facultative)": "Remote connection (optional)",
-  "Connexion en cours…": "Connecting…",
-  "Connexion à l'autre PC…": "Connecting to the other PC…",
   "Connexions SSH, bases de données et serveurs MCP": "SSH connections, databases and MCP servers",
   "Connexion…": "Connecting…",
   "Conseillé pour votre carte": "Recommended for your card",
-  "Console du Script d'Oblitération": "Obliteration Script Console",
   "Contexte = mémoire vidéo restante (8K au moins)":
     "Context = remaining video memory (at least 8K)",
   "Contexte compressé": "Context compressed",
@@ -702,7 +646,6 @@ export const EN_EXACT: Record<string, string> = {
   "Copier le message": "Copy message",
   Copié: "Copied",
   "Couches déportées sur le GPU": "Layers offloaded to the GPU",
-  "Couleur d'accentuation, thème": "Accent color, theme",
   "Couleur personnalisée": "Custom color",
   Couper: "Cut",
   "Création…": "Creating…",
@@ -720,7 +663,6 @@ export const EN_EXACT: Record<string, string> = {
   "Demande de connexion à un serveur": "Server connection request",
   "Depuis l'application Locaryn du téléphone, bouton « Scanner un QR code » — pas avec l'appareil photo, qui ne sait pas le lire. Le code porte l'adresse et l'empreinte de cette machine ; le code de confirmation n'apparaît ici qu'une fois le téléphone arrivé sur ce serveur.":
     "From the Locaryn app on the phone, “Scan a QR code” button — not with the camera app, which cannot read it. The code carries this machine's address and fingerprint; the confirmation code only shows here once the phone has reached this server.",
-  "Diagnostic d'Exécution avec cette Configuration :": "Run diagnosis with this configuration:",
   "Disponible dans l'application": "Available in the app",
   "Disponible dans l'application de bureau.": "Available in the desktop app.",
   "Documentation à jour des bibliothèques, servie en MCP distant.":
@@ -753,7 +695,6 @@ export const EN_EXACT: Record<string, string> = {
     "Discover and install local & HuggingFace models",
   "Découverte sur le réseau": "Network discovery",
   Découvrir: "Discover",
-  "Découvrir les derniers modèles en direct": "Discover the latest models live",
   "Décrire le projet": "Describe the project",
   "Décrivez ce qu'il faut changer dans le champ ci-dessous, ou ouvrez une fiche pour la corriger directement.":
     "Describe what to change in the field below, or open a note to fix it directly.",
@@ -763,15 +704,10 @@ export const EN_EXACT: Record<string, string> = {
   "Définir un serveur et dossier distant pour le chat":
     "Set a remote server and folder for the chat",
   "Démarrage…": "Starting…",
-  "Démarrage en cours…": "Starting…",
-  "Cacher les modèles non utilisables": "Hide models not usable",
   "Démarre le serveur qui expose les fonctions de Locaryn — modèles, conversations et outils — aux appareils autorisés sur votre réseau (application mobile, interface web).":
     "Starts the server that exposes Locaryn's features — models, conversations and tools — to authorized devices on your network (mobile app, web interface).",
   Démarrer: "Start",
-  "Démarrer automatiquement avec l'application": "Start automatically with the app",
-  "Démarrer et afficher les outils": "Start and show tools",
   "Démarrer la passerelle": "Start the gateway",
-  "Démarrer maintenant après l'ajout": "Start now after adding",
   "Démarrer une conversation éphémère (rien ne sera conservé)":
     "Start an ephemeral conversation (nothing will be kept)",
   "Démarré, mais ce serveur n'annonce aucun outil.": "Started, but this server announces no tool.",
@@ -780,7 +716,6 @@ export const EN_EXACT: Record<string, string> = {
   "Déplacer vers": "Move to",
   "Déposer ici pour archiver": "Drop here to archive",
   "Déposez vos fichiers": "Drop your files",
-  "Dépôt GitHub contenant": "GitHub repository containing",
   Désactiver: "Disable",
   "Désactivé : le modèle reçoit d'un coup toutes les commandes des connecteurs actifs. Activé : il reçoit d'abord une ligne par connecteur — son nom, ce qu'il fait, combien de commandes — et charge un connecteur entier quand la demande le désigne. Les connecteurs cités avec « @ » restent toujours chargés, et les outils intégrés aussi. Utile avec les petits modèles, qui se perdent dans des listes de commandes. Pour retirer un outil précis, utilisez « Configurer » sur son connecteur.":
     "Off: the model receives every tool of the active connectors and knows what it has. On: when tools weigh too much in its window, their descriptions are shortened and those unrelated to the request are set aside — useful for small models. In every case, tools bigger than the window itself are trimmed, and the app says so. To remove a specific tool, use “Configure” on its connector.",
@@ -802,12 +737,9 @@ export const EN_EXACT: Record<string, string> = {
   "En mémoire, déchargement automatique": "In memory, automatic unloading",
   "En mémoire, épinglé": "In memory, pinned",
   "En pause : le modèle attend votre réponse": "Paused: the model is waiting for your answer",
-  "En pratique : des modèles": "In practice: models",
   "En une ligne": "In one line",
   Enregistrer: "Save",
   "Enregistrer et démarrer": "Save and start",
-  "Enregistrer la connexion": "Save connection",
-  "Enregistrer le profil": "Save profile",
   "Enregistrer les connecteurs MCP": "Save MCP connectors",
   "Enregistrer les paramètres du projet": "Save project settings",
   "Enregistrer sans activer": "Save without enabling",
@@ -816,11 +748,8 @@ export const EN_EXACT: Record<string, string> = {
   Enregistré: "Saved",
   "Enregistré.": "Saved.",
   Enregistrée: "Saved",
-  "Entraînement & Modification de Modèles": "Model Training & Modification",
-  "Entraînement LoRA / QLoRA": "LoRA / QLoRA training",
   "Entraînement LoRA/QLoRA, distillation, pruning (pile Python : Unsloth/PEFT)":
     "LoRA/QLoRA training, distillation, pruning (Python stack: Unsloth/PEFT)",
-  "Entraînement en cours...": "Training in progress...",
   "Entraînez des adaptateurs LoRA ou neutralisez les filtres de refus sur vos modèles locaux installés.":
     "Train LoRA adapters or neutralize refusal filters on your installed local models.",
   Entrée: "Enter",
@@ -851,7 +780,6 @@ export const EN_EXACT: Record<string, string> = {
   "Extensions & Skills": "Extensions & Skills",
   "Extensions et connecteurs autorisés pour ce projet":
     "Extensions and connectors allowed for this project",
-  "Externe (non supervisé)": "External (not supervised)",
   Extrême: "Extreme",
   "Exécute du code Luau dans Studio.": "Runs Luau code in Studio.",
   "Exécuter cette action": "Run this action",
@@ -871,7 +799,6 @@ export const EN_EXACT: Record<string, string> = {
     "Latest-generation multimodal family (text, image, audio). Unified encoder-free architecture with native function calling.",
   "Fenêtre de contexte": "Context window",
   Fermer: "Close",
-  "Fermer ce panneau": "Close this panel",
   "Fermer ce suivi": "Close this tracker",
   "Fermer l'alerte": "Close the alert",
   "Fermer l'espace de travail": "Close the workspace",
@@ -880,27 +807,16 @@ export const EN_EXACT: Record<string, string> = {
     "Closing the window puts it in the notification area and keeps the service running. Use",
   "Fermer le détail": "Close details",
   "Fermer le détail du contexte": "Close context details",
-  "Fermer le menu": "Close menu",
-  "Fermer les paramètres": "Close settings",
   "Fermer les paramètres du projet": "Close project settings",
   "Fiche oubliée": "Note forgotten",
   "Fichier Batch au format JSONL (1 requête par ligne avec custom_id) :":
     "Batch file in JSONL format (1 request per line with custom_id):",
-  "Fichier Dataset (.jsonl / .txt)": "Dataset file (.jsonl / .txt)",
   "Fichier binaire : il ne s'affiche pas ici.": "Binary file: it is not shown here.",
   "Fichier de poids du modèle.": "Model weight file.",
   "Fichier de session": "Session file",
   Fichiers: "Files",
-  "Fichiers Protégés & Interdits à l'IA (Patterns Glob)":
-    "Protected files forbidden to the AI (Glob patterns)",
   "Fichiers temporaires": "Temporary files",
-  "Fidélité maximale, requiert plus de RAM.": "Maximum fidelity, needs more RAM.",
-  "Filtrer les outils": "Filter tools",
-  "Filtrer les paquets installés": "Filter installed packages",
-  "Filtrer mes modèles installés…": "Filter my installed models…",
   "Filtrer par année de sortie": "Filter by release year",
-  "Filtrer uniquement les modèles adaptés aux composants de votre PC":
-    "Only show models suited to your PC's hardware",
   "Fin ou échec du téléchargement d'un modèle.": "End or failure of a model download.",
   "Flagship 70B de Meta exécutable en local sur machine modeste via le streaming de couches AirLLM.":
     "Meta's 70B flagship runnable locally on a modest machine through AirLLM layer streaming.",
@@ -912,39 +828,29 @@ export const EN_EXACT: Record<string, string> = {
   "Forcer un workflow": "Force a workflow",
   "Format étranger, entièrement déclaratif : converti sans perte à l'installation.":
     "Foreign format, fully declarative: converted losslessly at install.",
-  "Formats acceptés : tag Ollama (": "Accepted formats: Ollama tag (",
   Français: "Français",
-  "GPU du moteur": "Engine GPU",
   "Garde les experts d'un modèle MoE (GLM, Qwen3-MoE, DeepSeek) en RAM et l'attention sur le GPU. Fait tourner d'énormes modèles sur une petite carte, bien plus vite que le streaming SSD.":
     "Keeps a MoE model's experts (GLM, Qwen3-MoE, DeepSeek) in RAM and attention on the GPU. Runs huge models on a small card, much faster than SSD streaming.",
   "Garde une petite réserve de VRAM ; accepte qu'une partie du modèle passe par la RAM si elle a de la place.":
     "Keeps a small VRAM reserve; accepts part of the model going through RAM if it has room.",
-  "Garder le fil tronque": "Keep the truncated thread",
   "Glissez vos documents ici, ou cliquez pour choisir":
     "Drag your documents here, or click to choose",
-  "Go. Exécution GPU ultra-rapide.": "GB. Ultra-fast GPU execution.",
   "Go. Nécessite une extension de mémoire.": "GB. Needs a memory upgrade.",
   "Guide de choix de la quantification": "Quantization selection guide",
   Génération: "Generation",
   "Génération d'images": "Image generation",
   "Génération de texte + appels d'outils (agent)": "Text generation + tool calls (agent)",
-  "Gérer les adaptateurs": "Manage adapters",
   "Gérer les modèles": "Manage models",
   "Gérer vos modèles locaux, ouvrir le dossier et sélection rapide":
     "Manage your local models, open the folder and quick selection",
   "Haute fidélité (Q5/Q6/Q8)": "High fidelity (Q5/Q6/Q8)",
   "Hauteur du panneau du bas": "Bottom panel height",
-  "Historique des conversations": "Conversation history",
   "Historique des lots": "Batch history",
-  "Historique et conversations récentes": "History and recent conversations",
   "Hors de portée de ce moteur": "Out of this engine's reach",
-  "HuggingFace, Ollama ou lien direct .gguf": "HuggingFace, Ollama or direct .gguf link",
   "Hybrid Mamba2-Transformer MoE (31.6B total, ~3.6B actifs) pour workflows agentiques à 1M tokens.":
     "Hybrid Mamba2-Transformer MoE (31.6B total, ~3.6B active) for 1M-token agentic workflows.",
   "Hôte / IP": "Host / IP",
   "Identifiant sur l'autre PC": "Login on the other PC",
-  "Identifiants configurés (": "Configured logins (",
-  "Identité, avatar, connexion": "Identity, avatar, connection",
   "Idéal pour faire tourner un gros modèle avec peu de mémoire.":
     "Ideal to run a big model with little memory.",
   "Idéal si vous avez 16-32 Go de mémoire.": "Ideal if you have 16-32 GB of memory.",
@@ -971,12 +877,8 @@ export const EN_EXACT: Record<string, string> = {
   "Indexer des documents (RAG)": "Index documents (RAG)",
   "Indiquez ce qu'il faut modifier ou supprimer…": "Say what to change or delete…",
   "Inférence distribuée": "Distributed inference",
-  "Inférence distribuée (RPC)": "Distributed inference (RPC)",
-  "Inférence possible via partage RAM/CPU jusqu'à": "Inference possible via RAM/CPU sharing up to",
-  "Installation puis démarrage…": "Installing then starting…",
   "Installation à autoriser": "Installation to authorize",
   Installer: "Install",
-  "Installer cette variante": "Install this variant",
   "Installer des modèles dans le Marketplace": "Install models from the Marketplace",
   "Installer et démarrer": "Install and start",
   "Installer le dépôt complet": "Install the whole repository",
@@ -990,13 +892,8 @@ export const EN_EXACT: Record<string, string> = {
   "Installer une extension (dépôt, dossier ou ZIP)":
     "Install an extension (repository, folder or ZIP)",
   "Installer…": "Install…",
-  "Installez une extension officielle ou communautaire pour ajouter un module au Studio.":
-    "Install an official or community extension to add a module to the Studio.",
   Installé: "Installed",
   Installée: "Installed",
-  "Installée par Locaryn dans": "Installed by Locaryn in",
-  "Intensité Alpha (": "Alpha strength (",
-  "Intensité d'Ablation (Alpha :": "Ablation strength (Alpha:",
   "Intensité en direct (serveur en cours — sans redémarrage) :":
     "Live strength (server running — no restart):",
   Intermédiaire: "Balanced",
@@ -1034,12 +931,9 @@ export const EN_EXACT: Record<string, string> = {
     "The app icon carries a progress bar: the only way to follow a download without reopening the window. Independent of banners.",
   "L'oblitération des contraintes de refus est dédiée **exclusivement au pentesting d'infrastructure encadré et à la recherche en cybersécurité**.":
     "Refusal-constraint obliteration is meant **exclusively for supervised infrastructure pentesting and cybersecurity research**.",
-  "La base (": "The base (",
   "La clé est vide.": "The key is empty.",
   "La conversation utilise de nouveau le modèle de ce PC.":
     "The conversation uses this PC's model again.",
-  "La conversation, vos fichiers, le terminal, les MCP (Roblox Studio…)":
-    "The conversation, your files, the terminal, MCPs (Roblox Studio…)",
   "La fenêtre est plus petite que la conversation": "The window is smaller than the conversation",
   "La génération n'a pas abouti.": "Generation did not complete.",
   "La mémoire de la conversation, en VRAM. Q8 la divise par deux sans perte visible : deux fois plus de contexte sur la même carte. Q4 la divise par quatre, avec un peu de précision en moins sur les longs échanges. La vitesse d'écriture ne change presque pas.":
@@ -1047,29 +941,23 @@ export const EN_EXACT: Record<string, string> = {
   "La mémoire est vide.": "Memory is empty.",
   "La mémoire libre est vérifiée avant chaque chargement, et le moteur garde la réserve choisie libre quand il dimensionne le contexte. Un modèle qui ne la respecte pas n'est pas chargé : une fenêtre l'explique.":
     "Free memory is checked before each load, and the engine keeps the chosen reserve free when it sizes the context. A model that doesn't respect it is not loaded: a window explains why.",
-  "La note arrive…": "The note is coming…",
   "La passerelle sur votre machine": "The gateway on your machine",
   "La quantification compresse le modèle pour tourner localement avec fluidité sans saturer votre mémoire vive (RAM) ou carte graphique (VRAM).":
     "Quantization compresses the model so it runs smoothly locally without saturating your RAM or graphics card (VRAM).",
   "La soumission réelle vers un fournisseur n'est pas encore implémentée.":
     "Real submission to a provider is not implemented yet.",
-  "La teinte unique de l'interface. Sobre et naturelle par défaut.":
-    "The interface's single tint. Sober and natural by default.",
   "La version": "Version",
   "La vérification a échoué sans détail fourni par le système.":
     "The check failed with no detail from the system.",
   "Laisse le modèle décider": "Let the model decide",
   "Lancer avec AirLLM": "Run with AirLLM",
   "Lancer l'oblitération": "Start obliteration",
-  "Lancer le Fine-Tuning LoRA": "Start LoRA Fine-Tuning",
   Langue: "Language",
   "Langue de l'interface": "Interface language",
   "Langue des réponses": "Answer language",
   "Largeur du panneau latéral": "Side panel width",
   "Le bouton vérifie si une version plus récente existe sur GitHub.":
     "The button checks whether a newer version exists on GitHub.",
-  "Le catalogue complet. Chaque famille regroupe ses tailles, et chaque taille ses quantifications.":
-    "The full catalog. Each family groups its sizes, and each size its quantizations.",
   "Le catalogue se met à jour automatiquement toutes les heures":
     "The catalog updates automatically every hour",
   "Le certificat est généré par cette machine, donc les postes clients afficheront un avertissement au premier contact. C'est attendu : cette empreinte est ce qui permet de vérifier qu'ils parlent bien à":
@@ -1079,7 +967,6 @@ export const EN_EXACT: Record<string, string> = {
   "Le chargement ne respecte pas la prudence choisie dans Réglages → Performance. Choisissez une version plus légère du modèle, un contexte plus court, ou un niveau de prudence moins strict.":
     "The load does not respect the caution chosen in Settings → Performance. Pick a lighter version of the model, a shorter context, or a less strict caution level.",
   "Le dossier de la conversation, en lecture.": "The conversation folder, read-only.",
-  "Le dépôt d'origine contient": "The original repository contains",
   "Le fil complet est dans l'onglet Tâches": "The full thread is in the Tasks tab",
   "Le modèle a été déchargé de la mémoire après une longue inactivité.":
     "The model was unloaded from memory after a long inactivity.",
@@ -1148,7 +1035,6 @@ export const EN_EXACT: Record<string, string> = {
     "The server does not say where to install this extension from.",
   "Le service n'a pas renvoyé d'image QR.": "The service did not return a QR image.",
   "Lecture d'images via projecteur mmproj": "Image reading through an mmproj projector",
-  "Lecture de l'etat des moteurs…": "Reading engine status…",
   "Lecture de ses modèles…": "Reading its models…",
   "Lecture des archives…": "Reading archives…",
   "Lecture des modèles disponibles et de ce que votre PC peut faire tourner. Vos modèles déjà installés restent utilisables pendant ce temps.":
@@ -1164,10 +1050,6 @@ export const EN_EXACT: Record<string, string> = {
     "Extensions (Image, Music, Video, 3D, Voice, etc.) dynamically add their own tabs and interfaces.",
   "Les extensions actives ajoutent leurs propres outils et interfaces multimodales.":
     "Active extensions add their own tools and multimodal interfaces.",
-  "Les fichiers alternatifs ne seront pas ciblés automatiquement.":
-    "Alternative files will not be targeted automatically.",
-  "Les fonctionnalités spécialisées sont fournies par leurs extensions.":
-    "Specialized features are provided by their extensions.",
   "Les marketplaces Claude Code sont des dépôts contenant":
     "Claude Code marketplaces are repositories containing",
   "Les modifications s'appliquent au prochain redémarrage du moteur (nouvelle session ou reload du modèle).":
@@ -1180,8 +1062,6 @@ export const EN_EXACT: Record<string, string> = {
     "The tools it may call, comma-separated (generate_image, generate_speech, read_file…). Empty: everything the app offers.",
   "Les pièces jointes partent à la fin de la réponse":
     "Attachments are sent at the end of the answer",
-  "Les poids Safetensors existants ne seront ni relancés ni retéléchargés.":
-    "Existing Safetensors weights will not be restarted or re-downloaded.",
   "Les poids de modèles, les moteurs et les fichiers temporaires vivent ici. Placez-le sur un disque avec de l'espace : une seule famille de modèles dépasse souvent 20 Go.":
     "Model weights, engines and temporary files live here. Put it on a disk with space: a single model family often exceeds 20 GB.",
   "Les sous-agents que le modèle lance, les plans et les téléchargements apparaissent ici pendant qu'ils tournent.":
@@ -1201,11 +1081,7 @@ export const EN_EXACT: Record<string, string> = {
   "Llama 3.1 70B customisé par NVIDIA pour des réponses plus utiles et performantes.":
     "Llama 3.1 70B customized by NVIDIA for more helpful and capable answers.",
   "Locaryn (cœur)": "Locaryn (core)",
-  "Locaryn est bâti sur des moteurs sous licence permissive et embarque leurs notices :":
-    "Locaryn is built on permissively licensed engines and ships their notices:",
   "Locaryn est à jour": "Locaryn is up to date",
-  "Locaryn ne conserve encore aucune fiche sur vous.":
-    "Locaryn doesn't keep any note about you yet.",
   "Longueur maximale d'une réponse": "Maximum answer length",
   "Lu pendant la tâche": "Read during the task",
   "En attente de votre choix…": "Waiting for your choice…",
@@ -1220,10 +1096,8 @@ export const EN_EXACT: Record<string, string> = {
     "Marketplace added. Click “Refresh” to read it.",
   "Marketplace des morphs, skills et extensions": "Marketplace for morphs, skills and extensions",
   Masquer: "Hide",
-  "Masquer le token": "Hide token",
   "Masquer les détails": "Hide details",
   "Masquer les détails ▲": "Hide details ▲",
-  "Masquer les skills": "Hide skills",
   Maturité: "Maturity",
   "Maximum inconnu tant qu'aucun modèle n'est chargé : la place dépend du modèle qui sera chargé. Les jetons utilisés restent comptés, ~":
     "Maximum unknown while no model is loaded: the room depends on the model that will be loaded. Used tokens are still counted, ~",
@@ -1257,8 +1131,6 @@ export const EN_EXACT: Record<string, string> = {
   "Mode de connexion": "Connection mode",
   "Mode sans limite — responsabilité": "Unlimited mode — responsibility",
   "Modifications non enregistrées.": "Unsaved changes.",
-  "Module complet avec intégration UI, slots déclaratifs et moteurs IA":
-    "Full module with UI integration, declarative slots and AI engines",
   "Module sans interface personnalisée.": "Module without custom interface.",
   Modèle: "Model",
   "Modèle 12B développé avec NVIDIA pour contexte long.":
@@ -1267,8 +1139,6 @@ export const EN_EXACT: Record<string, string> = {
     "22B model specialized in 80+ programming languages.",
   "Modèle 7B officiel iconique de Mistral AI.": "Mistral AI's iconic official 7B model.",
   "Modèle Local": "Local model",
-  "Modèle Source à Oblitérer": "Source model to obliterate",
-  "Modèle TTS par défaut": "Default TTS model",
   "Modèle TTS par défaut pour les notes vocales et le Studio audio.":
     "Default TTS model for voice notes and the audio Studio.",
   "Modèle agentic-coding MoE optimisé pour les workflows de développement (256k contexte natif).":
@@ -1279,7 +1149,6 @@ export const EN_EXACT: Record<string, string> = {
     "9B Chinese/English chat model with 128k context.",
   "Modèle d'image par défaut": "Default image model",
   "Modèle d'un autre PC": "Model from another PC",
-  "Modèle de base": "Base model",
   "Modèle de diffusion par défaut pour le Studio et les illustrations du chat.":
     "Default diffusion model for the Studio and chat illustrations.",
   "Modèle de raisonnement 70B exécutable sur petit GPU (4 Go VRAM) grâce au chargement couche par couche AirLLM.":
@@ -1291,7 +1160,6 @@ export const EN_EXACT: Record<string, string> = {
   "Modèle local": "Local model",
   "Modèle local haute vitesse de Google pour la programmation, l'analyse multimodale et l'exécution d'outils (function calling).":
     "Google's high-speed local model for programming, multimodal analysis and tool execution (function calling).",
-  "Modèle local installé à oblitérer (": "Installed local model to obliterate (",
   "Modèle multimodal 5.6B (texte + vision + audio/parole).":
     "5.6B multimodal model (text + vision + audio/speech).",
   "Modèle multimodal local optimisé pour l'exécution directe sur appareil (desktop/edge). Prise en charge du résumé, de la vision et du raisonnement rapide.":
@@ -1322,8 +1190,6 @@ export const EN_EXACT: Record<string, string> = {
   "Mon compte": "My account",
   "Morph · ses connecteurs et skills, imposés au modèle":
     "Morph · its connectors and skills, forced on the model",
-  "Morphs Locaryn, compétences et packs d'agents": "Locaryn Morphs, skills and agent packs",
-  "Morphs Officiels Locaryn (Certifiés)": "Official Locaryn Morphs (Certified)",
   "Morphs du catalogue :": "Catalog Morphs:",
   "Morphs, Skills, MCP, configuration moteurs, thèmes et sécurité":
     "Morphs, Skills, MCP, engine setup, themes and security",
@@ -1336,8 +1202,6 @@ export const EN_EXACT: Record<string, string> = {
   "Moteur d'IA local unifié — chat, agents, vision, RAG et génération d'images, sans dépendre du cloud.":
     "Unified local AI engine — chat, agents, vision, RAG and image generation, without relying on the cloud.",
   "Moteur d'Inférence": "Inference Engine",
-  "Moteur d'apprentissage LoRA local et manipulation de représentations (RepE) pour décensurer ou orienter les poids.":
-    "Local LoRA training engine and representation engineering (RepE) to uncensor or steer weights.",
   "Moteur d'inférence open-source : les gros modèles tournent sur un GPU 4 Go de VRAM en chargeant les couches une par une.":
     "Open-source inference engine: big models run on a 4 GB VRAM GPU by loading layers one at a time.",
   "Moteur de composition musicale et génération audio par diffusion sonore temporelle.":
@@ -1354,23 +1218,17 @@ export const EN_EXACT: Record<string, string> = {
     "High-fidelity real-time speech synthesis engine (80M/100M) and offline voice cloning.",
   "Moteur principal d'inférence GGUF local pour le chat, la programmation assistée, l'agentique et les modèles multimodaux.":
     "Main local GGUF inference engine for chat, assisted coding, agents and multimodal models.",
-  "Moteur, projets, extensions, apparence, stockage…":
-    "Engine, projects, extensions, appearance, storage…",
-  "Moteurs de conversation": "Chat engines",
   "Moteurs de conversation (": "Chat engines (",
   "Mots déclenchant une escalade": "Words that trigger an escalation",
   "Multimodal officiel : analyse conjointe d'images et de textes.":
     "Official multimodal: joint analysis of images and texts.",
-  "MÉMOIRE DU COMPTE": "ACCOUNT MEMORY",
   Mémoire: "Memory",
-  "Mémoire RAM Système": "System RAM",
   "Mémoire modifiée par instruction": "Memory changed by instruction",
   "Mémoire persistante sous forme de graphe de connaissances.":
     "Persistent memory as a knowledge graph.",
   "Mémoire vidée": "Memory cleared",
   "Mémoriser le mot de passe (trousseau du système)": "Remember the password (system keychain)",
   "Méthode d'Ablation": "Ablation method",
-  "Méthode d'Ablation Vectorielle": "Vector ablation method",
   "Ne pas ranger": "Don't file",
   "Ne refuse jamais. Prévient, puis charge — au prix d'un ralentissement sévère, voire d'un plantage.":
     "Never refuses. Warns, then loads — at the cost of a severe slowdown, or even a crash.",
@@ -1388,17 +1246,12 @@ export const EN_EXACT: Record<string, string> = {
   "Effacer et redémarrer": "Erase and restart",
   "Neutralisez les filtres de refus de n'importe quel modèle local via représentation vectorielle (Open Source Script).":
     "Neutralize the refusal filters of any local model through vector representation (Open Source Script).",
-  "Niveau de Confiance Global du Projet": "Project-wide trust level",
-  "Niveau de confiance du projet —": "Project trust level —",
   "Nom (seulement si le JSON n'en contient pas)": "Name (only if the JSON has none)",
-  "Nom affiché / Alias": "Display name / Alias",
   "Nom de la source": "Source name",
   "Nom de la source (ex: notes-archi.md)": "Source name (e.g. notes-archi.md)",
   "Nom du connecteur MCP": "MCP connector name",
   "Nom du lot (ex: Indexation de 80 fichiers / Audit de sécurité)...":
     "Batch name (e.g. Indexing 80 files / Security audit)...",
-  "Nom du modèle, identifiant HuggingFace ou URL :": "Model name, HuggingFace ID or URL:",
-  "Nom du serveur": "Server name",
   "Nommage, rangement et résumés courts sans interrompre le modèle principal.":
     "Naming, filing and short summaries without interrupting the main model.",
   "Non Recommandé": "Not recommended",
@@ -1412,16 +1265,12 @@ export const EN_EXACT: Record<string, string> = {
     "New folder saved. Old files stayed in place — already downloaded models won't show until they are moved.",
   "Nouvelle conversation": "New conversation",
   "Nouvelle figure": "New figure",
-  "Noyau Locaryn (défaut)": "Locaryn core (default)",
   "Noyau alternatif installé.": "Alternative core installed.",
   "Noyau de la conversation": "Conversation core",
   "Objectif à atteindre": "Goal to reach",
   "Travail en équipe": "Team work",
   "Plusieurs sous-agents en parallèle, chacun sur le modèle qui convient ; la conversation relit et assemble":
     "Several sub-agents in parallel, each on the right model; the conversation reviews and assembles",
-  "Oblitération des poids en cours...": "Obliterating weights...",
-  "Oblitération en cours...": "Obliteration in progress...",
-  "Oblitération en cours…": "Obliteration in progress…",
   "Options de la note vocale": "Voice note options",
   "Orchestration imposée, même si le modèle la juge inutile":
     "Forced orchestration, even if the model deems it useless",
@@ -1430,7 +1279,6 @@ export const EN_EXACT: Record<string, string> = {
   Outils: "Tools",
   "Outils Flutter et Dart pour l'agent.": "Flutter and Dart tools for the agent.",
   "Outils de cette machine": "This machine's tools",
-  "Outils de «": "Tools of “",
   "Ouvrez une conversation pour voir ses modifications.": "Open a conversation to see its changes.",
   "Ouvrez une conversation pour voir son dossier.": "Open a conversation to see its folder.",
   "Ouvrir dans l'espace de travail": "Open in the workspace",
@@ -1441,7 +1289,6 @@ export const EN_EXACT: Record<string, string> = {
   "Ouvrir la version GGUF compatible": "Open the compatible GGUF version",
   "Ouvrir le dossier": "Open folder",
   "Ouvrir le dossier des modèles": "Open the models folder",
-  "Ouvrir le résultat": "Open the result",
   "Ouvrir le studio d'oblitération de modèle dans le menu Entraînement":
     "Open the model obliteration studio in the Training menu",
   "Ouvrir le tableau de bord": "Open the dashboard",
@@ -1455,29 +1302,18 @@ export const EN_EXACT: Record<string, string> = {
     "Open performance and permission settings",
   "Ouvrir un dossier local": "Open a local folder",
   "Ouvrir une conversation": "Open a conversation",
-  "PRÉFÉRENCES DU COMPTE": "ACCOUNT PREFERENCES",
-  "Pack de compétences agentiques et consignes procédurales":
-    "Pack of agent skills and procedural instructions",
   "Page précédente": "Previous page",
   "Page web": "Web page",
   "PagedAttention / vLLM (serveur GPU séparé)": "PagedAttention / vLLM (separate GPU server)",
   "Paire de clés": "Key pair",
-  "Paquets installés (": "Installed packages (",
   "Par défaut l'application ne pose rien devant le modèle : il répond avec son propre caractère, exactement comme lancé hors d'elle. Écrivez ici ce que vous voulez qu'il soit — un compagnon, un correcteur, un spécialiste d'un domaine — et ce texte ouvrira chaque conversation.":
     "By default the app sets nothing before the model: it answers with its own personality, exactly as if run outside it. Write here what you want it to be — a companion, a proofreader, a domain specialist — and this text will open every conversation.",
   Paramètres: "Settings",
   "Paramètres & Profil": "Settings & Profile",
-  "Paramètres Système & Profil": "System Settings & Profile",
   "Paramètres de génération du modèle": "Model generation settings",
-  "Paramètres de l'Oblitération (RepE Refusal Ablation)":
-    "Obliteration settings (RepE Refusal Ablation)",
-  "Paramètres du Modèle": "Model Settings",
-  "Paramètres du Projet :": "Project Settings:",
   "Paramètres du chat": "Chat Settings",
   "Paramètres du projet": "Project settings",
   Parcourir: "Browse",
-  "Parcourir le catalogue": "Browse the catalog",
-  "Parcourir le marketplace": "Browse the marketplace",
   "Pas de LaTeX sur ce poste.": "No LaTeX on this machine.",
   "Pas de clé": "No key",
   "Pas de description fournie.": "No description provided.",
@@ -1491,7 +1327,6 @@ export const EN_EXACT: Record<string, string> = {
   "Permet de tester de grands modèles sur très petit matériel.":
     "Lets you test big models on very small hardware.",
   "Permissions de la conversation": "Conversation permissions",
-  "Permissions demandées :": "Requested permissions:",
   "Permissions des nouvelles conversations": "Permissions for new conversations",
   Personnalisé: "Custom",
   "Personnalité et ton": "Personality and tone",
@@ -1521,22 +1356,15 @@ export const EN_EXACT: Record<string, string> = {
     "Clipboard inaccessible — paste the link by hand (Ctrl+V).",
   "Privilégiez Q6_K face à Q8_0 pour économiser 20% d'espace sans perte perceptible.":
     "Prefer Q6_K over Q8_0 to save 20% of space with no noticeable loss.",
-  "Profil de base": "Base profile",
   "Profil en cours": "Current profile",
   "Profil enregistré": "Profile saved",
   "Profil local": "Local profile",
-  "Profil local, identité, préférences et mémoire":
-    "Local profile, identity, preferences and memory",
-  "Profil personnalisé — les réglages ci-dessous s'appliquent directement":
-    "Custom profile — the settings below apply directly",
   Projets: "Projects",
   "Projets de code personnels et scolaires.": "Personal and school code projects.",
   "Proposée à l'ouverture d'une conversation. Laissez vide pour commencer sur une page blanche.":
     "Offered when opening a conversation. Leave empty to start on a blank page.",
   "Prudence au chargement d'un modèle": "Caution when loading a model",
-  "Préférences des modèles": "Model preferences",
   "Préparation de l'écoute…": "Preparing playback…",
-  "Préparation du catalogue…": "Preparing the catalog…",
   "Préparation du code…": "Preparing the code…",
   "Préparation…": "Preparing…",
   "Prépare un fichier de requêtes au format JSONL pour un traitement par lots. La soumission réelle vers un fournisseur (OpenAI, Anthropic, DeepSeek) ou vers le moteur local n'est pas encore implémentée.":
@@ -1551,26 +1379,20 @@ export const EN_EXACT: Record<string, string> = {
   "Q4_K_M (Recommandé)": "Q4_K_M (Recommended)",
   "Q6_K / Q8_0 (Qualité max)": "Q6_K / Q8_0 (Max quality)",
   "QR de connexion": "Connection QR",
-  "Quand Locaryn vous prévient": "When Locaryn notifies you",
   "Quand prévenir": "When to notify",
   "Quelque chose est cassé": "Something is broken",
   "Quelque chose est cassé dans cette conversation": "Something is broken in this conversation",
   "Qui doit le voir": "Who should see it",
   "Qui la voit": "Who sees it",
   "Quitter Locaryn": "Quit Locaryn",
-  "Quitter la sélection": "Leave selection",
   "Quitter le mode éphémère et ouvrir une conversation normale":
     "Leave ephemeral mode and open a normal conversation",
-  "Rafraîchir le catalogue": "Refresh the catalog",
   "Ranger cette conversation dans": "File this conversation in",
   "Ranger dans": "File in",
-  "Ranger dans ▾": "File in ▾",
   "Rangez d'un geste": "File in one move",
-  "Recalculer le diagnostic": "Recompute the diagnosis",
   "Recevoir les pré-versions expérimentales de l'application Locaryn pour tester les nouvelles fonctionnalités avant leur sortie officielle.":
     "Receive experimental pre-releases of the Locaryn app to test new features before their official release.",
   "Recharger le modèle maintenant": "Reload the model now",
-  "Recherche Web Brave & Scraper": "Brave Web Search & Scraper",
   "Recherche d'images": "Image search",
   "Recherche en cours…": "Searching…",
   "Recherche sur le web et extraction de contenu.": "Web search and content extraction.",
@@ -1581,12 +1403,9 @@ export const EN_EXACT: Record<string, string> = {
   "Rechercher parmi vos modèles installés…": "Search your installed models…",
   "Rechercher une conversation ou un projet…": "Search a conversation or a project…",
   "Rechercher une conversation par titre ou projet…": "Search a conversation by title or project…",
-  "Rechercher une extension…": "Search an extension…",
   "Recommandées (": "Recommended (",
-  "Recommandés pour mon PC": "Recommended for my PC",
   "Refusez ce qui n'est pas nécessaire : l'extension se charge quand même, sans la fonctionnalité concernée.":
     "Refuse what isn't needed: the extension still loads, without the feature concerned.",
-  "Rejeter cet appareil": "Reject this device",
   "Rejoue la demande jusqu'à ce qu'elle se vérifie (2 à 5 fois)":
     "Replays the request until it checks out (2 to 5 times)",
   "Relais actif": "Relay active",
@@ -1606,15 +1425,11 @@ export const EN_EXACT: Record<string, string> = {
   "Renseignez votre identifiant et votre mot de passe.": "Enter your login and password.",
   "Repartir de zéro": "Start over",
   "Repli gratuit tant que le quota tient.": "Free fallback while the quota lasts.",
-  "Replier ou déplier le panneau latéral": "Collapse or expand the side panel",
   Reprendre: "Resume",
   "Reprendre l'envoi": "Resume sending",
-  "Requis pour télécharger les dépôts restreints (": "Required to download gated repositories (",
   "Requis seulement si votre administrateur vous en a fourni un. Choisissez le fichier « .pem » qu'il vous a transmis.":
     "Only required if your administrator gave you one. Choose the “.pem” file they sent you.",
   "Requêtes en parallèle": "Parallel requests",
-  "Requêtes simultanées (utile pour plusieurs agents)":
-    "Simultaneous requests (useful for several agents)",
   Retirer: "Remove",
   "Retirer ce détail": "Remove this detail",
   "Retirer cet emplacement": "Remove this location",
@@ -1627,11 +1442,9 @@ export const EN_EXACT: Record<string, string> = {
   "Retour au dossier": "Back to folder",
   "Retrouvez et reprenez l'ensemble de vos échanges récents par espace de travail. Cliquez sur une conversation pour l'ouvrir directement dans le Chat. Les conversations archivées sont rangées dans":
     "Find and resume all your recent exchanges by workspace. Click a conversation to open it directly in the Chat. Archived conversations are filed in",
-  "Revenir au mode local": "Back to local mode",
   "Revenir au modèle de ce PC": "Back to this PC's model",
   "Revenir aux modèles installés": "Back to installed models",
   "Revenir aux réglages recommandés": "Back to recommended settings",
-  "Revoir la présentation": "Replay the introduction",
   "Rien n'est chargé ni déchargé : la petite tâche passe par le modèle déjà en mémoire. C'est le choix le plus rapide, et le seul qui ne prenne pas de VRAM.":
     "Nothing is loaded or unloaded: the small task goes through the model already in memory. It's the fastest choice, and the only one that takes no VRAM.",
   "Rien n'est perdu ici. Une conversation en ressort telle qu'elle était ; la supprimer est un geste séparé, et définitif.":
@@ -1654,7 +1467,6 @@ export const EN_EXACT: Record<string, string> = {
   "Récupère une page web et la convertit pour le modèle.":
     "Fetches a web page and converts it for the model.",
   "Réduire la file": "Collapse the queue",
-  "Réentraînable / LoRA": "Trainable / LoRA",
   Réflexion: "Reasoning",
   "Réflexion courte": "Short reasoning",
   "Réflexion désactivée": "Reasoning off",
@@ -1668,7 +1480,6 @@ export const EN_EXACT: Record<string, string> = {
   Régler: "Configure",
   Réinitialiser: "Reset",
   "Réinitialiser l'apparence": "Reset appearance",
-  "Réinitialiser les paramètres": "Reset settings",
   "Réinstalle depuis la même source (github:…, dossier ou zip)":
     "Reinstalls from the same source (github:…, folder or zip)",
   "Réinstalle depuis sa source chaque extension non à jour — installée ou vue dans le catalogue.":
@@ -1688,7 +1499,6 @@ export const EN_EXACT: Record<string, string> = {
     "Problem solving through reasoning sequences.",
   Résumé: "Summary",
   "Rétablir le réglage par défaut": "Restore the default setting",
-  "Rétablir par défaut (Éthique)": "Restore default (Ethical)",
   "S'installe et fonctionne tel quel.": "Installs and works as is.",
   "SLM 3.8B edge-ready avec function calling natif, raisonnement et multilingue.":
     "Edge-ready 3.8B SLM with native function calling, reasoning and multilingual.",
@@ -1705,7 +1515,6 @@ export const EN_EXACT: Record<string, string> = {
   "Se connecter au serveur": "Connect to the server",
   "Se connecter à ce serveur ?": "Connect to this server?",
   "Se connecter à un serveur": "Connect to a server",
-  "Sections du compte": "Account sections",
   Serveur: "Server",
   "Serveur & fonctions": "Server & features",
   "Serveur SSH": "SSH server",
@@ -1714,9 +1523,7 @@ export const EN_EXACT: Record<string, string> = {
   "Serveur de référence exposant prompts, ressources et outils.":
     "Reference server exposing prompts, resources and tools.",
   "Serveur distant": "Remote server",
-  "Serveurs déjà rencontrés": "Servers already met",
   "Service & Mode Serveur": "Service & Server Mode",
-  "Service Locaryn, accès local et appairage": "Locaryn service, local access and pairing",
   "Ses conversations": "Its conversations",
   "Seulement le calcul du modèle": "Only the model computation",
   "Seulement quand la fenêtre n'est pas au premier plan": "Only when the window is not in front",
@@ -1728,7 +1535,6 @@ export const EN_EXACT: Record<string, string> = {
   "Sombre par défaut. En clair, l'accent s'assombrit tout seul pour rester lisible.":
     "Dark by default. In light mode, the accent darkens by itself to stay readable.",
   "Soumettre le lot": "Submit the batch",
-  "Sous-agent en échec": "Sub-agent failed",
   "Spécialisation locale de Google pour la programmation, l'analyse syntaxique et le refactoring d'architectures complètes.":
     "Google's local specialization for programming, parsing and refactoring whole architectures.",
   "Spécialiste mondial officiel du code et du refactoring.":
@@ -1740,20 +1546,14 @@ export const EN_EXACT: Record<string, string> = {
   Stocké: "Stored",
   "Stocké uniquement sur cette machine (localStorage de l'application) : le token persiste entre les ouvertures, n'est écrit dans aucun fichier du projet et ne peut donc jamais être poussé sur GitHub. Une réinstallation depuis le dépôt ne le fera pas réapparaître.":
     "Stored only on this machine (the app's localStorage): the token persists between launches, is written to no project file and so can never be pushed to GitHub. A reinstall from the repository won't bring it back.",
-  "Studio d'Oblitération RepE": "RepE Obliteration Studio",
-  "Studio d'Oblitération de Modèle (RepE Ablation)": "Model Obliteration Studio (RepE Ablation)",
-  "Studio d'Oblitération de Modèle (RepE Refusal Ablation)":
-    "Model Obliteration Studio (RepE Refusal Ablation)",
   "Studio de génération": "Generation studio",
   "Suivre la réponse": "Follow the answer",
   "Supprime un objet et ses enfants.": "Deletes an object and its children.",
   Supprimer: "Delete",
   "Supprimer ce modèle du disque dur local": "Delete this model from the local disk",
   "Supprimer définitivement": "Delete permanently",
-  "Supprimer définitivement ?": "Delete permanently?",
   "Sur Linux, l'application ne se met pas à jour toute seule : téléchargez la dernière version depuis GitHub.":
     "On Linux, the app doesn't update by itself: download the latest version from GitHub.",
-  "Sur ce PC": "On this PC",
   "Sur l'autre PC": "On the other PC",
   "Sur l'autre PC : activez le mode serveur et créez un identifiant (Réglages → Serveur & fonctions). Son adresse s'y affiche.":
     "On the other PC: enable server mode and create a login (Settings → Server & features). Its address shows there.",
@@ -1768,8 +1568,6 @@ export const EN_EXACT: Record<string, string> = {
   Sécurité: "Safe",
   Sélectionner: "Select",
   "Sélectionner cet emplacement": "Select this location",
-  "Sélectionner plusieurs conversations": "Select several conversations",
-  "Sélectionner votre profil matériel :": "Select your hardware profile:",
   "Sélectionnez ou créez une conversation": "Select or create a conversation",
   'Sélectionnez un modèle et cliquez sur "Lancer l\'Oblitération".':
     'Select a model and click "Start obliteration".',
@@ -1777,20 +1575,15 @@ export const EN_EXACT: Record<string, string> = {
     "Select an installed model and accept the waiver to start...",
   "Sélection…": "Selection…",
   "Taille jusqu'à": "Size up to",
-  "Taille supérieure à": "Size above",
   "Tapez une adresse ou une recherche. Le modèle peut aussi ouvrir, lire et remplir des pages ici.":
     "Type an address or a search. The model can also open, read and fill pages here.",
-  "Terminal / Journaux": "Terminal / Logs",
   Terminer: "Finish",
   Terminé: "Done",
   "Terminées ·": "Finished ·",
   "Tester comme un humain": "Test like a human",
   "Tester la recherche": "Test the search",
-  "Tester les composants de votre PC et analyser les performances d'inférence":
-    "Test your PC's hardware and analyze inference performance",
   Thème: "Theme",
   "Tient dans votre VRAM — fluide sur GPU": "Fits in your VRAM — smooth on GPU",
-  "Token d'accès HuggingFace": "HuggingFace access token",
   "Token pour les dépôts restreints (modèles gated)": "Token for gated repositories (gated models)",
   "Toujours demander la confirmation de l'utilisateur avant d'exécuter une commande terminal":
     "Always ask the user before running a terminal command",
@@ -1809,7 +1602,6 @@ export const EN_EXACT: Record<string, string> = {
     "Everything stored locally: chat models and those an extension uses.",
   "Tout désactiver": "Disable all",
   "Tout effacer": "Erase all",
-  "Tout le GPU": "Whole GPU",
   "Tout le projet": "Whole project",
   "Tout oublier": "Forget everything",
   "Tout passe alors par l'autre machine : conversations, projets, fichiers, et les outils (terminal, MCP). Pour n'emprunter que son modèle en gardant les outils ici, utilisez « Modèle d'un autre PC » ci-dessus.":
@@ -1819,13 +1611,11 @@ export const EN_EXACT: Record<string, string> = {
   "Tout sélectionner": "Select all",
   "Tout à gauche, Auto : le moteur prend la mémoire vidéo que le modèle laisse libre.":
     "Far left, Auto: the engine takes the video memory the model leaves free.",
-  "Tout → CPU": "All → CPU",
   Toutes: "All",
   "Toutes (": "All (",
   "Toutes les années": "All years",
   "Toutes les couches sur le GPU quand elles tiennent": "All layers on the GPU when they fit",
   "Toutes les marques": "All brands",
-  "Toutes les variantes…": "All variants…",
   "Toutes tailles": "All sizes",
   "Traitement par lots asynchrone à moitié prix": "Asynchronous batch processing at half price",
   "Transmises au processus du serveur — c'est ici qu'une clé d'API se passe, pas dans la commande.":
@@ -1852,7 +1642,6 @@ export const EN_EXACT: Record<string, string> = {
   "Téléchargement en cours…": "Downloading…",
   Téléchargements: "Downloads",
   Télécharger: "Download",
-  "Télécharger ce modèle": "Download this model",
   "Télécharger un modèle": "Download a model",
   "Téléchargez n'importe quel modèle depuis HuggingFace, Ollama ou une URL directe.":
     "Download any model from HuggingFace, Ollama or a direct URL.",
@@ -1886,8 +1675,6 @@ export const EN_EXACT: Record<string, string> = {
     "A server already has this name: remove it first, or rename it in the JSON.",
   "Un seul moteur couvre toutes ces fonctions. Chaque capacité active dépend du runtime et des modèles installés.":
     "A single engine covers all these features. Each active capability depends on the runtime and installed models.",
-  "Un seul outil qui gère lui-même ses moteurs (llama.cpp + stable-diffusion.cpp), exécute vos modèles GGUF en local et reste privé par défaut. Pas d'API externe, pas de service à assembler.":
-    "A single tool that manages its own engines (llama.cpp + stable-diffusion.cpp), runs your GGUF models locally and stays private by default. No external API, no service to assemble.",
   "Un titre que vous écrivez vous-même n'est jamais remplacé.":
     "A title you write yourself is never replaced.",
   "Une bannière du système arrive par-dessus ce que vous faites. Elle est utile pour ce qui se termine hors de l'écran, et pesante pour le reste — d'où ces réglages.":
@@ -1924,12 +1711,10 @@ export const EN_EXACT: Record<string, string> = {
   "Variables d'environnement et démarrage automatique de chaque serveur déclaré par l'extension. La commande, l'URL et le transport viennent du fichier du plugin et ne sont pas modifiables ici.":
     "Environment variables and automatic start of each server declared by the extension. The command, URL and transport come from the plugin file and can't be edited here.",
   "Vecteurs pour la recherche augmentée": "Vectors for augmented retrieval",
-  "Version, licences, système": "Version, licenses, system",
   "Veuillez renseigner l'adresse du serveur, l'identifiant et le mot de passe.":
     "Please fill in the server address, login and password.",
   "Veuillez saisir un nom d'utilisateur.": "Please enter a username.",
   "Vide la vue (l'historique est conservé)": "Clears the view (history is kept)",
-  "Vider le cache local et rafraîchir la liste": "Clear the local cache and refresh the list",
   Vidéo: "Video",
   "Vision (images)": "Vision (images)",
   "Vitesse Modérée": "Moderate speed",
@@ -1937,7 +1722,6 @@ export const EN_EXACT: Record<string, string> = {
     "Speed derived from memory bandwidth, cache half full.",
   "Voir ce qui est envoyé au modèle": "See what is sent to the model",
   "Voir le code source": "View source code",
-  "Voir le détail": "See details",
   "Voir le journal complet des modifications": "See the full changelog",
   "Voir les outils que le modèle peut appeler, et en interdire certains":
     "See the tools the model can call, and forbid some",
@@ -1946,7 +1730,6 @@ export const EN_EXACT: Record<string, string> = {
   "Voir toutes les variantes du dépôt avant de choisir":
     "See all the repository's variants before choosing",
   "Votre IA tourne sur cet ordinateur": "Your AI runs on this computer",
-  "Votre PC :": "Your PC:",
   "Votre clé": "Your key",
   "Votre espace de compte et de profil. En mode local, vos conversations, modèles et réglages restent sur cette machine.":
     "Your account and profile space. In local mode, your conversations, models and settings stay on this machine.",
@@ -1983,18 +1766,13 @@ export const EN_EXACT: Record<string, string> = {
   "ce modèle": "this model",
   "ce projet": "this project",
   "cette conversation": "this conversation",
-  "charge et on ajuste leur intensité à chaud": "load and tune their strength live",
   "checkpoint(s) Transformers et ne sera pas installé. Locaryn peut ouvrir automatiquement":
     "Transformers checkpoint(s) and will not be installed. Locaryn can automatically open",
   cœurs: "cores",
   "dans la colonne de gauche. Le code apparaîtra dès que le service sera en écoute.":
     "in the left column. The code will appear as soon as the service is listening.",
-  "demande des autorisations": "asks for permissions",
-  "depuis l'icône du tray pour arrêter les deux.": "from the tray icon to stop both.",
   "des instructions du serveur. Il est enregistré dans": "server instructions. It is saved in",
   "deux tentatives au plus": "two attempts at most",
-  "distillés ou débridés existent publiquement et s'exécutent tels quels dans Locaryn.":
-    "distilled or unlocked ones exist publicly and run as is in Locaryn.",
   "doit aussi être installé ici": "must also be installed here",
   "dossier par défaut": "default folder",
   "du contenu généré et de son usage.": "for the generated content and its use.",
@@ -2011,14 +1789,11 @@ export const EN_EXACT: Record<string, string> = {
   "ex. Ticket #1234, maintenance planifiée…": "e.g. Ticket #1234, scheduled maintenance…",
   "ex: Serveur Prod": "e.g. Prod Server",
   "existe déjà": "already exists",
-  "exposent des outils, contextes et accès de données externes (bases de données, fichiers, APIs distantes) directement aux modèles d'IA via le standard Model Context Protocol. Contrairement aux":
-    "expose tools, contexts and external data access (databases, files, remote APIs) directly to AI models through the Model Context Protocol standard. Unlike",
   "extension introuvable": "extension not found",
   "fournissent des compétences et consignes compatibles (Claude Code, Gemini CLI, OpenCode). Les":
     "provide compatible skills and instructions (Claude Code, Gemini CLI, OpenCode). The",
   "fournissent un moteur d'agent et une mémoire persistante alternatifs. Les serveurs et outils de données se gèrent dans « Connecteurs & MCP ».":
     "provide an alternative agent engine and persistent memory. Data servers and tools are managed in “Connectors & MCP”.",
-  "fournisseur, pas chez le vôtre.": "provider, not yours.",
   "gardez le modèle de ce PC pour la conversation, et demandez-lui de lancer un sous-agent sur l'autre (« lance un sous-agent sur":
     "keep this PC's model for the conversation, and ask it to launch a sub-agent on the other (“launch a sub-agent on",
   génération: "generation",
@@ -2050,7 +1825,6 @@ export const EN_EXACT: Record<string, string> = {
   "modèles affichés": "models shown",
   "modèles trop lourds": "models too heavy",
   "modèles via la RAM": "models via RAM",
-  "modèles à l'aise": "models that fit comfortably",
   "n'en prévoit aucun : il répondra en prose sans rien produire ici. Ce panneau reste utilisable pour exécuter un bloc de code à la main.":
     "provides none: it will answer in prose without producing anything here. This panel stays usable to run a code block by hand.",
   "n'est pas ouvert : ses outils ne répondront pas. Ouvrez":
@@ -2082,7 +1856,6 @@ export const EN_EXACT: Record<string, string> = {
   résumé: "summary",
   "s ; chaque code ne sert qu'une fois.": "s; each code is single-use.",
   "s'appliquera au prochain chargement.": "will apply at the next load.",
-  "s'ouvre directement. Nouveau code dans": "opens directly. New code in",
   "sans garde-fous": "unguarded",
   "sans pénalité de répétition": "no repetition penalty",
   "son dossier": "its folder",
@@ -2090,7 +1863,6 @@ export const EN_EXACT: Record<string, string> = {
   "sur disque": "on disk",
   "tente de se connecter": "is trying to connect",
   terminé: "finished",
-  "tokens, la fenêtre actuelle n'en offre que": "tokens, the current window only offers",
   "toujours prévenir": "always notify",
   "tout en économisant ~20% d'espace mémoire. Si vous voulez la qualité maximale,":
     "while saving ~20% of memory. If you want maximum quality,",
@@ -2099,24 +1871,15 @@ export const EN_EXACT: Record<string, string> = {
   "une adresse inconnue": "an unknown address",
   utilisé: "used",
   '{ "API_KEY": "votre-clé" }': '{ "API_KEY": "your-key" }',
-  "· compétences d'agent & règles": "· agent skills & rules",
   "· début seulement": "· beginning only",
-  "· formats supportés :": "· supported formats:",
   "· moteur à mettre à niveau (au prochain démarrage)": "· engine to upgrade (at next start)",
-  "· mémoire & agent alternatif": "· memory & alternative agent",
-  "· métamorphose UI & moteur IA": "· UI metamorphosis & AI engine",
-  "· outils exposés à l'agent": "· tools exposed to the agent",
-  "· pont de données ou service": "· data bridge or service",
-  "» · envoyé automatiquement au modèle": "” · sent automatically to the model",
   "À choisir uniquement si votre machine dispose d'une grande marge de mémoire.":
     "Choose only if your machine has a large memory margin.",
   "À installer sur cet appareil": "To install on this device",
-  "À jour :": "Up to date:",
   "À propos": "About",
   "À quoi ça sert ?": "What is it for?",
   "À éviter sauf besoin spécifique d'archivage ou conversion.":
     "Avoid unless you specifically need archiving or conversion.",
-  "Écarter la question": "Dismiss the question",
   "Écarter sans répondre — le modèle continuera avec l'option la plus prudente":
     "Dismiss without answering — the model will continue with the most cautious option",
   "Échantillon de voix à cloner": "Voice sample to clone",
@@ -2128,14 +1891,11 @@ export const EN_EXACT: Record<string, string> = {
   Écosystème: "Ecosystem",
   "Écouter la note vocale": "Listen to the voice note",
   "Écris des tests unitaires pour la logique principale": "Write unit tests for the main logic",
-  "Édition & optimisation de modèle": "Model editing & optimization",
   "Édition modèle": "Model editing",
   Éjecter: "Eject",
   Élevé: "High",
   Éphémère: "Ephemeral",
-  "Éphémère actif (cliquer pour quitter)": "Ephemeral on (click to leave)",
   "Époques (Epochs)": "Epochs",
-  "Équilibre parfait vitesse / intelligence.": "Perfect balance of speed / intelligence.",
   "Équilibre vitesse / qualité": "Speed / quality balance",
   Éteinte: "Off",
   "à l'instant": "just now",
@@ -2149,10 +1909,7 @@ export const EN_EXACT: Record<string, string> = {
   "÷4 VRAM (max réel)": "÷4 VRAM (real max)",
   "— AirLLM actif : chaque modèle est exécutable en local": "— AirLLM on: every model runs locally",
   "— choisissez la qualité": "— choose the quality",
-  "— compression maximale réelle du cache sous llama.cpp (":
-    "— real maximum cache compression under llama.cpp (",
   "— compte requis": "— account required",
-  "— conversion requise pour llama.cpp": "— conversion required for llama.cpp",
   "— le certificat peut aussi s'installer à la main dans Réglages → Connexion.":
     "— the certificate can also be installed by hand in Settings → Connection.",
   "— noms de produits et termes techniques :": "— product names and technical terms:",
@@ -2162,10 +1919,8 @@ export const EN_EXACT: Record<string, string> = {
   "— une seule variante sera téléchargée, pas tout le dépôt.":
     "— a single variant will be downloaded, not the whole repository.",
   "ⓘ Par défaut, c'est votre": "ⓘ By default, it's your",
-  "▲ Masquer les variantes": "▲ Hide variants",
   "(facultative)": "(optional)",
   ") comme": ") as",
-  "+ Nouvel identifiant": "+ New login",
   "0 Go (CPU Seul)": "0 GB (CPU only)",
   Absente: "Missing",
   Accepte: "Accepts",
@@ -2176,13 +1931,10 @@ export const EN_EXACT: Record<string, string> = {
   "Adresse HTTP": "HTTP address",
   "Adresse de l'autre PC": "Other PC's address",
   "Adresse, par ex. 192.168.0.57:7474": "Address, e.g. 192.168.0.57:7474",
-  "Affichage en Grille / Cartes": "Grid / card view",
   "Ajout…": "Adding…",
-  "Analyse Perf PC": "PC performance scan",
   "Analyser mon PC": "Scan my PC",
   "Apache-2.0 · module entreprise BSL-1.1": "Apache-2.0 · enterprise module BSL-1.1",
   Appairage: "Pairing",
-  "Appairage par QR": "QR pairing",
   "Appairage…": "Pairing…",
   Appliquer: "Apply",
   "Apporte par": "Provided by",
@@ -2200,17 +1952,13 @@ export const EN_EXACT: Record<string, string> = {
   "Ce qu'il faut savoir": "What to know",
   "Ce que Locaryn retient": "What Locaryn remembers",
   "Ce que fait ce moteur": "What this engine does",
-  "Centre de notifications": "Notification center",
   Certificat: "Certificate",
-  "Ces versions (ex:": "These versions (e.g.",
   "Changer l'avatar": "Change avatar",
   "Chargement par mmap": "mmap loading",
   "Chargement…": "Loading…",
   Chercher: "Search",
-  "Code QR d'appairage": "Pairing QR code",
   "Code d'appairage": "Pairing code",
   Commande: "Command",
-  "Commande locale (npx, uvx, python…)": "Local command (npx, uvx, python…)",
   Commandes: "Commands",
   Commencer: "Start",
   "Compatibles d'abord": "Compatible first",
@@ -2221,15 +1969,12 @@ export const EN_EXACT: Record<string, string> = {
   Connecteur: "Connector",
   "Connecteur MCP": "MCP connector",
   "Connecteurs MCP": "MCP connectors",
-  "Connecteurs MCP (": "MCP connectors (",
   Connexions: "Connections",
   Consignes: "Instructions",
   Contexte: "Context",
-  "Couches Cibles (Layer Range)": "Target layers (Layer Range)",
   "Couches GPU": "GPU layers",
   "Couches cibles": "Target layers",
   "Couleur d'accentuation": "Accent color",
-  "Date de sortie officielle": "Official release date",
   "Dernier message": "Last message",
   Disques: "Disks",
   Distant: "Remote",
@@ -2240,22 +1985,17 @@ export const EN_EXACT: Record<string, string> = {
   "Effacer l'index": "Erase index",
   "Emplacements SSH (": "SSH locations (",
   "En cours": "In progress",
-  "En cours d'utilisation": "In use",
-  "En cours ·": "In progress ·",
   "En marche": "Running",
   "En pause": "Paused",
   "Enregistrement…": "Saving…",
   "Envoi…": "Sending…",
   "Espace de travail": "Workspace",
-  "Espaces de travail": "Workspaces",
-  "Familles de connecteurs": "Connector families",
   "File d'attente locale (llama-server)": "Local queue (llama-server)",
   "Filtrer par marque": "Filter by brand",
   "Filtrer…": "Filter…",
   "Format de rendu, Contraintes de mesure, Relecture…":
     "Output format, Measurement constraints, Review…",
   Formulaire: "Form",
-  "Fournisseur distant ·": "Remote provider ·",
   Go: "GB",
   "Go RAM": "GB RAM",
   "Go VRAM": "GB VRAM",
@@ -2268,7 +2008,6 @@ export const EN_EXACT: Record<string, string> = {
   Indexer: "Index",
   "Installation :": "Installation:",
   "Installation…": "Installing…",
-  "Installation… (quelques minutes)": "Installing… (a few minutes)",
   "Jamais traduits": "Never translated",
   "Largeur de l'espace de travail": "Workspace width",
   "Lecture indisponible": "Playback unavailable",
@@ -2281,13 +2020,10 @@ export const EN_EXACT: Record<string, string> = {
   "Mode d'ajout": "Add mode",
   "Modele :": "Model:",
   Modifications: "Changes",
-  "Moteurs IA & Runtimes actifs (": "Active AI engines & runtimes (",
   "N couches": "N layers",
   Navigation: "Navigation",
   Nom: "Name",
   "Nom (A → Z)": "Name (A → Z)",
-  "Nom / Alias": "Name / Alias",
-  "Nom d'utilisateur (Identifiant)": "Username (Login)",
   "Note d'audit (optionnel)": "Audit note (optional)",
   "Note vocale": "Voice note",
   "Nouvel onglet": "New tab",
@@ -2297,7 +2033,6 @@ export const EN_EXACT: Record<string, string> = {
   "Noyaux alternatifs": "Alternative cores",
   Objectif: "Goal",
   Occupation: "Usage",
-  "Offload experts MoE → CPU": "Offload MoE experts → CPU",
   "Onglets de l'espace de travail": "Workspace tabs",
   Oublier: "Forget",
   "Ouverture…": "Opening…",
@@ -2306,7 +2041,6 @@ export const EN_EXACT: Record<string, string> = {
   "Page suivante": "Next page",
   Passer: "Skip",
   "Permissions :": "Permissions:",
-  "Permissions par defaut": "Default permissions",
   "Plus populaires": "Most popular",
   "Plus tard": "Later",
   Poids: "Weights",
@@ -2332,26 +2066,18 @@ export const EN_EXACT: Record<string, string> = {
   "S'appairer": "Pair",
   "Sauvegarde…": "Saving…",
   Sortie: "Output",
-  "Sources de catalogue": "Catalog sources",
   Sujet: "Topic",
-  "Taille de Batch": "Batch size",
   "Tailles disponibles": "Available sizes",
   Tapez: "Type",
-  "Taux d'apprentissage (LR)": "Learning rate (LR)",
   "Threads CPU": "CPU threads",
-  "Types de paquets": "Package types",
   Utilisateur: "User",
   Utiliser: "Use",
-  "VRAM Carte Graphique": "Graphics card VRAM",
-  "Variables d'environnement (JSON, optionnel)": "Environment variables (JSON, optional)",
   "Versions disponibles": "Available versions",
   Vider: "Empty",
-  "Vue de l'historique": "History view",
   "Zone dangereuse": "Danger zone",
   "adresse HTTP": "HTTP address",
   "commande locale": "local command",
   "commande…": "command…",
-  "composant(s) illisible(s) :": "unreadable component(s):",
   "disponibles)": "available)",
   "en attente…": "waiting…",
   "en cours": "in progress",
@@ -2359,11 +2085,8 @@ export const EN_EXACT: Record<string, string> = {
   "en ligne": "online",
   "ex: gemma4:e2b, qwen3:8b, hf.co/user/repo, https://huggingface.co/...":
     "e.g. gemma4:e2b, qwen3:8b, hf.co/user/repo, https://huggingface.co/...",
-  "ex: marie, admin...": "e.g. marie, admin...",
   "fluides GPU": "smooth on GPU",
   "lecture seule": "read-only",
-  "owner/repo · https://github.com/… · ./mon-plugin":
-    "owner/repo · https://github.com/… · ./my-plugin",
   "par M": "by M",
   "reste en place": "stays in place",
   "seul responsable": "solely responsible",
@@ -2390,8 +2113,6 @@ export const EN_EXACT: Record<string, string> = {
   "Autre réponse": "Other answer",
   "Cet outil écrit dans un fichier du projet": "This tool writes to a project file",
   "Chemin du dossier projet:": "Project folder path:",
-  "Chirurgie des poids (RepE / transformer-lens), en Python.":
-    "Weight surgery (RepE / transformer-lens), in Python.",
   "Choisissez le dossier avant d'envoyer le premier message : le modèle y lit et y écrit. Sans dossier, la conversation est libre et range ses fichiers à part.":
     "Choose the folder before sending the first message: the model reads and writes there. Without a folder, the conversation is free and keeps its files apart.",
   "Compression 4-bit guidée par matrice d'importance (imatrix) pour une précision supérieure à Q4_0.":
@@ -2402,16 +2123,12 @@ export const EN_EXACT: Record<string, string> = {
     "Maximum 2-bit compression (possible degradation, for tests on very limited hardware).",
   "Compromis pour réduire l'empreinte mémoire sous les 8 Go tout en gardant des phrases bien structurées.":
     "Trade-off to keep the memory footprint under 8 GB while keeping well-structured sentences.",
-  "Compte et profil": "Account and profile",
   "Connecteurs et MCP": "Connectors and MCP",
   "De « Aperçu seul » à « Tout autoriser », cinq niveaux. Quand il doit demander, un bandeau apparaît au-dessus du champ : autorisez une fois, pour la session ou pour toujours.":
     "From “Preview only” to “Allow everything”, five levels. When it must ask, a banner shows above the field: allow once, for the session or forever.",
-  "Démarrage du téléchargement...": "Starting download...",
   "Déploiement en un clic de vos applications et suivi des logs de production.":
     "One-click deployment of your apps and production log tracking.",
   "Enregistrer des serveurs LSP": "Register LSP servers",
-  "Entraîne un modèle élève depuis un professeur : pile d'entraînement Python.":
-    "Trains a student model from a teacher: Python training stack.",
   "Entraînement & Oblitération": "Training & Obliteration",
   "Excellente fidélité avec ~15% de mémoire en moins que Q6_K.":
     "Excellent fidelity with ~15% less memory than Q6_K.",
@@ -2422,8 +2139,6 @@ export const EN_EXACT: Record<string, string> = {
     "Local/remote container management, log inspection and assisted kubectl commands.",
   "Graphe de Mémoire & RAG": "Memory Graph & RAG",
   Général: "General",
-  "Génération & Animation vidéo": "Video Generation & Animation",
-  "Génération & Édition d'images": "Image Generation & Editing",
   "Génération musicale": "Music generation",
   "Gérer d'autres extensions": "Manage other extensions",
   "I-Matrix 3-bit Calibré": "Calibrated 3-bit I-Matrix",
@@ -2457,7 +2172,6 @@ export const EN_EXACT: Record<string, string> = {
   "Locaryn installe la passerelle lui-même. Il faut Node.js 22 ou 24.":
     "Locaryn installs the gateway itself. Node.js 22 or 24 is required.",
   "MCP communauté": "Community MCP",
-  "MODÈLES & INTELLIGENCE": "MODELS & INTELLIGENCE",
   "Me suit sur mes autres appareils, et reste invisible aux autres personnes du projet. Pour mes exigences à moi.":
     "Follows me on my other devices, and stays invisible to other people on the project. For my own requirements.",
   "Mes Modèles Installés": "My Installed Models",
@@ -2467,12 +2181,10 @@ export const EN_EXACT: Record<string, string> = {
   Modèles: "Models",
   "Modèles installés": "Installed models",
   "Modélisation 3D": "3D modeling",
-  "Morphs et Skills": "Morphs and Skills",
   "Mémoire vectorielle persistante entre les sessions de chat pour conserver le contexte du projet.":
     "Persistent vector memory across chat sessions to keep the project's context.",
   "Ne part jamais d'ici. Pour ce qui n'a de sens que sur ce poste : outils installés, chemins, versions.":
     "Never leaves here. For what only makes sense on this machine: installed tools, paths, versions.",
-  "Nom du projet:": "Project name:",
   "Notifications en direct et import d'extraits de discussions d'équipe dans l'agent.":
     "Live notifications and import of team discussion excerpts into the agent.",
   "Oblitération terminée": "Obliteration finished",
@@ -2517,16 +2229,12 @@ export const EN_EXACT: Record<string, string> = {
   "Retenu : tout appel de cet outil dans ce projet passera sans question.":
     "Remembered: every call of this tool in this project will go through without asking.",
   "Risque élevé": "High risk",
-  "Rétropropagation — nécessite une pile Python (Unsloth, PEFT).":
-    "Backpropagation — needs a Python stack (Unsloth, PEFT).",
-  "SYSTÈME & PROFIL": "SYSTEM & PROFILE",
   "Sa réflexion s'affiche en direct puis se replie au-dessus de la réponse. Ouvrez-la pour voir comment il est arrivé à sa conclusion.":
     "Its reasoning shows live then folds above the answer. Open it to see how it reached its conclusion.",
   "Serveur MCP Personnalisé": "Custom MCP Server",
   "Standard d'or recommandé : compresse intelligemment chaque couche selon son importance. Meilleur équilibre vitesse / mémoire / qualité.":
     "Recommended gold standard: smartly compresses each layer according to its importance. Best balance of speed / memory / quality.",
   "Studio d'entraînement": "Training studio",
-  "Synthèse vocale & Voix": "Speech synthesis & Voice",
   "Tests E2E, captures d'écran et automation de navigateurs web directement depuis l'agent.":
     "E2E tests, screenshots and web browser automation directly from the agent.",
   "Tâche :": "Task:",
@@ -2539,8 +2247,6 @@ export const EN_EXACT: Record<string, string> = {
     "Please select a module in the list above.",
   "Visible de tous ceux qui travaillent sur ce projet. Pour ce que le projet a décidé, pas pour une préférence personnelle.":
     "Visible to everyone working on this project. For what the project decided, not for a personal preference.",
-  "l'objectif ne progresse plus : le modèle redit la même réponse sans agir. Arrêt — reformulez la demande, ou vérifiez que l'outil dont il a besoin est disponible.":
-    "the goal is no longer progressing: the model repeats the same answer without acting. Stopped — rephrase the request, or check that the tool it needs is available.",
   "le modèle chargé ne sait pas analyser d'images": "the loaded model cannot analyze images",
   "sans limite": "no limit",
   "vérifier le résultat": "check the result",
@@ -2554,7 +2260,6 @@ export const EN_EXACT: Record<string, string> = {
     "No questions, ever: installations and remote machines included. Dangerous — the model can do anything, including installing unknown software or deleting files. Keep it for a machine or a task where a mistake costs nothing.",
   Automatique: "Automatic",
   Autonome: "Autonomous",
-  "Autorisations, base de connaissances, archivage": "Permissions, knowledge base, archiving",
   Bas: "Low",
   "Base de connaissances": "Knowledge base",
   Calendrier: "Calendar",
@@ -2577,7 +2282,6 @@ export const EN_EXACT: Record<string, string> = {
     "Reads and tools declared read-only go through without asking. Writing a file, running a command or calling another tool always asks.",
   "LoRA (adaptateurs)": "LoRA (adapters)",
   "Moi seulement": "Only me",
-  "Morphs, Skills & Noyaux": "Morphs, Skills & Cores",
   "Moteur IA": "AI Engine",
   "Moteurs (llama.cpp, sd.cpp)": "Engines (llama.cpp, sd.cpp)",
   Mousse: "Moss",
@@ -2585,14 +2289,12 @@ export const EN_EXACT: Record<string, string> = {
   Navigateur: "Browser",
   "OK via RAM": "OK via RAM",
   Océan: "Ocean",
-  "Offload RAM / experts MoE": "RAM offload / MoE experts",
   Partiel: "Partial",
   Personnes: "People",
   Pierre: "Stone",
   Prudent: "Cautious",
   "Revue de code": "Code review",
   Sauge: "Sage",
-  "Skills & Packs d'agent": "Skills & Agent packs",
   "Sous-agent": "Sub-agent",
   Sujets: "Topics",
   "Sécurité maximale : chaque accès aux fichiers, chaque commande et chaque outil demande votre accord. C'est le réglage par défaut.":
@@ -2604,7 +2306,6 @@ export const EN_EXACT: Record<string, string> = {
   "Tunnels Microsoft": "Microsoft Tunnels",
   "Variante de Q4_0.": "Q4_0 variant.",
   Zones: "Areas",
-  "GPU, cache KV, contexte, offload": "GPU, KV cache, context, offload",
   "libéré dans": "freed in",
   Prudence: "Caution",
   "Grande réserve : idéal si la carte affiche aussi le bureau, un navigateur ou un logiciel 3D.":
@@ -2650,8 +2351,6 @@ export const EN_EXACT: Record<string, string> = {
   "14B raisonnement exceptionnel.": "14B with outstanding reasoning.",
   "SLM 3.8B edge-ready avec function calling.": "Edge-ready 3.8B SLM with function calling.",
   "9B conversationnel chinois/anglais 128k.": "9B Chinese/English conversational model, 128k.",
-  "Famille MoE ultra-rapide pour raisonnement et agents autonomes.":
-    "Ultra-fast MoE family for reasoning and autonomous agents.",
   "Hybrid MoE 30B (3.6B actifs) pour workflows agentiques 1M tokens.":
     "Hybrid 30B MoE (3.6B active) for 1M-token agentic workflows.",
   "Versions GGUF vérifiées de Qwen3 pour llama.cpp. Le 4B privilégie la vitesse, le 8B est le meilleur compromis sur un GPU 6 Go et le 14B utilise aussi la RAM pour gagner en qualité.":
@@ -3360,6 +3059,7 @@ export const EN_EXACT: Record<string, string> = {
   "Compression du cache": "Cache compression",
   Moitié: "Half",
   "Fils du processeur": "Processor threads",
+  "Une page sans adresse": "A page without an address",
   "Une partie": "Some",
   "Décisions rapides": "Quick decisions",
   "Pour tous les projets.": "For all projects.",
@@ -3541,7 +3241,6 @@ export const EN_EXACT: Record<string, string> = {
   "Longueur maximale de la réponse": "Maximum reply length",
   Graine: "Seed",
   "Au hasard": "Random",
-  "Graine tirée au hasard": "Random seed",
   "Figer la graine": "Fix the seed",
   "Tirer la graine au hasard": "Use a random seed",
   Sons: "Sounds",
@@ -3823,6 +3522,122 @@ export const EN_EXACT: Record<string, string> = {
   "Nouvelle connexion au compte": "New sign-in to the account",
   "Modèle déchargé": "Model unloaded",
   "le presse-papiers a refusé": "the clipboard refused",
+  "Locaryn veut afficher un secret de la conversation.":
+    "Locaryn wants to show a secret from the conversation.",
+  "Locaryn veut copier un texte qui contient un secret.":
+    "Locaryn wants to copy text that contains a secret.",
+  Masqué: "Hidden",
+  "Texte masqué — cliquer pour l'afficher": "Hidden text — click to show",
+  "Cliquer pour masquer": "Click to hide",
+  "Vérification refusée.": "Verification refused.",
+  "Copié.": "Copied.",
+  "Repérés dans la conversation": "Spotted in the conversation",
+  "Les secrets trouvés dans vos messages, gardés dans le trousseau du système. Afficher ou copier demande de prouver que c'est vous.":
+    "Secrets found in your messages, kept in the system keychain. Showing or copying them requires proving it is you.",
+  "Aucun secret pour l'instant.": "No secrets yet.",
+  "Vérifier ce serveur": "Verify this server",
+  "Sur l'ordinateur serveur, ouvrez Réglages, Serveur, Détails du service : l'empreinte de l'autorité doit être identique.":
+    "On the server computer, open Settings, Server, Service details: the authority fingerprint must be identical.",
+  "Différente, annuler": "Different, cancel",
+  "Identique, continuer": "Identical, continue",
+  "Empreinte de l'autorité": "Authority fingerprint",
+  "Un autre PC qui ajoute celui-ci affiche cette empreinte avant d'envoyer le mot de passe : elle doit être identique.":
+    "Another PC adding this one shows this fingerprint before sending the password: it must be identical.",
+  "Le moteur d'Apple, optimisé pour votre Mac.": "Apple's engine, optimised for your Mac.",
+  "Moteur MLX": "MLX engine",
+  "Pas encore installé.": "Not installed yet.",
+  "· conseillé": "· recommended",
+  "Pas assez de mémoire pour un modèle MLX.": "Not enough memory for an MLX model.",
+  Carte: "GPU",
+  "Tout sur la carte graphique : le plus rapide.": "Everything on the graphics card: fastest.",
+  "Carte + RAM": "GPU + RAM",
+  "Pour un modèle plus gros que la carte : le reste va en mémoire vive.":
+    "For a model larger than the card: the rest goes to RAM.",
+  "La carte graphique reste libre. Bien plus lent.": "The graphics card stays free. Much slower.",
+  "Pour un modèle énorme, plus gros que toute la mémoire. Très lent.":
+    "For a huge model, larger than all memory. Very slow.",
+  "Où tourne le modèle": "Where the model runs",
+  Réparties: "Split",
+  "Commande hors du projet": "Command outside the project",
+  "Hors projet": "Outside project",
+  "Cette tâche va enchaîner fichiers et commandes pendant longtemps. Passer cette conversation en Autonome, pour qu'elle ne s'arrête pas à chaque outil en attendant votre accord ? (Installer quelque chose demandera toujours votre accord.)":
+    "This task will chain files and commands for a long time. Switch this conversation to Autonomous, so it does not stop at every tool waiting for your approval? (Installing something will always ask for your approval.)",
+  "Compression en cours…": "Compressing…",
+  "Compression déjà en cours.": "Compression already running.",
+  "Attendez la fin de la réponse pour compresser.":
+    "Wait for the reply to finish before compressing.",
+  "Exécution impossible": "Cannot run",
+  "Réponse introuvable dans le fil.": "Reply not found in the thread.",
+  "Sélection impossible": "Cannot select",
+  "Supprimer ce modèle ?": "Delete this model?",
+  "Module introuvable": "Module not found",
+  "Temps écoulé": "Time elapsed",
+  Personne: "Person",
+  "Clé privée": "Private key",
+  "Clé Anthropic": "Anthropic key",
+  "Clé OpenRouter": "OpenRouter key",
+  "Clé d'API": "API key",
+  "Jeton GitHub": "GitHub token",
+  "Jeton GitLab": "GitLab token",
+  "Jeton Slack": "Slack token",
+  "Clé AWS": "AWS key",
+  "Clé Google": "Google key",
+  "Jeton Hugging Face": "Hugging Face token",
+  "Clé NVIDIA": "NVIDIA key",
+  "Jeton npm": "npm token",
+  "Jeton Locaryn": "Locaryn token",
+  "Jeton JWT": "JWT token",
+  Jeton: "Token",
+  "[échec]": "[failed]",
+  "Lecture de la commande": "Reading the command",
+  "Réponse à la commande": "Replying to the command",
+  "Arrêt de la commande": "Stopping the command",
+  "outils utilisés": "tools used",
+  "Installer ici": "Install here",
+  "Ajout annulé : l'autre PC n'a pas été reconnu.":
+    "Adding cancelled: the other PC was not recognised.",
+  "Les dépendances seront d'abord installées.": "Dependencies will be installed first.",
+  "distribution par défaut": "default distribution",
+  "Distribution par défaut · en marche": "Default distribution · running",
+  "Distribution par défaut · arrêtée": "Default distribution · stopped",
+  "Distribution · en marche": "Distribution · running",
+  "Distribution · arrêtée": "Distribution · stopped",
+  Demandé: "Asked",
+  Confié: "Delegated",
+  "Interrompu avant la fin": "Interrupted before the end",
+  "Page des versions": "Releases page",
+  "l'application": "the application",
+  "Trop lourd pour la VRAM/RAM de ce PC, mais exécutable localement via AirLLM (chargement des couches une par une — un GPU 4 Go de VRAM suffit)":
+    "Too heavy for this PC's VRAM/RAM, but it can run locally with AirLLM (layers loaded one by one — a GPU with 4 GB of VRAM is enough)",
+  chaque: "every",
+  vos: "your",
+  "arrêtée sur demande": "stopped on request",
+  règle: "rule",
+  "Connexion annulée : l'empreinte n'a pas été confirmée.":
+    "Connection cancelled: the fingerprint was not confirmed.",
+  "Il ne reste presque plus de place.": "There is almost no room left.",
+  "Le modèle va se perdre : réponses coupées, répétitions en boucle, consignes oubliées. Résumez la conversation ou commencez-en une nouvelle.":
+    "The model is about to get lost: cut-off answers, looping repetitions, forgotten instructions. Summarise the conversation or start a new one.",
+  aucune: "none",
+  "ce poste": "this computer",
+  "1 autre demande en attente": "1 more request waiting",
+  "ici.": "here.",
+  "Fournisseurs distants illisibles": "Remote providers unreadable",
+  "Branche non lue": "Branch not read",
+  "Lancer ses serveurs MCP": "Start its MCP servers",
+  "Lancer son serveur MCP": "Start its MCP server",
+  "Ajoutez n'importe quel serveur Model Context Protocol (STDIO ou SSE) via sa commande ou son URL HTTP.":
+    "Add any Model Context Protocol server (STDIO or SSE) by its command or HTTP URL.",
+  "Accordée.": "Granted.",
+  "À faire une fois : quelques minutes.": "To do once: a few minutes.",
+  "Elle répond.": "It responds.",
+  "Après l'étape précédente.": "After the previous step.",
+  "L'aperçu d'une page s'ouvre dans l'application de bureau.":
+    "Page preview opens in the desktop app.",
+  "L'aperçu d'un bloc s'ouvre dans l'application de bureau.":
+    "Block preview opens in the desktop app.",
+  "Pas de terminal dans l'aperçu navigateur.": "No terminal in the browser preview.",
+  "+ Disque": "+ Disk",
 };
 
 export const EN_PATTERNS: Record<string, string> = {
@@ -3900,10 +3715,12 @@ export const EN_PATTERNS: Record<string, string> = {
     "{} tokens written at {} per second; the prompt was read at {} per second. Measured by the engine.",
   " ({} échecs)": " ({} failures)",
   "Serveur ({})": "Server ({})",
+  "Serveur de dev · {} run {}": "Dev server · {} run {}",
   "Serveur {}": "Server {}",
   "Ouvrir le dossier {}": "Open folder {}",
   "Modèle actif : {}": "Active model: {}",
   "Vérification de {} sur {}…": "Checking {} on {}…",
+  "Installer avec AirLLM ({} Go)": "Install with AirLLM ({} GB)",
   "Installer {}": "Install {}",
   "{} est maintenant le modèle de la conversation.": "{} is now the conversation's model.",
   "Rechercher parmi {} modèles…": "Search among {} models…",
@@ -3975,8 +3792,6 @@ export const EN_PATTERNS: Record<string, string> = {
     "{} is installed but not answering. Start it from this folder.",
   "{} est installée.": "{} is installed.",
   "Enregistrer {} sous :": "Save {} as:",
-  "Objectif non atteint après {} tour(s) : le modèle fait le compte rendu de ce qui a bloqué.":
-    "Goal not reached after {} round(s): the model reports what blocked it.",
   "pas atteint en {} tours": "not reached in {} rounds",
   "Fichier vide ou illisible : {}": "Empty or unreadable file: {}",
   "L'outil « {} » ne s'exécutera pas sans votre réponse.":
@@ -4259,4 +4074,117 @@ export const EN_PATTERNS: Record<string, string> = {
   "{} a libéré la mémoire après une longue inactivité. Le prochain message le recharge.":
     "{} freed the memory after a long idle time. The next message reloads it.",
   "{} de la fenêtre utilisés": "{} of the window used",
+  "{} — cliquer pour l'afficher": "{} — click to show",
+  "Merci énormément ! {} étoile{} posée{}{}.": "Thank you so much! {} star{} added{}{}.",
+  "L'outil « {} » ne s'exécutera pas sans votre réponse, dans une autre conversation.":
+    "The tool “{}” will not run without your answer, in another conversation.",
+  "{} sélectionnée{}": "{} selected",
+  "{} sera retiré du disque. Vous pourrez le télécharger à nouveau.":
+    "{} will be removed from disk. You can download it again.",
+  "{} déclare cet onglet mais ne fournit pas d'interface custom-element.":
+    "{} declares this tab but provides no custom-element interface.",
+  "l'extension ne fournit pas {}": "the extension does not provide {}",
+  "l'extension n'a pas défini l'élément « {} »": "the extension did not define the element “{}”",
+  "Extension « {} » non installée.": "Extension “{}” not installed.",
+  "et {} autre{} en cours": "and {} more running",
+  "{} terminé{}": "{} finished",
+  "{} arrêté{}": "{} stopped",
+  "{} attend{} votre accord": "{} waiting for your approval",
+  "· dernière mesure le {}": "· last measured on {}",
+  "{} tâche{} en cours": "{} task{} running",
+  "{} récente{}": "{} recent",
+  "Terminé : {}, {} de fiches, {} d'accueil. Le modèle quittera la mémoire dans {} minutes sans utilisation.":
+    "Done: {}, {} of cards, {} for the home screen. The model will leave memory after {} minutes without use.",
+  "(application {} émulée)": "(emulated {} application)",
+  "Téléchargement des poids {} (~{} Go fp16)…": "Downloading the weights {} (~{} GB fp16)…",
+  "{} prêt — démarrage du moteur AirLLM…": "{} ready — starting the AirLLM engine…",
+  "{} : pas de réponse en {} ms": "{}: no response in {} ms",
+  "{} publie une variante {} de ce modèle : il tourne entièrement sur le {}.":
+    "{} publishes a {} variant of this model: it runs entirely on the {}.",
+  "{} publie ce modèle : une partie des calculs seulement sur le {}, le reste ailleurs.":
+    "{} publishes this model: only part of the computation runs on the {}, the rest elsewhere.",
+  "{} n'a ni script {}, ni index.html à afficher.":
+    "{} has no {} script and no index.html to show.",
+  "{}. Le code est dans Réglages > Serveur & fonctions.":
+    "{}. The code is in Settings > Server & features.",
+  "Joindre des images ou des fichiers. Le modèle chargé sait analyser les images, grâce au projecteur {} qui accompagne ses poids.":
+    "Attach images or files. The loaded model can analyse images, thanks to the {} projector that comes with its weights.",
+  "dans WSL ({})": "in WSL ({})",
+  "Exécuter ce code ({}) {} ?": "Run this code ({}) {}?",
+  "Supprimer « {} » ?": "Delete “{}”?",
+  "Étape {}": "Step {}",
+  ", {} en échec": ", {} failed",
+  "« {} » est trop lourd ({} Mo, 40 Mo au plus).": "“{}” is too large ({} MB, 40 MB at most).",
+  "La soumission réelle vers {} n'est pas encore implémentée. Aucune requête n'a été envoyée, aucun lot n'a été créé.":
+    "Real submission to {} is not implemented yet. No request was sent and no batch was created.",
+  "en tant que {}": "as {}",
+  "{} / {} par M": "{} / {} per M",
+  "{n} mise à jour": "{} update",
+  "{n} mises à jour": "{} updates",
+  "{n} déjà à jour": "{} already up to date",
+  "{n} échec": "{} failure",
+  "{n} échecs": "{} failures",
+  "Moyenne sur {n} génération sur cette machine{}": "Average over {} generation on this machine{}",
+  "Moyenne sur {n} générations sur cette machine{}":
+    "Average over {} generations on this machine{}",
+  "Merci énormément ! {n} étoile posée.": "Thank you so much! {} star given.",
+  "Merci énormément ! {n} étoiles posées.": "Thank you so much! {} stars given.",
+  "Merci énormément ! {n} étoile posée ({n} n'ont pas pu l'être).":
+    "Thank you so much! {} star given ({} could not be).",
+  "Merci énormément ! {n} étoiles posées ({n} n'ont pas pu l'être).":
+    "Thank you so much! {} stars given ({} could not be).",
+  "il y a {n} min": "{} min ago",
+  "il y a {n} h": "{} h ago",
+  "il y a {n} j": "{} d ago",
+  "{} : pas de réponse en {n} ms": "{}: no answer in {} ms",
+  "{} publie une variante {}{} de ce modèle : il tourne entièrement sur le {}.":
+    "{} publishes a {} variant{} of this model: it runs entirely on the {}.",
+  "{} publie ce modèle{} : une partie des calculs seulement sur le {}, le reste ailleurs.":
+    "{} publishes this model{}: only part of the computation runs on the {}, the rest elsewhere.",
+  "Tourne sur : {} ({}{}). Variante {} — déclaré par le moteur.":
+    "Runs on: {} ({}{}). Variant {} — declared by the engine.",
+  "Tourne sur : {} ({}{}). Variante {} — variante que le moteur a servie à la dernière réponse.":
+    "Runs on: {} ({}{}). Variant {} — the variant the engine served for the last answer.",
+  "atteint en {n} tour(s)": "reached in {} turn(s)",
+  "Il reste la place d'environ {n} page de texte.": "There is room for about {} page of text.",
+  "Il reste la place d'environ {n} pages de texte.": "There is room for about {} pages of text.",
+  "{} Le modèle se souvient de toute la conversation.":
+    "{} The model remembers the whole conversation.",
+  "{} Tout va bien ; pour un long document, mieux vaut commencer une nouvelle conversation.":
+    "{} All is well; for a long document, better start a new conversation.",
+  "{} Le modèle commence à oublier le début et peut se répéter. Résumez la conversation ou commencez-en une nouvelle.":
+    "{} The model is starting to forget the beginning and may repeat itself. Summarise the conversation or start a new one.",
+  "{n} sélectionnée": "{} selected",
+  "{n} sélectionnées": "{} selected",
+  "en cours, {n} s": "running, {} s",
+  "{n} outils utilisés": "{} tools used",
+  "{n} outils utilisés, {n} en échec": "{} tools used, {} failed",
+  "{n} recherches web": "{} web searches",
+  "{n} recherches web, {n} en échec": "{} web searches, {} failed",
+  "« {} » est trop lourd ({n} Mo, 40 Mo au plus).": "“{}” is too large ({} MB, 40 MB at most).",
+  "Étape {n}": "Step {}",
+  "essai {n}": "attempt {}",
+  "appel {}": "call {}",
+  "{n} autres demandes en attente": "{} more requests waiting",
+  "{n} commit": "{} commit",
+  "{n} commits": "{} commits",
+  "Trousseau indisponible : {}": "Keychain unavailable: {}",
+  "Presse-papiers indisponible : {}": "Clipboard unavailable: {}",
+  "Skills illisibles : {}": "Skills unreadable: {}",
+  "Sources injoignables : {}": "Sources unreachable: {}",
+  "Enregistrer {} sous": "Save {} as",
+  "Lecture impossible ({}) : {}": "Cannot read ({}): {}",
+  "Commande /{} : {}": "Command /{}: {}",
+  "Objectif : {}": "Goal: {}",
+  "Plan : {}": "Plan: {}",
+  "{n} souvenir": "{} memory",
+  "{n} souvenirs": "{} memories",
+  "{n} fusion": "{} merge",
+  "{n} fusions": "{} merges",
+  "{n} suggestion": "{} suggestion",
+  "{n} suggestions": "{} suggestions",
+  "{} n'est pas installée. Locaryn peut l'installer dans {} — plusieurs centaines de mégaoctets, et quelques minutes.":
+    "{} is not installed. Locaryn can install it in {} — several hundred megabytes and a few minutes.",
+  "{} Conseillé ici : {}.": "{} Recommended here: {}.",
+  "{n} minutes": "{} minutes",
 };

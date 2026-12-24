@@ -154,7 +154,8 @@ impl App {
                 true => alerte("attend une réponse  Ctrl+T pour répondre"),
                 false => doux(format!("en arrière-plan  {}", duree(c.depuis.elapsed()))),
             };
-            let nom = tronquer(&c.commande, place / 2);
+            let reste = place.saturating_sub(5 + etat.width()).min(place / 2);
+            let nom = tronquer(&c.commande, reste);
             lignes.push(couper_ligne(
                 vec![
                     accent(format!("{} ", souffle(c.depuis))),
@@ -170,22 +171,24 @@ impl App {
     /// La saisie et ce qui l'entoure, ou la question qui prend sa place.
     fn pied(&mut self, place: usize) -> (Vec<Line<'static>>, Curseur) {
         let trait_ = || Line::from(doux("─".repeat(place)));
-        let mut lignes = vec![trait_()];
-        if let Some(d) = self.dialogues.front() {
-            let (corps, curseur) = d.lignes(place);
-            lignes.extend(corps);
-            return (lignes, curseur.map(|(r, c)| (r + 1, c)));
-        }
-        // La liste s'ouvre vers le haut : le cadre où l'on écrit ne bouge pas.
-        if let Some(m) = &self.menu {
-            lignes = m.lignes(place, self.rangs / 2);
-            lignes.push(trait_());
-        }
-        let depuis = lignes.len();
         let rendu = self.saisie.rendu(
             place.saturating_sub(2),
             SAISIE_MAX.min(self.rangs / 3).max(1),
         );
+        // Tout s'ouvre vers le haut : le cadre où l'on écrit ne bouge pas.
+        let mut lignes = Vec::new();
+        let mut reponse = None;
+        if let Some(d) = self.dialogues.front() {
+            let libre = self.rangs.saturating_sub(rendu.lignes.len() + 5);
+            let (corps, curseur) = d.lignes(place, libre);
+            lignes.push(trait_());
+            lignes.extend(corps);
+            reponse = Some(curseur.map(|(r, c)| (r + 1, c)));
+        } else if let Some(m) = &self.menu {
+            lignes = m.lignes(place, self.rangs / 2);
+        }
+        lignes.push(trait_());
+        let depuis = lignes.len();
         for (i, l) in rendu.lignes.into_iter().enumerate() {
             let mut spans = vec![if i == 0 { accent("› ") } else { simple("  ") }];
             if self.saisie.vide() {
@@ -197,11 +200,15 @@ impl App {
         lignes.push(trait_());
         lignes.push(self.ligne_d_etat(place));
         let (rang, colonne) = rendu.curseur;
-        (lignes, Some((rang + depuis, colonne + 2)))
+        let ici = Some((rang + depuis, colonne + 2));
+        (lignes, reponse.unwrap_or(ici))
     }
 
     fn invite(&self) -> &'static str {
         use super::menu::Sujet;
+        if !self.dialogues.is_empty() {
+            return "Répondez d'abord ci-dessus";
+        }
         match self.menu.as_ref().map(|m| m.sujet) {
             Some(Sujet::Conversations) => "Chercher une conversation",
             Some(Sujet::Modeles) => "Chercher un modèle",
@@ -218,6 +225,9 @@ impl App {
         let mut dit = vec![self.nom_du_modele()];
         if let Some(p) = self.permission.filter(|_| self.agentic) {
             dit.push(nom_de_permission(p).to_string());
+        }
+        if self.accepte {
+            dit.push("accepte les outils".into());
         }
         if let Some((utilise, fenetre)) = self.occupation() {
             dit.push(format!(
@@ -367,34 +377,9 @@ fn borner(
 mod tests {
     use super::super::dialogue::{Accord, Dialogue};
     use super::super::menu::Sujet;
-    use super::super::service::Poste;
     use super::super::zone::{Taille, Zone};
-    use super::super::Depart;
     use super::*;
-    use crate::ecran::essai::Fenetre;
-    use locaryn_sdk::LocarynClient;
-
-    fn app(colonnes: usize, rangs: usize) -> App {
-        let client = LocarynClient::new("http://127.0.0.1:9", None).expect("client");
-        let poste = Poste {
-            client,
-            local: false,
-        };
-        let depart = Depart {
-            projet: String::new(),
-            dossier: "D:/projet".into(),
-            agentic: true,
-            permission: None,
-            permission_demandee: None,
-            reprise: None,
-            message: None,
-        };
-        let (fil, _) = tokio::sync::mpsc::unbounded_channel();
-        let mut app = App::nouvelle_app(poste, &depart, fil);
-        (app.colonnes, app.rangs) = (colonnes, rangs);
-        app.accueil();
-        app
-    }
+    use crate::ecran::essai::{application, Fenetre};
 
     fn peindre(app: &mut App, zone: &mut Zone, fenetre: &mut Fenetre) -> Vec<String> {
         let mut octets = Vec::new();
@@ -405,18 +390,26 @@ mod tests {
         fenetre.montre()
     }
 
+    /// Le cadre du bas pendant une question : seule l'invite change.
+    fn lancement_occupe(lancement: &[String]) -> Vec<String> {
+        let mut bas = lancement[lancement.len() - 4..].to_vec();
+        bas[1] = "› Répondez d'abord ci-dessus".into();
+        bas
+    }
+
     /// La saisie et la ligne d'état occupent les derniers rangs, quoi qu'il
     /// s'ouvre au-dessus, et l'accueil reste en haut.
     #[test]
     fn la_saisie_reste_au_bas_de_la_fenetre() {
         for (colonnes, rangs) in [(80, 24), (120, 35), (200, 50)] {
-            let mut app = app(colonnes, rangs);
+            let (mut app, _) = application(colonnes, rangs);
+            app.accueil();
             let mut zone = Zone::vide(Taille { colonnes, rangs });
             let mut fenetre = Fenetre::nouvelle(colonnes, rangs);
             let lancement = peindre(&mut app, &mut zone, &mut fenetre);
             assert!(lancement[0].starts_with("  Locaryn"));
             assert!(lancement[rangs - 4].starts_with("───"));
-            assert_eq!(lancement[rangs - 3], "›  Écrivez votre demande");
+            assert_eq!(lancement[rangs - 3], "› Écrivez votre demande");
             assert!(lancement[rangs - 2].starts_with("───"));
             assert!(lancement[rangs - 1].ends_with("? aide"));
 
@@ -442,11 +435,13 @@ mod tests {
                 reason: String::new(),
                 is_remote: false,
                 installation: false,
+                hors_projet: None,
                 de: None,
             }));
             let question = peindre(&mut app, &mut zone, &mut fenetre);
-            assert!(!question[rangs - 1].is_empty());
+            assert_eq!(question[rangs - 4..], lancement_occupe(&lancement));
             assert_eq!(question[0], lancement[0]);
+            assert!(question.iter().any(|l| l == "    npm test"));
 
             app.dialogues.clear();
             assert_eq!(peindre(&mut app, &mut zone, &mut fenetre), lancement);

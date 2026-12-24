@@ -97,11 +97,15 @@ impl App {
             self.file_vue
         );
         self.file_vue += 1;
+        // Derrière un message qui part à la fin, le suivant attend aussi.
+        let suit = self.file.iter().all(|m| m.remis);
+        let session = self.session.clone().filter(|_| suit);
         self.file.push(EnFile {
             id: id.clone(),
             texte: texte.to_string(),
+            remis: session.is_some(),
         });
-        if let Some(session) = self.session.clone() {
+        if let Some(session) = session {
             let texte = texte.to_string();
             self.lancer(|p, fil| service::deposer(p, session, id, texte, fil));
         }
@@ -109,16 +113,13 @@ impl App {
 
     /// Reprendre ce qui attend encore : le service peut l'avoir lu entre-temps.
     pub(super) fn reprendre_la_file(&mut self) {
-        let file: Vec<(String, String)> = std::mem::take(&mut self.file)
-            .into_iter()
-            .map(|m| (m.id, m.texte))
-            .collect();
+        let file = std::mem::take(&mut self.file);
         match self.session.clone() {
             Some(session) => {
                 self.lancer(|p, fil| service::retirer(p, session, file, fil));
             }
             None => {
-                let textes = file.into_iter().map(|(_, t)| t).collect();
+                let textes = file.into_iter().map(|m| m.texte).collect();
                 self.apprendre(service::Nouvelle::Retires(textes));
             }
         }
@@ -407,5 +408,40 @@ impl App {
         if let Some(ici) = self.session.clone() {
             self.lancer(|p, fil| service::lire_la_commande(p, ici, commande, fil));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::essai::application;
+    use super::service::Nouvelle;
+
+    /// Ce que rend la reprise de la file, une fois une conversation ouverte.
+    async fn reprises(deposer_avec: Option<&str>) -> Vec<String> {
+        let (mut app, mut nouvelles) = application(80, 24);
+        app.session = deposer_avec.map(str::to_string);
+        app.mettre_en_file("un");
+        if deposer_avec.is_some() {
+            // Aucun service n'écoute : le dépôt échoue.
+            let n = nouvelles.recv().await.expect("l'échec du dépôt");
+            assert!(matches!(n, Nouvelle::NonRemis { .. }));
+            app.apprendre(n);
+        }
+        app.session = Some("s".into());
+        app.mettre_en_file("deux");
+        app.reprendre_la_file();
+        loop {
+            match nouvelles.recv().await.expect("la file rendue") {
+                Nouvelle::Retires(textes) => return textes,
+                Nouvelle::Avis { texte, .. } => panic!("{texte}"),
+                _ => {}
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn un_message_jamais_remis_au_service_part_quand_meme() {
+        assert_eq!(reprises(None).await, ["un", "deux"]);
+        assert_eq!(reprises(Some("s")).await, ["un", "deux"]);
     }
 }

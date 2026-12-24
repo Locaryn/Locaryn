@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 export type Avancement = { total: number; done: number; current: string[] };
 export type Rapport = {
   updated: string[];
@@ -29,7 +31,7 @@ export function AvancementLot({ lot, onAnnuler }: { lot: Avancement; onAnnuler: 
   );
 }
 
-function resume({ updated, skipped, failed, cancelled }: Rapport): string {
+function resume({ updated, skipped, failed, cancelled }: Rapport): string[] {
   const s = (n: number) => (n > 1 ? "s" : "");
   return [
     updated.length === 0
@@ -38,9 +40,7 @@ function resume({ updated, skipped, failed, cancelled }: Rapport): string {
     skipped > 0 ? `${skipped} déjà à jour` : "",
     failed.length > 0 ? `${failed.length} échec${s(failed.length)}` : "",
     cancelled ? "arrêtée sur demande" : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
+  ].filter(Boolean);
 }
 
 export function RapportLot({ rapport, onFermer }: { rapport: Rapport; onFermer: () => void }) {
@@ -48,7 +48,14 @@ export function RapportLot({ rapport, onFermer }: { rapport: Rapport; onFermer: 
     <div className="lo-avancement" role="status">
       <div className="lo-regle-tete">
         <span className="lo-regle-texte">
-          <span className="lo-regle-nom">{resume(rapport)}</span>
+          <span className="lo-regle-nom">
+            {resume(rapport).map((morceau, i) => (
+              <Fragment key={morceau}>
+                {i > 0 ? ", " : ""}
+                <span>{morceau}</span>
+              </Fragment>
+            ))}
+          </span>
           <span className="lo-regle-aide" data-no-translate>
             {rapport.updated.join(", ")}
           </span>

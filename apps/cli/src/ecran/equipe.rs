@@ -7,7 +7,6 @@ use super::style::{accent, alerte, doux, simple};
 use super::texte::{couper_ligne, duree, largeur, pluriel, tronquer};
 use super::vues::{Activite, Cle, Vue};
 use super::{service, App};
-use locaryn_events::StreamEvent;
 use locaryn_sdk::conversation::{EtatSousAgent, SousAgent};
 use ratatui::text::Line;
 use std::time::Duration;
@@ -153,7 +152,7 @@ impl App {
             let connue =
                 |d: &Dialogue| matches!(&d.objet, Objet::Accord(d) if d.call_id == a.call_id);
             if !self.dialogues.iter().any(connue) {
-                self.dialogues.push_back(Dialogue::accord(a));
+                self.demander_l_accord(a);
             }
         }
         self.equipe = equipe;
@@ -179,27 +178,8 @@ impl App {
 }
 
 /// La demande d'accord qui arrête un sous-agent.
-fn demande(a: &SousAgent) -> Option<Accord> {
-    match a.accord.as_ref()? {
-        StreamEvent::ToolApproval {
-            call_id,
-            tool,
-            args,
-            reason,
-            is_remote,
-            installation,
-            ..
-        } => Some(Accord {
-            call_id: call_id.clone(),
-            tool: tool.clone(),
-            args: args.clone(),
-            reason: reason.clone(),
-            is_remote: *is_remote,
-            installation: *installation,
-            de: Some(a.nom.clone()),
-        }),
-        _ => None,
-    }
+pub fn demande(a: &SousAgent) -> Option<Accord> {
+    Accord::lire(a.accord.as_ref()?, Some(a.nom.clone()))
 }
 
 #[cfg(test)]

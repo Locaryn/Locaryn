@@ -2,6 +2,7 @@ import { Icon } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { type RagHit, type RagStatus, core } from "../lib/core";
 import { echecJournalise } from "../lib/messages";
+import { CarteModale } from "./CarteModale";
 
 /** Text-ish files we can index directly (a PDF/DOCX would need extraction). */
 const TEXT_EXT = [
@@ -168,12 +169,7 @@ export function RagPanel({ projectId, onClose }: Props) {
           if (e.key === "Escape") onClose();
         }}
       />
-      <div
-        className="locaryn-settings-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Documents (RAG)"
-      >
+      <CarteModale className="locaryn-settings-modal" label="Documents (RAG)" onFermer={onClose}>
         <div className="locaryn-settings-header">
           <span className="locaryn-settings-title">
             <Icon name="models" size={15} /> Base de connaissances (RAG)
@@ -391,7 +387,7 @@ export function RagPanel({ projectId, onClose }: Props) {
             </p>
           )}
         </div>
-      </div>
+      </CarteModale>
     </>
   );
 }

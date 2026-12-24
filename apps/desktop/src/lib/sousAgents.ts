@@ -7,6 +7,7 @@
 // le compte rendu final à lui rendre.
 
 import { listen } from "@tauri-apps/api/event";
+import { type DemandeAccord, cloreAccords } from "./accords";
 import { isTauri } from "./core";
 import {
   type Equipe,
@@ -29,7 +30,7 @@ export interface EvenementSousAgent {
   modele: string;
   phase: "debut" | "jeton" | "outil" | "accord" | "fin" | "echec";
   texte: string;
-  accord?: Record<string, unknown>;
+  accord?: DemandeAccord;
   /** Phase `outil` : ce que vise l'appel (chemin, commande…). */
   detail?: string;
   /** L'étape du travail, quand la conversation l'a nommée. */
@@ -42,6 +43,12 @@ export interface EvenementSousAgent {
 export const SOUS_AGENT_FINI = "locaryn:sous-agent-fini";
 /** Une demande d'accord d'un sous-agent, à montrer dans sa conversation. */
 export const SOUS_AGENT_ACCORD = "locaryn:sous-agent-accord";
+
+export interface SousAgentAccord {
+  parent: string;
+  agent: { id: string; nom: string };
+  accord: DemandeAccord;
+}
 
 export interface SousAgentFini {
   parent: string;
@@ -116,6 +123,7 @@ function conclure(ev: EvenementSousAgent, ok: boolean): void {
   else if (dernier?.genre !== "texte") ajouterAuFil(ev.id, { genre: "resultat", texte: ev.texte });
   else if (ev.texte.startsWith(TEMPS_ECOULE))
     ajouterAuFil(ev.id, { genre: "note", texte: ev.texte.split("\n")[0] });
+  cloreAccords((a) => a.agent?.id === ev.id);
   terminerAgent(ev.id, ok);
   resumer(ev.parent);
   const detail: SousAgentFini = {
@@ -152,9 +160,14 @@ function recevoir(ev: EvenementSousAgent): void {
       break;
     case "accord":
       attendreAccord(ev.id);
-      window.dispatchEvent(
-        new CustomEvent(SOUS_AGENT_ACCORD, { detail: { parent: ev.parent, accord: ev.accord } }),
-      );
+      if (ev.accord) {
+        const detail: SousAgentAccord = {
+          parent: ev.parent,
+          agent: { id: ev.id, nom: ev.nom },
+          accord: ev.accord,
+        };
+        window.dispatchEvent(new CustomEvent(SOUS_AGENT_ACCORD, { detail }));
+      }
       break;
     case "fin":
     case "echec":

@@ -1,7 +1,9 @@
 //! La ligne de commande : options, sous-commandes, et leur aide en français.
 
 use clap::error::{ContextKind, ContextValue, ErrorKind};
-use clap::{Arg, ArgAction, Args, Command, CommandFactory, FromArgMatches, Parser, Subcommand};
+use clap::{
+    Arg, ArgAction, ArgMatches, Args, Command, CommandFactory, FromArgMatches, Parser, Subcommand,
+};
 use locaryn_shared_types::TrustLevel;
 
 const PERMISSIONS: &str = "aperçu, prudent, confiance, autonome ou tout";
@@ -49,7 +51,12 @@ pub struct Cible {
 #[derive(Args, Clone, Default)]
 pub struct Conversation {
     /// Poser une demande, afficher la réponse, puis quitter
-    #[arg(short = 'p', long = "demande", value_name = "TEXTE")]
+    #[arg(
+        short = 'p',
+        long = "demande",
+        visible_alias = "print",
+        value_name = "TEXTE"
+    )]
     pub demande: Option<String>,
     /// Reprendre une conversation par son identifiant
     #[arg(
@@ -65,15 +72,42 @@ pub struct Conversation {
     /// Ce que le modèle peut faire sans demander : aperçu, prudent, confiance, autonome, tout
     #[arg(long, value_name = "NIVEAU", value_parser = lire_la_permission)]
     pub permission: Option<TrustLevel>,
+    /// Accepter les outils sans demander, sauf une commande qui écrirait hors du projet
+    #[arg(long = "yes", visible_alias = "oui")]
+    pub accepter: bool,
     /// Texte simple, sans zone redessinée : pour une sortie redirigée
-    #[arg(long, env = "LOCARYN_PLAIN", hide_env = true)]
+    #[arg(long, global = true, env = "LOCARYN_PLAIN", hide_env = true)]
     pub plain: bool,
+}
+
+impl Conversation {
+    /// `locaryn --yes chat` : ce qui précède la commande vaut aussi pour elle.
+    pub fn completer(self, avant: Conversation) -> Self {
+        let reprise = match self.reprendre.is_some() || self.continuer {
+            true => (self.reprendre, self.continuer),
+            false => (avant.reprendre, avant.continuer),
+        };
+        Self {
+            demande: self.demande.or(avant.demande),
+            reprendre: reprise.0,
+            continuer: reprise.1,
+            permission: self.permission.or(avant.permission),
+            accepter: self.accepter || avant.accepter,
+            plain: self.plain || avant.plain,
+        }
+    }
 }
 
 #[derive(Subcommand)]
 pub enum Cmd {
     /// Converser sans accès à vos fichiers
-    Chat(Conversation),
+    Chat {
+        #[command(flatten)]
+        conversation: Conversation,
+        /// Sans effet, comme avant : des scripts la passent encore.
+        #[arg(long, hide = true, value_name = "NOM")]
+        agent: Option<String>,
+    },
     /// Dire où en est le service, et avec quel modèle
     Status,
     /// Gérer les projets
@@ -376,9 +410,12 @@ pub fn lire_la_permission(s: &str) -> Result<TrustLevel, String> {
 
 /// Lire les arguments, ou afficher l'aide ou l'erreur et quitter.
 pub fn lire() -> Cli {
-    let lus = commande_en_francais()
-        .try_get_matches()
-        .and_then(|m| Cli::from_arg_matches(&m));
+    let lus = commande_en_francais().try_get_matches();
+    let lus = lus.and_then(|m| match aide_demandee(&m) {
+        Some(args) => commande_en_francais().try_get_matches_from(args),
+        None => Ok(m),
+    });
+    let lus = lus.and_then(|m| Cli::from_arg_matches(&m));
     lus.unwrap_or_else(|e| match e.kind() {
         ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => e.exit(),
         ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => e.exit(),
@@ -391,6 +428,23 @@ pub fn lire() -> Cli {
 
 fn commande_en_francais() -> Command {
     franciser(Cli::command(), true)
+}
+
+/// `locaryn help mcp add` se relit `locaryn mcp add --help`.
+fn aide_demandee(m: &ArgMatches) -> Option<Vec<String>> {
+    let mut args = vec!["locaryn".to_string()];
+    let mut etage = m.subcommand();
+    while let Some((nom, m)) = etage {
+        if nom == "help" {
+            let suite = m.get_many::<String>("commande").unwrap_or_default();
+            args.extend(suite.cloned());
+            args.push("--help".into());
+            return Some(args);
+        }
+        args.push(nom.to_string());
+        etage = m.subcommand();
+    }
+    None
 }
 
 /// clap écrit ses titres en anglais : on pose les nôtres, à tous les étages.
@@ -413,6 +467,14 @@ fn franciser(c: Command, racine: bool) -> Command {
                 .long("version")
                 .help("Afficher la version")
                 .action(ArgAction::Version),
+        );
+    }
+    if c.get_subcommands().next().is_some() {
+        c = c.subcommand(
+            Command::new("help")
+                .about("Afficher l'aide d'une commande")
+                .hide(!racine)
+                .arg(Arg::new("commande").num_args(0..).value_name("COMMANDE")),
         );
     }
     let mut modele = String::from("{about}\n\nUtilisation : {usage}");
@@ -522,18 +584,82 @@ mod tests {
         assert!(e.contains("permission inconnue : x"), "{e}");
     }
 
+    fn lire(args: &[&str]) -> Cli {
+        let m = commande_en_francais()
+            .try_get_matches_from(args)
+            .expect("lisible");
+        Cli::from_arg_matches(&m).expect("complet")
+    }
+
+    /// Les options de `chat`, une fois complétées par celles qui le précèdent.
+    fn lire_chat(args: &[&str]) -> Conversation {
+        let c = lire(args);
+        match c.cmd {
+            Some(Cmd::Chat { conversation, .. }) => conversation.completer(c.conversation),
+            _ => panic!("chat attendu"),
+        }
+    }
+
     #[test]
     fn les_options_de_conversation_se_lisent_partout() {
-        let lire = |a: &[&str]| {
-            let m = commande_en_francais()
-                .try_get_matches_from(a)
-                .expect("lisible");
-            Cli::from_arg_matches(&m).expect("complet")
-        };
         let c = lire(&["locaryn", "-p", "bonjour", "--permission", "autonome"]);
         assert_eq!(c.conversation.demande.as_deref(), Some("bonjour"));
         assert_eq!(c.conversation.permission, Some(TrustLevel::Autonomous));
+        assert!(!c.conversation.accepter);
+        let c = lire(&["locaryn", "--print", "bonjour", "--yes"]);
+        assert_eq!(c.conversation.demande.as_deref(), Some("bonjour"));
+        assert!(c.conversation.accepter);
         let c = lire(&["locaryn", "chat", "--resume", "abc"]);
-        assert!(matches!(c.cmd, Some(Cmd::Chat(o)) if o.reprendre.as_deref() == Some("abc")));
+        assert!(
+            matches!(c.cmd, Some(Cmd::Chat { conversation: o, .. }) if o.reprendre.as_deref() == Some("abc"))
+        );
+    }
+
+    #[test]
+    fn les_options_avant_chat_valent_pour_lui() {
+        assert!(lire_chat(&["locaryn", "--plain", "chat"]).plain);
+        assert!(lire_chat(&["locaryn", "chat", "--plain"]).plain);
+        let c = lire_chat(&["locaryn", "-p", "bonjour", "--yes", "--resume", "a", "chat"]);
+        assert_eq!(c.demande.as_deref(), Some("bonjour"));
+        assert_eq!(c.reprendre.as_deref(), Some("a"));
+        assert!(c.accepter && !c.plain);
+        // Ce qui suit la commande l'emporte.
+        let c = lire_chat(&["locaryn", "-c", "-p", "un", "chat", "-r", "b", "-p", "deux"]);
+        assert_eq!(c.demande.as_deref(), Some("deux"));
+        assert_eq!(c.reprendre.as_deref(), Some("b"));
+        assert!(!c.continuer);
+    }
+
+    #[test]
+    fn les_formes_de_la_0_4_74_restent_acceptees() {
+        assert!(matches!(
+            lire(&["locaryn", "status", "--plain"]).cmd,
+            Some(Cmd::Status)
+        ));
+        lire_chat(&["locaryn", "chat", "--agent", "x"]);
+    }
+
+    #[test]
+    fn help_montre_l_aide_de_la_commande() {
+        let aide = |args: &[&str]| {
+            let m = commande_en_francais().try_get_matches_from(args);
+            let args = aide_demandee(&m.expect("lisible")).expect("une aide");
+            commande_en_francais()
+                .try_get_matches_from(args)
+                .expect_err("une aide ou une erreur")
+        };
+        for args in [
+            &["locaryn", "help", "mcp", "add"][..],
+            &["locaryn", "mcp", "help", "add"],
+        ] {
+            let e = aide(args);
+            assert_eq!(e.kind(), ErrorKind::DisplayHelp);
+            assert!(e.to_string().starts_with("Enregistrer un serveur"), "{e}");
+        }
+        assert_eq!(aide(&["locaryn", "help"]).kind(), ErrorKind::DisplayHelp);
+        let e = dire_l_erreur(&aide(&["locaryn", "help", "statu"]));
+        assert!(e.starts_with("Commande inconnue : statu"), "{e}");
+        let m = commande_en_francais().try_get_matches_from(["locaryn", "status"]);
+        assert_eq!(aide_demandee(&m.expect("lisible")), None);
     }
 }

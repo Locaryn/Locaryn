@@ -239,7 +239,7 @@ pub fn nombre(n: u64) -> String {
     let brut = n.to_string();
     let mut t = String::new();
     for (i, c) in brut.chars().enumerate() {
-        if i > 0 && (brut.len() - i) % 3 == 0 {
+        if i > 0 && (brut.len() - i).is_multiple_of(3) {
             t.push(' ');
         }
         t.push(c);

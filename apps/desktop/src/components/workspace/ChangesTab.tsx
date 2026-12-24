@@ -169,7 +169,7 @@ function History({ commits }: { commits: WorkspaceCommit[] }) {
       <h4 className="lw-section-head">
         <span>Historique</span>
         <span className="lw-changes-count">
-          {commits.length} commit{commits.length > 1 ? "s" : ""}
+          {`${commits.length} commit${commits.length > 1 ? "s" : ""}`}
         </span>
       </h4>
       <ol className="lw-commits">

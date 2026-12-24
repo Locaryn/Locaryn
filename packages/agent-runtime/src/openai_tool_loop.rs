@@ -71,6 +71,14 @@ const RELANCE_ANNONCE: &str = "Tu as annoncé ce que tu allais faire, sans appel
 /// La réponse se termine-t-elle sur une action annoncée et pas faite
 /// (« Laissez-moi commencer par trouver des images… ») ? Un petit modèle
 /// s'arrêtait là, et la personne attendait un travail qui ne venait pas.
+/// Le modèle reprend après une réponse déjà écrite : sans cette coupure, les
+/// deux textes se collaient (« Je commence.Voici… »).
+fn nouveau_paragraphe() -> StreamEvent {
+    StreamEvent::Token {
+        text: "\n\n".into(),
+    }
+}
+
 /// La relance quand le modèle a écrit son appel d'outil au lieu de le faire.
 const RELANCE_APPEL_EN_TEXTE: &str = "Tu as écrit l'appel d'outil dans ta réponse, en texte : il n'a pas été exécuté. Fais un vrai appel d'outil (pas de texte « [Outil appelé : …] » ni « outil({…}) » dans la réponse).";
 
@@ -128,7 +136,11 @@ fn annonce_sans_agir(texte: &str) -> bool {
 /// A fully assembled tool call, reconstructed from streamed fragments.
 #[derive(Debug, Clone)]
 struct AssembledCall {
+    /// Propre à cet appel : c'est lui que suivent la carte, la sortie en
+    /// direct et la demande d'accord.
     id: String,
+    /// Celui que le modèle relit dans la conversation.
+    id_du_modele: String,
     name: String,
     /// Raw JSON string as streamed (kept verbatim for the echo-back message).
     arguments_raw: String,
@@ -1195,6 +1207,7 @@ pub async fn run_openai_tool_loop(
                             "role": "user",
                             "content": RELANCE_APPEL_EN_TEXTE,
                         }));
+                        let _ = tx.send(nouveau_paragraphe()).await;
                         continue;
                     }
                     // Une action annoncée et pas faite : une relance aussi, la
@@ -1213,6 +1226,7 @@ pub async fn run_openai_tool_loop(
                             "role": "user",
                             "content": RELANCE_ANNONCE,
                         }));
+                        let _ = tx.send(nouveau_paragraphe()).await;
                         continue;
                     }
                     // Une correction remise pendant la réponse finale n'attend pas
@@ -1228,6 +1242,7 @@ pub async fn run_openai_tool_loop(
                                 "content": round_result.content,
                             }));
                             liste.extend(suite.as_array().cloned().unwrap_or_default());
+                            let _ = tx.send(nouveau_paragraphe()).await;
                             continue;
                         }
                     }
@@ -1298,7 +1313,7 @@ pub async fn run_openai_tool_loop(
                     .iter()
                     .map(|c| {
                         serde_json::json!({
-                            "id": c.id,
+                            "id": c.id_du_modele,
                             "type": "function",
                             "function": { "name": c.name, "arguments": c.arguments_raw }
                         })
@@ -1344,7 +1359,7 @@ pub async fn run_openai_tool_loop(
                             .await;
                         messages.as_array_mut().unwrap().push(serde_json::json!({
                             "role": "tool",
-                            "tool_call_id": call.id,
+                            "tool_call_id": call.id_du_modele,
                             "content": resultat,
                         }));
                         continue;
@@ -1386,7 +1401,7 @@ pub async fn run_openai_tool_loop(
 
                     messages.as_array_mut().unwrap().push(serde_json::json!({
                         "role": "tool",
-                        "tool_call_id": call.id,
+                        "tool_call_id": call.id_du_modele,
                         "content": result_content,
                     }));
                 }
@@ -2134,20 +2149,39 @@ async fn stream_one_round(
     }
 
     for (_, (id, name, args)) in partial {
+        let (id, id_du_modele) = identifiants(id);
         out.calls.push(AssembledCall {
-            // Certains serveurs numérotent chaque réponse depuis `call_0` : la
-            // sortie en direct, la carte et la demande d'accord d'un appel
-            // allaient alors à un autre.
-            id: if id.len() < ID_FIABLE {
-                uuid::Uuid::new_v4().to_string()
-            } else {
-                id
-            },
+            id,
+            id_du_modele,
             name,
             arguments_raw: if args.is_empty() { "{}".into() } else { args },
         });
     }
     Ok(out)
+}
+
+/// L'identifiant propre à un appel, puis celui que le modèle relira.
+///
+/// Certains numérotent chaque réponse depuis zéro (`call_0`,
+/// `functions.run_command:0`) : la sortie en direct, la carte et la demande
+/// d'accord d'un appel allaient alors à un autre. Une forme longue reste telle
+/// quelle pour le modèle, qui attend parfois la sienne.
+fn identifiants(recu: String) -> (String, String) {
+    if recu.len() >= ID_FIABLE && !est_un_rang(&recu) {
+        return (recu.clone(), recu);
+    }
+    let propre = uuid::Uuid::new_v4().to_string();
+    if recu.len() < ID_FIABLE {
+        return (propre.clone(), propre);
+    }
+    (propre, recu)
+}
+
+/// `quelque_chose:3` : un rang dans la réponse, pas un identifiant.
+fn est_un_rang(id: &str) -> bool {
+    id.rsplit_once([':', '_', '-']).is_some_and(|(_, rang)| {
+        (1..=4).contains(&rang.len()) && rang.bytes().all(|b| b.is_ascii_digit())
+    })
 }
 
 /// Le message du tour, suivi de la page ouverte dans le navigateur intégré
@@ -2167,6 +2201,29 @@ fn message_avec_etat(
     match page {
         Some(p) if lisible => format!("{message}\n\n{}", p.ligne_d_etat()),
         _ => message.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests_identifiants {
+    use super::identifiants;
+
+    #[test]
+    fn un_rang_ne_sert_pas_d_identifiant() {
+        let (a, vu) = identifiants("functions.run_command:0".into());
+        let (b, _) = identifiants("functions.run_command:0".into());
+        assert_ne!(a, b);
+        assert_eq!(vu, "functions.run_command:0");
+        let (court, vu) = identifiants("call_0".into());
+        assert_eq!(court, vu);
+        assert_ne!(court, "call_0");
+    }
+
+    #[test]
+    fn un_vrai_identifiant_est_garde() {
+        for id in ["call_9fK2mQ7xTz", "D681PevKs", "toolu_01A09q90qw90"] {
+            assert_eq!(identifiants(id.into()), (id.to_string(), id.to_string()));
+        }
     }
 }
 

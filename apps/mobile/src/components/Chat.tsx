@@ -1,4 +1,4 @@
-import { type PieceJointe, echecVisible } from "@locaryn/ui-core";
+import { type PieceJointe, echecVisible, texteErreur } from "@locaryn/ui-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useConversations } from "../hooks/useConversations";
 import { useFil } from "../hooks/useFil";
@@ -6,7 +6,7 @@ import { type EnFile, useFileAttente } from "../hooks/useFileAttente";
 import { useLargeEcran } from "../hooks/useLargeEcran";
 import { useNiveau } from "../hooks/useNiveau";
 import { useReponse } from "../hooks/useReponse";
-import { type MobileStatus, type PhoneExtension, api } from "../lib/core";
+import { type MobileStatus, type PhoneExtension, type QuestionModele, api } from "../lib/core";
 import type { Destination } from "../lib/destinations";
 import { useCoucheRetour } from "../lib/navigation";
 import { texteDeReponse } from "../lib/question";
@@ -67,6 +67,7 @@ function useConversation({ status, actif, demande }: Props) {
     reponse.detacher();
     setEphemere(false);
     void fil.ouvrir(id);
+    reponse.demandes.reprendre(id, () => fil.couranteRef.current === id);
   };
   const nouvelle = () => {
     reponse.detacher();
@@ -157,11 +158,16 @@ function Demandes({ c }: { c: Conversation }) {
       />
     );
   }
+  const auService = (q: QuestionModele, reponse: Parameters<typeof demandes.repondre>[1]) =>
+    void demandes.repondre(q.id, reponse).catch((e) => c.fil.setErreur(texteErreur(e)));
   return (
     <Question
       question={demandes.question}
-      onPasser={() => demandes.setQuestion(null)}
-      onRepondre={(q, texte) => {
+      onPasser={(q) => (q.attendue ? auService(q, null) : demandes.setQuestion(null))}
+      onRepondre={(q, reponse) => {
+        if (q.attendue) return auService(q, reponse);
+        const texte = reponse.text ?? reponse.choice;
+        if (!texte) return;
         demandes.setQuestion(null);
         const message = texteDeReponse(q, texte);
         // Pendant la réponse, le modèle la lit à sa prochaine étape.

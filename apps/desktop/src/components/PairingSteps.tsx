@@ -24,14 +24,6 @@ export const LOCAL_STEPS: PairingStep[] = [
   { label: "Signature", ms: 700 },
 ];
 
-/** Accès distant : il faut d'abord savoir si le port répond. */
-export const REMOTE_STEPS: PairingStep[] = [
-  { label: "Vérification du port 7443", ms: 900 },
-  { label: "Paire de clés", ms: 700 },
-  { label: "Signature du certificat", ms: 900 },
-  { label: "Publication du point d'accès", ms: 900 },
-];
-
 /**
  * L'index de l'étape en cours, qui avance seul jusqu'au bout de la liste.
  * Rend `steps.length` quand tout est franchi.

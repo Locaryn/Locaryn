@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { titreSession } from "../components/SessionRow";
 import { MenuActions } from "../components/reglages/MenuActions";
 import { GroupeReglages, LigneReglage } from "../components/reglages/Reglage";
 import { type Project, type Session, core } from "../lib/core";
@@ -85,7 +86,7 @@ export function ArchivesView({ recherche, onOpenSession }: Props) {
   }
 
   async function supprimer(r: Rangee) {
-    const nom = r.session.title || "Sans titre";
+    const nom = titreSession(r.session);
     if (!(await confirmer(`Supprimer définitivement « ${nom} » ?`))) return;
     await retirer(r, () => core.deleteSession(r.session.id));
   }
@@ -104,7 +105,7 @@ export function ArchivesView({ recherche, onOpenSession }: Props) {
       {rangeesFiltrees.map((r) => (
         <LigneReglage
           key={r.session.id}
-          nom={r.session.title || "Sans titre"}
+          nom={titreSession(r.session)}
           aide={
             <>
               <span data-no-translate>{r.projet.name}</span>

@@ -48,9 +48,82 @@ pub fn ecarter_la_boucle_locale_du_proxy() {
     }
 }
 
+/// Une adresse `http://` qui sort de cette machine : ni mot de passe ni jeton
+/// n'y passent, n'importe qui sur le réseau les lirait.
+pub fn en_clair_sur_le_reseau(adresse: &str) -> bool {
+    let adresse = adresse.trim();
+    let Some(reste) = adresse
+        .get(..7)
+        .filter(|debut| debut.eq_ignore_ascii_case("http://"))
+        .and_then(|_| adresse.get(7..))
+    else {
+        return false;
+    };
+    // Ce qui suit un « @ » est l'hôte ; ce qui le précède, un leurre possible
+    // (`http://127.0.0.1@ailleurs`).
+    let autorite = reste.split(['/', '?', '#']).next().unwrap_or_default();
+    let hote = autorite.rsplit('@').next().unwrap_or_default();
+    let hote = match hote.strip_prefix('[') {
+        Some(ipv6) => ipv6.split(']').next().unwrap_or_default(),
+        None => hote.split(':').next().unwrap_or_default(),
+    };
+    !BOUCLE_LOCALE.iter().any(|b| b.eq_ignore_ascii_case(hote))
+}
+
+/// Rien n'écoute à cette adresse `http://127.0.0.1:port` : on le sait en
+/// 150 ms. Windows retente deux secondes une connexion locale refusée ; un
+/// premier message passait par quatre sondes de suite, huit secondes d'attente
+/// avant même de charger le modèle. Bloquant : hors du fil asynchrone.
+pub fn rien_n_ecoute(adresse: &str) -> bool {
+    let Some(port) = adresse
+        .trim()
+        .strip_prefix("http://127.0.0.1:")
+        .and_then(|reste| reste.split(['/', '?', '#']).next())
+        .and_then(|port| port.parse::<u16>().ok())
+    else {
+        return false;
+    };
+    let locale = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&locale, std::time::Duration::from_millis(150)).is_err()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::completer;
+    use super::{completer, en_clair_sur_le_reseau, rien_n_ecoute};
+
+    #[test]
+    fn un_port_ferme_se_sait_vite_et_un_port_ouvert_repond() {
+        let ecoute = std::net::TcpListener::bind("127.0.0.1:0").expect("un port libre");
+        let port = ecoute.local_addr().expect("son adresse").port();
+        let adresse = format!("http://127.0.0.1:{port}/v1/models");
+        assert!(!rien_n_ecoute(&adresse));
+        drop(ecoute);
+        let debut = std::time::Instant::now();
+        assert!(rien_n_ecoute(&adresse));
+        assert!(debut.elapsed() < std::time::Duration::from_millis(600));
+        assert!(!rien_n_ecoute("https://exemple.fr:443"), "jamais au loin");
+    }
+
+    #[test]
+    fn un_mot_de_passe_ne_part_pas_en_clair_hors_de_la_machine() {
+        for local in [
+            "http://127.0.0.1:7474",
+            "HTTP://localhost/",
+            "http://[::1]:7474/v1",
+            "https://192.168.1.20:7474",
+        ] {
+            assert!(!en_clair_sur_le_reseau(local), "{local}");
+        }
+        for dehors in [
+            "http://192.168.1.20:7474",
+            "Http://pc.local",
+            "http://[fe80::1]:7474",
+            "http://127.0.0.1@ailleurs.exemple",
+            "http://127.0.0.1.ailleurs.exemple",
+        ] {
+            assert!(en_clair_sur_le_reseau(dehors), "{dehors}");
+        }
+    }
 
     #[test]
     fn la_boucle_locale_s_ajoute_sans_perdre_le_reste() {

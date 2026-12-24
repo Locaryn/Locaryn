@@ -531,8 +531,6 @@ pub async fn lancer(
     if let Some(http) = cible.http.clone() {
         agent = agent.with_client(http);
     }
-    let flux = agent.run(input).await.map_err(|e| e.to_string())?;
-
     let emettre = {
         let app = app.clone();
         let (id, parent, nom, modele) = (
@@ -570,7 +568,13 @@ pub async fn lancer(
     let libelle = cible.libelle.clone();
     let (id_fin, parent_fin) = (id.clone(), parent);
     let tache_de_fond = tokio::spawn(async move {
-        suivre(flux, limite, &emettre).await;
+        // La première réponse du modèle s'attend ici : un moteur local occupé
+        // ne la donne qu'à son tour, et la conversation restait bloquée sur
+        // chaque lancement.
+        match agent.run(input).await {
+            Ok(flux) => suivre(flux, limite, &emettre).await,
+            Err(e) => emettre("echec", e.to_string(), None),
+        }
         retirer(parent_fin, &id_fin);
     });
     inscrire(

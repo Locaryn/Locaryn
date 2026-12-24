@@ -71,8 +71,8 @@ const VIDE: EtatFil = {
   equipe: [],
 };
 
-/** L'outil par lequel le modèle pose une question. */
-const OUTIL_QUESTION = "ask_user";
+/** Les outils qui attendent la personne : une question, un mot de passe. */
+const OUTILS_QUI_DEMANDENT: readonly string[] = ["ask_user", "ask_secret"];
 /** L'outil par lequel il confie du travail à des sous-agents. */
 const OUTIL_EQUIPE = "lancer_sous_agents";
 const PAS_MS = 700;
@@ -190,7 +190,8 @@ export function quitter(id: string): void {
 function recevoir(id: string, ev: EvenementReponse): void {
   const fil = filDe(id);
   fil.changer((f) => ({ ...f, elements: appliquer(f.elements, ev), ...etatApres(f, ev) }));
-  if (ev.type === "tool_call" && ev.tool === OUTIL_QUESTION) void guetterQuestion(id, ev.call_id);
+  if (ev.type === "tool_call" && OUTILS_QUI_DEMANDENT.includes(ev.tool))
+    void guetterQuestion(id, ev.call_id);
   if (ev.type === "tool_call" && ev.tool === OUTIL_EQUIPE) void guetterEquipe(id, ev.call_id);
   if (ev.type === "artifact") void recevoirMedia(id, ev);
   if (ev.type === "mail_read") courrierLu(id, ev.ids);
@@ -245,6 +246,15 @@ function outilEnCours(id: string, appel: string): boolean {
 
 /** Ce à quoi la personne a répondu : une relecture partie avant ne le repose pas. */
 const tranches = new Set<string>();
+/** L'appel tranché de chaque sous-agent, tant que le service l'annonce encore.
+ *  Par agent : des modèles numérotent leurs appels depuis zéro. */
+const appelsTranches = new Map<string, string>();
+
+function sansAccordTranche(a: SousAgent): SousAgent {
+  if (a.accord && appelsTranches.get(a.id) === a.accord.call_id) return { ...a, accord: null };
+  appelsTranches.delete(a.id);
+  return a;
+}
 
 /** Relit quelque chose auprès du service tant que cet outil travaille. */
 async function guetter(id: string, appel: string, lire: () => Promise<void>): Promise<void> {
@@ -269,9 +279,7 @@ async function guetterQuestion(id: string, appel: string): Promise<void> {
 async function guetterEquipe(id: string, appel: string): Promise<void> {
   await guetter(id, appel, async () => {
     const lue = await api.subAgents(id).catch(echecJournalise("Lecture des sous-agents"));
-    const equipe = lue?.map((a) =>
-      a.accord && tranches.has(a.accord.call_id) ? { ...a, accord: null } : a,
-    );
+    const equipe = lue?.map(sansAccordTranche);
     if (equipe) filDe(id).changer((f) => ({ ...f, equipe }));
   });
   filDe(id).changer((f) => ({ ...f, equipe: [] }));
@@ -431,16 +439,16 @@ export async function accorder(
   demande: DemandeAccord,
   oui: boolean,
   portee: PorteeAccord,
+  /** Le sous-agent qui le demande, si ce n'est pas la conversation. */
+  agent?: string,
 ): Promise<void> {
   await api.answerApproval(demande, oui, portee).then(() => {
-    tranches.add(demande.call_id);
-    filDe(id).changer((f) => ({
-      ...f,
-      accords: f.accords.filter((a) => a.call_id !== demande.call_id),
-      equipe: f.equipe.map((a) =>
-        a.accord?.call_id === demande.call_id ? { ...a, accord: null } : a,
-      ),
-    }));
+    if (agent) appelsTranches.set(agent, demande.call_id);
+    filDe(id).changer((f) =>
+      agent
+        ? { ...f, equipe: f.equipe.map((a) => (a.id === agent ? { ...a, accord: null } : a)) }
+        : { ...f, accords: f.accords.filter((a) => a.call_id !== demande.call_id) },
+    );
   }, echecVisible("Réponse à la demande"));
 }
 

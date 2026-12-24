@@ -110,7 +110,7 @@ const fr: Texts = {
   levelExpertHint: "L'application complète, tous les réglages à portée de main.",
   levelSimple: "Non, pas vraiment",
   levelSimpleHint: "Une interface épurée : on s'occupe de l'essentiel pour vous.",
-  levelNote: "Vous pourrez changer d'avis à tout moment dans Réglages → Compte → Apparence.",
+  levelNote: "Vous pourrez changer d'avis à tout moment dans Réglages → Apparence.",
   modelsTitle: "Choisissez votre assistant",
   modelsBody:
     "Proposés selon votre ordinateur. Un clic : il se télécharge pendant que vous continuez.",
@@ -182,7 +182,7 @@ const en: Texts = {
   levelExpertHint: "The full app, every setting within reach.",
   levelSimple: "Not really",
   levelSimpleHint: "A clean interface: we take care of the essentials for you.",
-  levelNote: "You can change your mind at any time in Settings → Account → Appearance.",
+  levelNote: "You can change your mind at any time in Settings → Appearance.",
   modelsTitle: "Pick your assistant",
   modelsBody: "Suggested for your computer. One click: it downloads while you carry on.",
   modelsNote: "No worries, you can switch or add more later.",

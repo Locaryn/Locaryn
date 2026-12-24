@@ -46,10 +46,6 @@ function ecrire(cle: string, valeur: string): void {
   }
 }
 
-export function getNotificationPermission(): Etat {
-  return etat;
-}
-
 export function isPushEnabled(): boolean {
   if (etat !== "granted") return false;
   const stored = lire(STORAGE_KEY);
@@ -150,6 +146,11 @@ export function notifyModelDownloaded(modelName: string): void {
     body: `Le modèle « ${modelName} » est prêt à être utilisé sur votre serveur.`,
     tag: "model-pull",
   });
+}
+
+/** Notifier que le modèle attend une réponse à sa question */
+export function notifyQuestion(question: string): void {
+  sendNotification("Le modèle vous demande quelque chose", { body: question, tag: "question" });
 }
 
 /** Notifier qu'une demande d'autorisation est en attente */

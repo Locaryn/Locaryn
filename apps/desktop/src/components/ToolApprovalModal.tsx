@@ -1,3 +1,4 @@
+import { decrireOutil } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import type { RiskLevel, RiskScope, ToolApprovalDecision, ToolApprovalRequest } from "../lib/core";
 import { extensionLabel } from "../lib/extensionInstallProgress";
@@ -5,6 +6,10 @@ import { extensionLabel } from "../lib/extensionInstallProgress";
 type Props = {
   /** When `null`, the modal is closed. */
   approval: ToolApprovalRequest | null;
+  /** Le sous-agent qui demande, si ce n'est pas la conversation. */
+  agent?: string;
+  /** Combien d'autres demandes attendent derrière celle-ci. */
+  suivantes?: number;
   /**
    * Called with the user-chosen verdict+scope on click of Allow/Deny.
    * Parent sends this to the Tauri `approve_tool_call` IPC.
@@ -76,6 +81,8 @@ function minimumAllowedScope(risk: RiskLevel): RiskScope {
 
 export function ToolApprovalModal({
   approval,
+  agent,
+  suivantes = 0,
   onResolve,
   onCancel,
   onRaiseTrust,
@@ -187,6 +194,9 @@ export function ToolApprovalModal({
   const scopeOptions: RiskScope[] = horsProjet
     ? ["once"]
     : ["once", "session", "project", "always"];
+  // La même phrase que dans le fil : « Rédige essai/notes.md », pas le nom
+  // technique de l'outil. Son nom et le motif du moteur sont dans les détails.
+  const appel = decrireOutil(approval.tool, approval.args, "running", "");
   const args = approval.diff ? null : readableArgs(approval.args);
   // Un risque critique exige une confirmation saisie, et un blocage dur montre
   // pourquoi : dans ces deux cas rien ne se replie.
@@ -224,6 +234,12 @@ export function ToolApprovalModal({
                 Hors projet
               </span>
             )}
+            {agent && <span className="locaryn-approval-agent">{`Sous-agent « ${agent} »`}</span>}
+            {suivantes > 0 && (
+              <span className="locaryn-approval-agent">
+                {suivantes > 1 ? `${suivantes} autres ensuite` : "1 autre ensuite"}
+              </span>
+            )}
           </div>
           <p className={`locaryn-approval-reason${expanded ? " is-open" : ""}`}>
             {installName ? (
@@ -231,9 +247,14 @@ export function ToolApprovalModal({
                 {installName}
               </strong>
             ) : (
-              <code className="locaryn-approval-tool">{approval.tool}</code>
+              <>
+                {appel.verbe}{" "}
+                <code className="locaryn-approval-tool" data-no-translate>
+                  {appel.cible}
+                </code>
+              </>
             )}
-            {approval.reason}
+            {installation && approval.reason}
           </p>
         </div>
         <div className="locaryn-approval-actions">
@@ -291,6 +312,14 @@ export function ToolApprovalModal({
 
       {expanded && (
         <div className="locaryn-approval-body">
+          {!installation && (
+            <div className="locaryn-approval-row">
+              <span className="locaryn-approval-label">Outil</span>
+              <span>
+                <code data-no-translate>{approval.tool}</code> · {approval.reason}
+              </span>
+            </div>
+          )}
           {approval.diff && (
             <div className="locaryn-approval-row locaryn-approval-row-diff">
               <span className="locaryn-approval-label">Modifications</span>
@@ -381,7 +410,7 @@ export function ToolApprovalModal({
           )}
 
           <span className="locaryn-approval-call-id" title={approval.call_id}>
-            appel {approval.call_id.slice(0, 8)}
+            {`appel ${approval.call_id.slice(0, 8)}`}
           </span>
         </div>
       )}

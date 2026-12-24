@@ -73,7 +73,7 @@ use futures::StreamExt as _;
 use locaryn_agent_runtime::{Agent, AgentInput, EventStream, OpenAiCompatAgent};
 use locaryn_auth::{Keychain, SystemKeychain};
 use locaryn_events::StreamEvent;
-use locaryn_provider_supervisor::{Supervisor, SupervisorConfig};
+use locaryn_provider_supervisor::{Supervisor, SupervisorConfig, SupervisorError};
 use locaryn_shared_types::{
     ArtifactKind, ConnectionMode, Health, Message, MessageRole, Project, Provider, ProviderEngine,
     ProviderSummary, Session, TrustLevel,
@@ -965,18 +965,6 @@ async fn equipe_consigne(core: State<'_, Core>, demande: String) -> Result<Strin
     Ok(sous_agents::consigne_equipe(&core, &demande).await)
 }
 
-/// `/objectif` : la consigne du premier tour.
-#[tauri::command]
-fn goal_consigne(goal: String) -> String {
-    locaryn_agent_runtime::objectif::consigne(&goal)
-}
-
-/// `/objectif` : le message qui relance un tour, d'après ce qui reste.
-#[tauri::command]
-fn goal_relance(reste: String) -> String {
-    locaryn_agent_runtime::objectif::relance(&reste)
-}
-
 /// `/objectif` : juger la dernière réponse contre l'objectif.
 #[tauri::command]
 async fn judge_goal(
@@ -1754,6 +1742,12 @@ fn args_abreges(args: &serde_json::Value) -> serde_json::Value {
     }
 }
 
+/// Aucun modèle local n'est choisi, et la conversation n'est pas confiée à un
+/// noyau alternatif, qui répond avec le sien.
+fn personne_pour_repondre(erreur: &SupervisorError, noyau: Option<&str>) -> bool {
+    noyau.is_none() && matches!(erreur, SupervisorError::AucunModele)
+}
+
 /// Mirrors the daemon's `send_message` handler: persist the user message,
 /// resolve project context, ensure the local runtime is up, run the
 /// OpenAI-compatible agent, and persist the assistant reply when the stream
@@ -1964,6 +1958,16 @@ async fn envoyer_message(
                 res = core.supervisor.ensure_running(&p.engine) => {
                     match res {
                         Ok(_) => core.supervisor.note_activity(&p.engine).await,
+                        // Rien à charger : le dire tout de suite, sans préparer
+                        // une conversation que personne ne peut tenir.
+                        Err(e) if personne_pour_repondre(&e, session_core_id.as_deref()) => {
+                            liberer_annulation(&core.chat_cancels, session_id, generation).await;
+                            let mut avis = no_model_stream(&e.to_string());
+                            while let Some(ev) = avis.next().await {
+                                on_event.send(ev).map_err(|e| e.to_string())?;
+                            }
+                            return Ok(());
+                        }
                         Err(e) => {
                             tracing::warn!(error = %e, "supervisor could not ensure runtime running");
                             panne_du_moteur = Some(e.to_string());
@@ -2535,7 +2539,7 @@ async fn envoyer_message(
                         &core,
                         project_id,
                         session_id,
-                        "Aucun modèle actif. Ouvrez le Marketplace et installez un modèle.",
+                        &SupervisorError::AucunModele.to_string(),
                     )
                     .await
                 }
@@ -2786,7 +2790,7 @@ const ERREUR_MODELE_TROP_LOURD: &str = "locaryn:modele-trop-lourd";
 fn refus_du_moteur(raison: String) -> EventStream {
     Box::pin(futures::stream::iter(vec![StreamEvent::Log {
         level: locaryn_events::LogLevel::Error,
-        msg: format!("⚠️ {raison}"),
+        msg: raison,
         source: "moteur".to_string(),
     }]))
 }
@@ -2797,25 +2801,23 @@ fn no_model_stream(reason: &str) -> EventStream {
     // installer un modèle qu'on venait d'installer, et lire un
     // `llama-server.log` qui n'existe pas tant que le moteur n'a jamais
     // démarré — on le cherche alors partout, en vain.
-    let manque_le_moteur = reason.contains("exécutable introuvable");
-    let text = if manque_le_moteur {
+    let text = if reason.contains(&SupervisorError::AucunModele.to_string()) {
+        "Aucun modèle n'est choisi. Ouvrez Modèles pour en télécharger ou en choisir un, \
+         puis renvoyez votre message."
+            .to_string()
+    } else if reason.contains("exécutable introuvable") {
         format!(
-            "⚠️ Aucun modèle local n'a répondu — {reason}\n\n\
-             Le moteur d'inférence n'est pas installé : c'est lui qui charge vos \
-             modèles, et sans lui aucun ne peut répondre. Vos poids, eux, sont bien là.\n\n\
-             **Paramètres → Système → Runtime IA**, puis « Installer ». Une fois \
-             l'installation finie, renvoyez votre message.\n\n\
-             Le fichier `llama-server.log` n'apparaîtra qu'après le premier démarrage \
-             du moteur — inutile de le chercher avant."
+            "Aucun modèle local n'a répondu — {reason}\n\n\
+             Le moteur qui charge vos modèles n'est pas installé : ouvrez Réglages → Moteur, \
+             puis « Installer ». Vos modèles, eux, sont bien là. Une fois l'installation \
+             finie, renvoyez votre message."
         )
     } else {
         format!(
-            "⚠️ Aucun modèle local n'a répondu — {reason}\n\n\
-             Pour corriger :\n\
-             1. **Paramètres Système → Général** : installez le runtime IA (llama.cpp) s'il ne l'est pas.\n\
-             2. **Marketplace** : téléchargez un modèle GGUF (ex. Qwen3 4B).\n\
-             3. Sélectionnez-le comme modèle actif, puis renvoyez votre message.\n\n\
-             Détails techniques : consultez `llama-server.log` dans le dossier de données."
+            "Aucun modèle local n'a répondu — {reason}\n\n\
+             Vérifiez le modèle choisi dans Modèles, et l'état du moteur dans \
+             Réglages → Moteur. Détails techniques : `llama-server.log`, dans le dossier \
+             de données."
         )
     };
     let events = vec![StreamEvent::Log {
@@ -7334,8 +7336,13 @@ async fn boot(app: tauri::AppHandle) -> Result<(), Box<dyn std::error::Error + S
     #[cfg(desktop)]
     {
         use tauri_plugin_deep_link::DeepLinkExt;
-        if let Err(e) = app.deep_link().register("locaryn") {
-            tracing::warn!(error = %e, "enregistrement du schéma locaryn:// impossible");
+        // Un profil d'essai ne prend pas les liens : après lui, les liens
+        // locaryn:// de la personne ouvriraient un exécutable d'essai, effacé
+        // depuis.
+        if locaryn_config::profil_d_essai().is_none() {
+            if let Err(e) = app.deep_link().register("locaryn") {
+                tracing::warn!(error = %e, "enregistrement du schéma locaryn:// impossible");
+            }
         }
         // Warm links while the app is already running: forward every
         // opened URL to the frontend as a custom event.
@@ -7476,8 +7483,6 @@ pub fn run() {
             extract_document,
             rewind_last_message,
             equipe_consigne,
-            goal_consigne,
-            goal_relance,
             judge_goal,
             plan_task,
             list_sessions,
@@ -7598,6 +7603,7 @@ pub fn run() {
             apercu::apercu_extrait,
             workspace::workspace_open_with,
             workspace::open_path_with,
+            workspace::workspace_branche,
             workspace::workspace_changes,
             workspace::workspace_commits,
             workspace::workspace_diff,
@@ -7954,8 +7960,8 @@ mod tests {
 
     use super::{
         compatible_gguf_repo, hf_candidate_variant, hf_quantization, hf_shard_group,
-        is_hf_weight_path, is_safetensors_layout_file, is_text_chat_model, preferred_mmproj,
-        summarise_python_error,
+        is_hf_weight_path, is_safetensors_layout_file, is_text_chat_model, personne_pour_repondre,
+        preferred_mmproj, summarise_python_error, SupervisorError,
     };
     use uuid::Uuid;
 
@@ -8000,6 +8006,29 @@ mod tests {
             "la capacité par défaut ne couvre pas la fenêtre « {} »",
             super::startup::MAIN_LABEL
         );
+    }
+
+    #[test]
+    fn sans_modele_local_un_noyau_alternatif_repond_quand_meme() {
+        let sans_modele = SupervisorError::AucunModele;
+        assert!(personne_pour_repondre(&sans_modele, None));
+        assert!(!personne_pour_repondre(&sans_modele, Some("openclaw")));
+        let en_panne = SupervisorError::BinaryNotFound("llama-server".into());
+        assert!(!personne_pour_repondre(&en_panne, None));
+    }
+
+    /// Le modèle NSIS de Tauri inclut les crochets avant de définir ARCH : lue
+    /// hors d'une macro, elle valait toujours « autre qu'arm64 ».
+    #[test]
+    fn les_crochets_de_l_installeur_ne_lisent_arch_que_dans_une_macro() {
+        let mut dans_une_macro = false;
+        for ligne in include_str!("../windows/hooks.nsh").lines() {
+            match ligne.split_whitespace().next() {
+                Some("!macro") => dans_une_macro = true,
+                Some("!macroend") => dans_une_macro = false,
+                _ => assert!(dans_une_macro || !ligne.contains("${ARCH}"), "{ligne}"),
+            }
+        }
     }
 
     #[test]

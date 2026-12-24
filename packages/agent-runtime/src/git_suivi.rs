@@ -23,10 +23,17 @@ fn dossier_trop_large(racine: &Path) -> bool {
     racine == maison || racine.parent() == Some(maison.as_path())
 }
 
+/// Locaryn peut-il créer un dépôt dans ce dossier ? Seulement si le réglage le
+/// veut, et jamais dans un dossier qui contient toute la vie de la personne.
+#[must_use]
+pub fn creation_permise(racine: &Path) -> bool {
+    locaryn_config::git::init_auto() && !dossier_trop_large(racine)
+}
+
 /// Créer le dépôt du projet s'il n'en a pas. Sans Git installé, rien ne se
 /// passe : l'écriture du fichier ne doit jamais en dépendre.
 pub async fn assurer_depot(racine: &Path) {
-    if !locaryn_config::git::init_auto() || dans_un_depot(racine) || dossier_trop_large(racine) {
+    if !creation_permise(racine) || dans_un_depot(racine) {
         return;
     }
     let mut commande = std::process::Command::new("git");

@@ -125,6 +125,9 @@ async fn capacite_outils(
 /// architecture : c'est donc cette réponse-là, et non l'en-tête, qui dit ce que
 /// le modèle recevra vraiment.
 async fn gabarit_du_moteur(core: &Core, endpoint: &str) -> Option<String> {
+    if locaryn_provider_supervisor::rien_n_ecoute(endpoint).await {
+        return None;
+    }
     let url = format!("{}/props", endpoint.trim_end_matches('/'));
     let res = core.http.get(&url).send().await.ok()?;
     if !res.status().is_success() {

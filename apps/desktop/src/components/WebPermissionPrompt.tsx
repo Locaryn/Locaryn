@@ -78,7 +78,12 @@ const AUTRE: Texte = {
 };
 
 /** `https://www.exemple.fr` → `www.exemple.fr`. */
+/** Une page sans adresse (cadre isolé, `data:`) : aucune réponse ne s'y
+ *  retient, toutes portent ce même nom. */
+const SANS_ADRESSE = "null";
+
 function nomDuSite(origine: string): string {
+  if (origine === SANS_ADRESSE) return "Une page sans adresse";
   try {
     return new URL(origine).host;
   } catch {
@@ -149,15 +154,17 @@ export function WebPermissionPrompt() {
         </h3>
       </div>
       <p className="locaryn-permission-web-pourquoi">{texte.pourquoi}</p>
-      <label className="locaryn-permission-web-retenir">
-        <input
-          type="checkbox"
-          checked={retenir}
-          disabled={envoi}
-          onChange={(e) => setRetenir(e.target.checked)}
-        />
-        Retenir ma réponse {portee}
-      </label>
+      {demande.origin !== SANS_ADRESSE && (
+        <label className="locaryn-permission-web-retenir">
+          <input
+            type="checkbox"
+            checked={retenir}
+            disabled={envoi}
+            onChange={(e) => setRetenir(e.target.checked)}
+          />
+          Retenir ma réponse {portee}
+        </label>
+      )}
       <div className="locaryn-gate-actions">
         <button
           type="button"
@@ -179,8 +186,9 @@ export function WebPermissionPrompt() {
       </div>
       {file.length > 1 && (
         <p className="locaryn-field-hint">
-          {file.length - 1} autre{file.length > 2 ? "s" : ""} demande
-          {file.length > 2 ? "s" : ""} en attente
+          {file.length > 2
+            ? `${file.length - 1} autres demandes en attente`
+            : "1 autre demande en attente"}
         </p>
       )}
     </ModalShell>

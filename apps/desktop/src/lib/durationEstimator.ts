@@ -2,15 +2,6 @@
 // how long the next one will take. Data is persisted in localStorage so the
 // model improves across app restarts.
 
-export interface ImageGenFeatures {
-  model: string;
-  vramMode: string;
-  mode: "txt2img" | "img2img";
-  steps: number;
-  width: number;
-  height: number;
-}
-
 export interface TextGenFeatures {
   model: string;
   reasoning: string;

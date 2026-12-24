@@ -76,15 +76,22 @@ export function traduire(brut: string): string | null {
       let i = 1;
       en = localiser(m.en).replace(/\{n?\}/g, () => {
         const val = r[i++] ?? "";
-        // Une valeur peut être elle-même un texte connu (« Chargement de … »).
-        const connu = EN_EXACT[normaliser(val)];
-        return connu === undefined ? val : localiser(connu);
+        return valeurTraduite(val);
       });
       break;
     }
   }
   if (en === undefined) return null;
   return entourer(brut, localiser(en));
+}
+
+/** Une valeur peut être elle-même un texte connu (« Chargement de … »), ou, si elle
+ *  commence comme un compte ou finit comme une phrase, un autre gabarit. Un nom reste tel quel. */
+function valeurTraduite(val: string): string {
+  const connu = EN_EXACT[normaliser(val)];
+  if (connu !== undefined) return entourer(val, localiser(connu));
+  if (!/^\s*[\d·(]|[.)]\s*$/.test(val)) return val;
+  return traduire(val) ?? val;
 }
 
 /** Garder les blancs autour : ils séparent souvent deux morceaux de JSX. */

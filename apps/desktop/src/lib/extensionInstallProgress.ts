@@ -19,7 +19,11 @@ export interface InstallProgressEvent {
 /** `Propriétaire/depot-nom#v1.2.0` → `depot nom`, lisible pour tout le monde. */
 export function extensionLabel(source: string): string {
   const sansRef = source.split(/[#@]/)[0] ?? source;
-  const dernier = sansRef.replace(/\/+$/, "").split("/").pop() ?? sansRef;
+  const dernier =
+    sansRef
+      .replace(/[\\/]+$/, "")
+      .split(/[\\/]/)
+      .pop() ?? sansRef;
   return (
     dernier
       .replace(/\.git$/, "")

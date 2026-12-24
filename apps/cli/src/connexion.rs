@@ -4,8 +4,22 @@ use crate::ecran::service::Poste;
 use crate::options::Cible;
 use crate::service_local;
 use locaryn_sdk::LocarynClient;
+use std::io::{IsTerminal as _, Write as _};
 use std::path::PathBuf;
 use std::time::Duration;
+
+/// Le premier lancement prend quelques secondes : le dire plutôt que laisser
+/// une fenêtre vide.
+const DEMARRAGE: &str = "Démarrage du service Locaryn…";
+
+/// Une ligne provisoire, que la suivante recouvre. Rien si personne ne regarde.
+fn annoncer(texte: &str) {
+    let mut sortie = std::io::stderr();
+    if sortie.is_terminal() {
+        // Un message d'attente perdu n'empêche rien.
+        let _ = write!(sortie, "\r{texte}\r").and_then(|()| sortie.flush());
+    }
+}
 
 /// Préparer le client, sans encore exiger une réponse.
 pub async fn preparer(cible: Cible) -> anyhow::Result<Poste> {
@@ -58,7 +72,10 @@ pub async fn assurer(poste: &Poste) -> anyhow::Result<()> {
     };
     let base_url = client.base_url();
     if poste.local && !service_local::port_occupe(base_url) && service_local::binaire().is_some() {
-        service_local::demarrer(client, base_url).await?;
+        annoncer(DEMARRAGE);
+        let fait = service_local::demarrer(client, base_url).await;
+        annoncer(&" ".repeat(DEMARRAGE.chars().count()));
+        fait?;
         return Ok(());
     }
     if let locaryn_sdk::SdkError::Api {
@@ -102,7 +119,7 @@ fn construire(
         .or_else(|| est_local.then(empreinte_du_poste).flatten());
     let http = locaryn_sdk::secure_client::build(
         None,
-        None,
+        locaryn_config::provision::autorite_deployee(base_url).as_deref(),
         fingerprint.as_deref(),
         Duration::from_secs(30),
     )

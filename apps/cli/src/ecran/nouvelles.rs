@@ -33,7 +33,7 @@ impl App {
             }
             Nouvelle::Questions(q) => self.poser_les_questions(q),
             Nouvelle::Moteur(m) => self.moteur = m,
-            Nouvelle::Modele(m) => self.modele = m,
+            Nouvelle::Modele(m) => self.connaitre_le_modele(m),
             Nouvelle::Contexte(c) => self.contexte = Some(c),
             Nouvelle::Permission(p) => self.permission = Some(p),
             Nouvelle::Menu(sujet, entrees) => {
@@ -41,6 +41,7 @@ impl App {
             }
             Nouvelle::Fichiers(f) => self.connaitre_les_fichiers(f),
             Nouvelle::Reprise(r) => self.installer(*r),
+            Nouvelle::NonRemis { id, raison } => self.garder_pour_la_fin(&id, &raison),
             Nouvelle::Retires(textes) => self.renvoyer(textes),
             Nouvelle::Anciens(textes) => self.saisie.retenir_avant(textes),
             Nouvelle::Avis { texte, grave } => self.noter(&texte, grave),
@@ -76,23 +77,11 @@ impl App {
     fn recevoir(&mut self, e: StreamEvent) {
         let place = self.place();
         match &e {
-            StreamEvent::ToolApproval {
-                call_id,
-                tool,
-                args,
-                reason,
-                is_remote,
-                installation,
-                ..
-            } => self.dialogues.push_back(Dialogue::accord(Accord {
-                call_id: call_id.clone(),
-                tool: tool.clone(),
-                args: args.clone(),
-                reason: reason.clone(),
-                is_remote: *is_remote,
-                installation: *installation,
-                de: None,
-            })),
+            StreamEvent::ToolApproval { .. } => {
+                if let Some(a) = Accord::lire(&e, None) {
+                    self.demander_l_accord(a);
+                }
+            }
             StreamEvent::ToolResult { call_id, .. } => {
                 self.clore_l_accord(call_id);
                 self.equipe.clear();
@@ -135,6 +124,23 @@ impl App {
             }
             self.traces.push(trace);
         }
+    }
+
+    /// Sans modèle, dire au premier regard comment en avoir un, plutôt qu'à la
+    /// première réponse qui ne vient pas.
+    fn connaitre_le_modele(&mut self, m: Option<String>) {
+        self.modele = m;
+        if self.modele.is_none() && !std::mem::replace(&mut self.conseille, true) {
+            self.lancer(service::conseiller_un_modele);
+        }
+    }
+
+    /// Montrer une demande d'accord, ou l'accorder d'avance avec `--yes`.
+    pub(super) fn demander_l_accord(&mut self, a: Accord) {
+        if self.accepte && a.hors_projet.is_none() {
+            return self.accorder(a, Some("once"));
+        }
+        self.dialogues.push_back(Dialogue::accord(a));
     }
 
     /// Une demande tranchée ailleurs, ou trop tard, ne reste pas à l'écran.
@@ -224,6 +230,14 @@ impl App {
                 self.parler(message);
             }
         }
+    }
+
+    /// Le modèle ne lira pas ce message en route : il partira après la réponse.
+    fn garder_pour_la_fin(&mut self, id: &str, raison: &str) {
+        if let Some(m) = self.file.iter_mut().find(|m| m.id == id) {
+            m.remis = false;
+        }
+        self.noter(&format!("Message non remis au modèle : {raison}"), true);
     }
 
     fn renvoyer(&mut self, textes: Vec<String>) {

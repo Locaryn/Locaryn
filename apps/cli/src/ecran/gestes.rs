@@ -22,31 +22,58 @@ const TOUR_DES_PERMISSIONS: [TrustLevel; 3] = [
 ];
 
 impl App {
-    pub(super) fn toucher(&mut self, touche: KeyEvent, toile: &mut Toile) -> std::io::Result<()> {
+    pub(super) fn toucher(
+        &mut self,
+        touche: KeyEvent,
+        maintenant: Instant,
+        toile: &mut Toile,
+    ) -> std::io::Result<()> {
         let Some(geste) = lire(touche) else {
             return Ok(());
         };
         if geste == Geste::Redessiner {
             return toile.redessiner();
         }
-        let arrivee = self.rafale.touche(Instant::now());
+        let arrivee = self.rafale.touche(maintenant);
         if arrivee.nouvelle {
             self.debut_de_rafale = self.saisie.position();
         }
         if arrivee.ligne_collee {
             self.saisie.inserer("\n");
         }
-        if geste == Geste::Valider && self.saisie_directe() {
-            self.rafale.entree();
-            return Ok(());
+        match geste {
+            Geste::Valider if self.entree_a_la_saisie() => self.rafale.entree(),
+            // Une tabulation collée est du texte, pas un choix dans la liste.
+            Geste::Completer if self.rafale.en_cours && self.saisie_active() => {
+                self.saisie.coller("\t");
+                self.suivre_la_saisie();
+            }
+            _ => self.geste(geste),
         }
-        self.geste(geste);
         Ok(())
     }
 
-    /// Les touches vont-elles droit à la saisie ?
-    fn saisie_directe(&self) -> bool {
-        self.vue.is_none() && self.dialogues.is_empty() && self.menu.is_none()
+    /// Ni vue ni question par-dessus la saisie.
+    fn saisie_active(&self) -> bool {
+        self.vue.is_none() && self.dialogues.is_empty()
+    }
+
+    /// Entrée va-t-elle à la saisie ? La liste ne la prend que tapée, et
+    /// seulement si elle a quelque chose à choisir.
+    fn entree_a_la_saisie(&mut self) -> bool {
+        if !self.saisie_active() {
+            return false;
+        }
+        let Some(menu) = &self.menu else {
+            return true;
+        };
+        let fichiers = menu.sujet == Sujet::Fichiers;
+        let libre = self.rafale.en_cours || (fichiers && menu.vide());
+        if libre && fichiers {
+            // Restée ouverte, elle changerait le mot collé en chemin.
+            self.menu = None;
+        }
+        libre
     }
 
     pub(super) fn trancher_la_rafale(&mut self, maintenant: Instant) {
@@ -301,7 +328,7 @@ impl App {
         }
     }
 
-    fn accorder(&mut self, a: Accord, portee: Option<&'static str>) {
+    pub(super) fn accorder(&mut self, a: Accord, portee: Option<&'static str>) {
         self.tranches.push(a.call_id.clone());
         if let (Some(fil), Some(_)) = (&mut self.reponse, portee) {
             fil.autoriser(&a.call_id);
@@ -410,4 +437,74 @@ fn choisit_ailleurs(sujet: Sujet) -> bool {
 /// `/objectif` seul ne veut rien dire : on complète au lieu d'exécuter.
 fn attend_une_suite(commande: &str) -> bool {
     commande == "/objectif"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::essai::application;
+    use super::super::zone::Zone;
+    use super::*;
+    use crossterm::event::{KeyCode, KeyModifiers};
+    use std::time::Duration;
+
+    const PAUSE: Duration = Duration::from_secs(1);
+
+    /// Livrer `texte` d'un trait à l'instant `quand`, comme une console le fait
+    /// d'un collage, puis se taire : un Entrée en attente est tranché.
+    fn livrer(app: &mut App, texte: &str, quand: Instant) {
+        let mut toile = Toile {
+            bas: Zone::vide(app.taille()),
+            vue: None,
+        };
+        for c in texte.chars() {
+            let code = match c {
+                '\n' => KeyCode::Enter,
+                '\t' => KeyCode::Tab,
+                c => KeyCode::Char(c),
+            };
+            let touche = KeyEvent::new(code, KeyModifiers::NONE);
+            app.toucher(touche, quand, &mut toile)
+                .expect("rien ne s'écrit");
+        }
+        app.trancher_la_rafale(quand + PAUSE);
+    }
+
+    #[tokio::test]
+    async fn entree_envoie_malgre_une_liste_de_fichiers_vide() {
+        let (mut app, _nouvelles) = application(80, 24);
+        let debut = Instant::now();
+        livrer(&mut app, "avec @angular/core", debut);
+        assert!(app.menu.is_some());
+        livrer(&mut app, "\n", debut + PAUSE);
+        assert!(app.saisie.vide());
+        assert!(app.reponse.is_some());
+    }
+
+    #[tokio::test]
+    async fn un_collage_ne_choisit_rien_dans_la_liste() {
+        for fichiers in [Vec::new(), vec!["src/dataclass.rs".to_string()]] {
+            let (mut app, _nouvelles) = application(80, 24);
+            app.fichiers = fichiers;
+            livrer(
+                &mut app,
+                "@dataclass\nclass A:\n\tx = @dataclass\ty",
+                Instant::now(),
+            );
+            assert_eq!(
+                app.saisie.contenu(),
+                "@dataclass\nclass A:\n    x = @dataclass    y"
+            );
+            assert!(app.reponse.is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn entree_tapee_choisit_le_fichier() {
+        let (mut app, _nouvelles) = application(80, 24);
+        app.fichiers = vec!["src/mod.rs".to_string()];
+        let debut = Instant::now();
+        livrer(&mut app, "lis @mod", debut);
+        livrer(&mut app, "\n", debut + PAUSE);
+        assert_eq!(app.saisie.texte(), "lis src/mod.rs ");
+    }
 }

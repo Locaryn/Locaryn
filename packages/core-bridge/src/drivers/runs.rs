@@ -465,6 +465,7 @@ async fn relay_approval(
             diff: None,
             is_remote: false,
             project_id: uuid::Uuid::nil(),
+            a_chaque_fois: false,
         },
     )
     .await;

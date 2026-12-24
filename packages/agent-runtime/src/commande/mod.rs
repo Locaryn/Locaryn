@@ -22,6 +22,7 @@ mod tests;
 mod touches;
 
 pub use direct::{recoller, Direct};
+pub(crate) use registre::lieu_courant;
 pub use registre::{
     a_l_ecran, arreter, decrire_envoi, fermer_conversation, fermer_tout, interrompre, repondre,
     EtatVu,
@@ -157,7 +158,7 @@ async fn lancer(args: &serde_json::Value, appel: &Appel<'_>) -> Result<ToolResul
         .map_or_else(std::env::current_dir, Ok)
         .map_err(|e| format!("run_command error: {e}"))?;
     let lancement = lancement::preparer(&signee, &dossier)?;
-    let session = registre::ouvrir(appel.ctx.session_id, commande, &lancement)?;
+    let session = registre::ouvrir(appel.ctx.session_id, commande, &dossier, &lancement)?;
     let (etat, note) = suivre(&session, appel, ATTENTE).await;
     Ok(raconter(&session, &etat, Lecture::Entiere, note.as_deref()))
 }
@@ -215,6 +216,7 @@ async fn envoyer(
     }
     let touches = registre::touches(session, texte, &noms)?;
     registre::taper(session, touches).await?;
+    session.suivre_le_shell(texte.unwrap_or_default());
     Ok(None)
 }
 

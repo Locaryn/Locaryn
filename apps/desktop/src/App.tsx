@@ -340,6 +340,9 @@ export function App() {
   /** Recliquer l'écran déjà ouvert ramène à sa page d'accueil (un dossier de
    *  modèles ouvert se referme) : le raccourci « retour » qu'on attend. */
   const choisirVue = (v: typeof activeView) => {
+    // Des poids déposés à la main dans le dossier n'apparaissaient qu'au
+    // redémarrage : la liste est relue en ouvrant les modèles.
+    if (v === "installed") void refreshInstalledModels();
     if (v === activeView) window.dispatchEvent(new CustomEvent(VUE_RECHOISIE, { detail: v }));
     setActiveView(v);
   };
@@ -1368,6 +1371,7 @@ export function App() {
                   : activeSession?.title?.trim() || "Nouvelle conversation"
             }
             sessionId={activeSession?.id ?? null}
+            dansUnProjet={activeProject !== null && activeProject.id !== freeProject?.id}
             mode={health?.mode ?? "local"}
             demo={health?.version.includes("demo") ?? false}
             provider={health?.active_provider ?? null}

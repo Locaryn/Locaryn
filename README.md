@@ -186,11 +186,13 @@ Retrouvez tous les paquets précompilés sur la page **[GitHub Releases](https:/
 
 | Plateforme | Format | Description |
 | :--- | :--- | :--- |
-| **Windows x64** | `Locaryn_0.3.12_x64-setup.exe` | Installeur NSIS (Recommandé avec auto-update) |
-| **Linux x64** | `Locaryn_0.3.12_amd64.deb` / `.AppImage` | Paquets Debian, Ubuntu et exécutable autonome |
-| **macOS** | `Locaryn_0.3.12_universal.dmg` | Binaire universel (Apple Silicon M1/M2/M3 & Intel) |
-| **Android** | `Locaryn_0.3.12_android.apk` | Application mobile compagne |
-| **Serveur Headless** | `locaryn-daemon` & `locaryn-cli` | Démon et CLI pour serveurs Linux/Windows |
+| **Windows x64** | `Locaryn_<version>_x64-setup.exe` | Installeur NSIS (Recommandé avec auto-update) |
+| **Linux x64** | `Locaryn_<version>_amd64.deb` / `.AppImage` | Paquets Debian, Ubuntu et exécutable autonome |
+| **macOS** | `Locaryn_<version>_universal.dmg` | Binaire universel (Apple Silicon et Intel) |
+| **Android** | `locaryn-<version>-android.apk` | Application mobile compagne (APK non signé sauf keystore fourni) |
+| **Serveur** | `locaryn-server-<plateforme>` (`.msi`, `.deb`, `.pkg`, `.tar.gz`) | Démon, CLI `locaryn` et `locaryn-server` pour machines sans interface |
+
+`<version>` est le numéro de la dernière release ; la liste complète figure sur la page des releases.
 
 ---
 

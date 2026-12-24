@@ -63,7 +63,7 @@ pub enum Vue {
         /// La ligne lancée par le modèle.
         titre: String,
         etat: Option<CommandeOuverte>,
-        saisie: Saisie,
+        saisie: Box<Saisie>,
         lue: bool,
     },
     Conversation(Box<Suivie>),
@@ -110,7 +110,7 @@ impl Vue {
             session: session.to_string(),
             titre,
             etat: None,
-            saisie: Saisie::default(),
+            saisie: Box::default(),
             lue: false,
         }
     }
@@ -501,7 +501,7 @@ mod tests {
             session: "c1".into(),
             titre: "npm init".into(),
             etat: etat(false),
-            saisie: Saisie::default(),
+            saisie: Box::default(),
             lue: true,
         };
         v.geste(Geste::Lettre('a'), &c, 20);

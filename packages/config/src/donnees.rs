@@ -79,6 +79,8 @@ fn emplacements() -> Vec<Element> {
     for ancien in anciens_reglages() {
         ajouter(Categorie::Reglages, ancien);
     }
+    // Les données privées des morphs suivent le stockage choisi.
+    ajouter(Categorie::Reglages, racine.join("extensions"));
     // Désigné par une variable d'environnement : ce dossier appartient à la
     // personne, qui l'a rempli elle-même. On ne l'efface pas.
     if std::env::var_os("LOCARYN_MODELS_DIR").is_none_or(|v| v.is_empty()) {
@@ -86,6 +88,8 @@ fn emplacements() -> Vec<Element> {
     }
     ajouter(Categorie::Modeles, crate::hf_cache_dir());
     ajouter(Categorie::Modeles, crate::shap_e_cache_dir());
+    // La liste des modèles AirLLM ; leurs poids sont dans `hf_cache`.
+    ajouter(Categorie::Modeles, racine.join("airllm"));
 
     ajouter(Categorie::Moteurs, crate::bin_dir());
     ajouter(Categorie::Moteurs, crate::gateways_dir());
@@ -98,17 +102,29 @@ fn emplacements() -> Vec<Element> {
     ajouter(Categorie::Creations, racine.join("free_chats"));
     ajouter(Categorie::Creations, crate::generated_images_dir());
     ajouter(Categorie::Creations, crate::generated_audio_dir());
-    // Avant qu'une autre racine soit choisie, tout vivait ici ; « changer sans
-    // déplacer » y a laissé les fichiers. Rangés à leur place, ils ne partent
-    // pas avec les réglages.
-    let interne = crate::default_data_dir();
-    ajouter(Categorie::Modeles, interne.join("models"));
-    ajouter(Categorie::Modeles, interne.join("hf_cache"));
-    ajouter(Categorie::Moteurs, interne.join("bin"));
-    ajouter(Categorie::Creations, interne.join("free_chats"));
-    ajouter(Categorie::Creations, interne.join("generated_images"));
-    ajouter(Categorie::Creations, interne.join("generated_audio"));
+    liste.extend(restes_internes());
     liste
+}
+
+/// Avant qu'une autre racine soit choisie, tout vivait ici ; « changer sans
+/// déplacer » y a laissé les fichiers. Rangés à leur place, ils ne partent
+/// pas avec les réglages.
+fn restes_internes() -> impl Iterator<Item = Element> {
+    let interne = crate::default_data_dir();
+    [
+        (Categorie::Modeles, "models"),
+        (Categorie::Modeles, "hf_cache"),
+        (Categorie::Modeles, "airllm"),
+        (Categorie::Moteurs, "bin"),
+        (Categorie::Creations, "free_chats"),
+        (Categorie::Creations, "generated_images"),
+        (Categorie::Creations, "generated_audio"),
+    ]
+    .into_iter()
+    .map(move |(categorie, nom)| Element {
+        categorie,
+        chemin: interne.join(nom),
+    })
 }
 
 /// Les autres dossiers de réglages : celui d'avant le changement de nom, et
@@ -129,20 +145,20 @@ fn anciens_reglages() -> Vec<PathBuf> {
     liste
 }
 
-/// Les dossiers de Locaryn présents sur cette machine, sans doublon.
+/// Les dossiers de Locaryn présents sur cette machine, sans doublon : ni deux
+/// fois le même, ni un dossier déjà compris dans un autre de sa catégorie, que
+/// [`taille`] compterait deux fois.
 pub fn inventaire() -> Vec<Element> {
-    let mut vus: Vec<PathBuf> = Vec::new();
-    emplacements()
-        .into_iter()
-        .filter(|e| e.chemin.is_dir() && effacable(&e.chemin))
-        .filter(|e| {
-            let nouveau = !vus.contains(&e.chemin);
-            if nouveau {
-                vus.push(e.chemin.clone());
-            }
-            nouveau
-        })
-        .collect()
+    let mut vus: Vec<Element> = Vec::new();
+    for e in emplacements() {
+        let deja = vus.iter().any(|v| {
+            v.chemin == e.chemin || (v.categorie == e.categorie && e.chemin.starts_with(&v.chemin))
+        });
+        if !deja && e.chemin.is_dir() && effacable(&e.chemin) {
+            vus.push(e);
+        }
+    }
+    vus
 }
 
 /// Garde-fou : ni la racine d'un disque, ni le dossier personnel, ni un

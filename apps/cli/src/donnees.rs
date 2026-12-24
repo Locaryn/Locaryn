@@ -5,6 +5,8 @@
 //! pas effacer la base qu'il tient ouverte. Tous deux passent par
 //! `locaryn.exe`, installé à côté de l'application.
 //!
+//! - `__arreter <dossier>` : arrêter les programmes installés dans ce dossier,
+//!   avant de les remplacer ou de les retirer ;
 //! - `__donnees-inventaire <fichier.ini>` : une section par catégorie ;
 //! - `__donnees-effacer <catégories,…> [--attendre <pid>] [--relancer <exe>]`.
 
@@ -20,10 +22,11 @@ const DELAI_FERMETURE: Duration = Duration::from_secs(30);
 /// Temps laissé aux fichiers encore tenus par un processus qui se termine.
 const PATIENCE: Duration = Duration::from_secs(8);
 
-/// Traite les deux commandes. `None` si ce n'en est pas une.
+/// Traite ces commandes. `None` si ce n'en est pas une.
 pub fn depuis_les_arguments() -> Option<i32> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let resultat = match arguments.first()?.as_str() {
+        "__arreter" => arreter(arguments.get(1).map(Path::new)),
         "__donnees-inventaire" => inventaire(arguments.get(1).map(Path::new)),
         "__donnees-effacer" => effacer(&arguments[1..]),
         _ => return None,
@@ -35,6 +38,12 @@ pub fn depuis_les_arguments() -> Option<i32> {
             1
         }
     })
+}
+
+fn arreter(dossier: Option<&Path>) -> Result<(), String> {
+    let dossier = dossier.ok_or("dossier manquant")?;
+    locaryn_mcp::arbre::arreter_installation(dossier);
+    Ok(())
 }
 
 // ----------------------------------------------------------------------------

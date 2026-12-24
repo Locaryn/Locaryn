@@ -3,8 +3,10 @@
 use super::invite::Attente;
 use super::processus::Lancement;
 use super::session::{Etat, Session};
+use crate::tools::Lieu;
 use serde::Serialize;
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
@@ -27,12 +29,13 @@ fn registre() -> MutexGuard<'static, HashMap<String, Arc<Session>>> {
 pub(super) fn ouvrir(
     conversation: Uuid,
     commande: &str,
+    projet: &Path,
     lancement: &Lancement,
 ) -> Result<Arc<Session>, String> {
     faire_de_la_place(conversation)?;
     // Un nom court : un petit modèle le recopie sans se tromper.
     let id = format!("c{}", RANG.fetch_add(1, Ordering::Relaxed));
-    let session = Session::ouvrir(id.clone(), conversation, commande, lancement)
+    let session = Session::ouvrir(id.clone(), conversation, commande, projet, lancement)
         .map_err(|e| format!("run_command error: {e}"))?;
     registre().insert(id, session.clone());
     Ok(session)
@@ -65,6 +68,15 @@ pub(super) fn retirer(id: &str) -> Option<Arc<Session>> {
     registre().remove(id)
 }
 
+/// Où se trouve la commande ouverte à laquelle cet appel s'adresse.
+pub(crate) fn lieu_courant(outil: &str, args: &serde_json::Value) -> Option<Lieu> {
+    let id = args.get("session").and_then(serde_json::Value::as_str);
+    let id = id.filter(|_| outil == super::SUIVRE)?;
+    let session = registre().get(id.trim()).cloned()?;
+    let lieu = session.interieur().lieu.clone();
+    Some(lieu)
+}
+
 /// Une commande de cette conversation.
 pub(super) fn trouver(id: &str, conversation: Uuid) -> Result<Arc<Session>, String> {
     registre()
@@ -76,9 +88,10 @@ pub(super) fn trouver(id: &str, conversation: Uuid) -> Result<Arc<Session>, Stri
         })
 }
 
-/// Arrêter la commande et tout ce qu'elle a lancé.
+/// Oublier la commande : elle s'arrête, avec ce qu'elle a lancé, sauf les
+/// applications à fenêtre.
 pub(super) fn fermer(session: &Session) {
-    session.tuer();
+    session.quitter();
     retirer(&session.id);
 }
 
@@ -221,6 +234,7 @@ pub async fn repondre(
     }
     let suite = touches(&session, texte, noms)?;
     taper(&session, suite).await?;
+    session.suivre_le_shell(texte.unwrap_or_default());
     session.interieur().repondu = true;
     Ok(())
 }

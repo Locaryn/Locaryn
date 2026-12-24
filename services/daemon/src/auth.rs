@@ -36,7 +36,7 @@ fn is_public(path: &str) -> bool {
         || path == "/v1/pairing"
         // L'état de l'appairage et le rejet : consultés par l'hôte en boucle
         // locale pour afficher le code à 6 chiffres quand un appareil frappe.
-        // Protégés en interne par `sur_cette_machine` (réservé à l'hôte).
+        // Protégés en interne par `hote::est_ici` (réservé à l'hôte).
         || path == "/v1/pairing/state"
         || path == "/v1/pairing/reject"
         // Le confirm d'appairage EST le second facteur : il porte un code
@@ -52,11 +52,7 @@ fn is_public(path: &str) -> bool {
         // de l'hôte, valable 90 s, une seule fois. L'appareil qui l'échange
         // n'a pas encore de jeton.
         || path == "/v1/auth/login-code"
-        // Le QR de connexion d'un compte (code temporaire) : demandé par l'hôte
-        // depuis l'écran des réglages pour afficher le QR de connexion d'un compte.
-        // Protégé en interne par `sur_cette_machine` ou administrateur authentifié.
-        || (path.starts_with("/v1/users/") && path.ends_with("/login-qr"))
-        // État et contrôle du mode voyage : consultés par l'hôte en local.
+        // État et contrôle du mode voyage : réservés à l'hôte, par leurs handlers.
         || path == "/v1/travel"
         || path == "/v1/travel/home"
         // Les téléchargements d'appairage. L'autorité est publique par
@@ -83,9 +79,6 @@ pub struct AuthState {
     /// L'API fournisseur est-elle allumée ? Relu à chaque requête (le réglage
     /// change sans redémarrer le service) ; remplaçable dans les tests.
     pub api_active: fn() -> bool,
-    /// Le jeton du poste (voir [`jeton_du_poste`]) : accepté depuis la boucle
-    /// locale seulement, au nom du premier administrateur.
-    pub jeton_poste: Option<String>,
     /// La base de géolocalisation locale, si la personne l'a installée.
     pub geo_base: Option<std::path::PathBuf>,
 }
@@ -96,67 +89,45 @@ impl AuthState {
             users,
             required,
             api_active: api_fournisseur::active,
-            jeton_poste: None,
             geo_base: None,
         }
     }
 }
 
-/// Écrire un nouveau jeton du poste dans `<données>/cli-token` et le rendre.
-///
-/// En mode serveur chaque requête demande un compte — y compris celles de
-/// `locaryn` tapé dans un terminal de cette machine, qui ne pouvait alors plus
-/// rien faire. Le bureau, lui, lit la base directement. Ce fichier donne au
-/// terminal le même accès : seul qui peut lire le dossier de données (la
-/// session qui l'a créé) le connaît, et il ne vaut que depuis 127.0.0.1.
-pub fn jeton_du_poste(data_dir: &std::path::Path) -> Option<String> {
-    use rand::RngCore as _;
-    let mut octets = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut octets);
-    let jeton: String = octets.iter().map(|o| format!("{o:02x}")).collect();
-    let chemin = locaryn_config::cli_token_file(data_dir);
-    if let Err(e) = std::fs::write(&chemin, &jeton) {
-        tracing::warn!(error = %e, chemin = %chemin.display(), "jeton du poste non écrit — `locaryn` devra se connecter avec un compte");
-        return None;
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let _ = std::fs::set_permissions(&chemin, std::fs::Permissions::from_mode(0o600));
-    }
-    Some(jeton)
-}
-
-/// Comparer deux jetons sans que la durée trahisse où ils diffèrent.
-fn memes_octets(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-            == 0
-}
-
-fn depuis_la_boucle_locale(req: &Request<Body>) -> bool {
+/// L'adresse d'où vient la requête, si le serveur l'a notée.
+fn pair(req: &Request<Body>) -> Option<std::net::SocketAddr> {
     req.extensions()
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-        .is_some_and(|c| c.0.ip().to_canonical().is_loopback())
+        .map(|c| c.0)
 }
 
-/// Le bureau de cette machine suit en direct une réponse servie ici (lancée
-/// depuis le téléphone). Il n'a pas de jeton : il lit déjà la même base. Seule
-/// la boucle locale est exemptée, et seulement pour regarder.
-fn suivi_depuis_cette_machine(req: &Request<Body>) -> bool {
-    let chemin = req.uri().path();
-    let suivi = chemin.starts_with("/v1/sessions/") && chemin.ends_with("/live");
-    // La boucle seule ne prouve rien : le tunnel du mode voyage arrive de
-    // 127.0.0.1. Il faut aussi le secret de l'hôte (voir `crate::hote`).
-    suivi
-        && req.method() == axum::http::Method::GET
-        && crate::hote::est_hote(req.headers())
-        && req
-            .extensions()
-            .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-            .is_some_and(|c| c.0.ip().to_canonical().is_loopback())
+/// Sans compte exigé, le nom demandé doit désigner cette machine.
+///
+/// Une page web ouverte dans le navigateur peut faire pointer son propre nom
+/// vers 127.0.0.1 (« DNS rebinding ») et parler alors au service comme si elle
+/// en venait — jusqu'à déclarer un serveur MCP, donc lancer une commande. Elle
+/// ne peut pas changer l'en-tête `Host`, qui garde son nom à elle.
+fn nomme_cette_machine(headers: &axum::http::HeaderMap) -> bool {
+    let Some(hote) = headers
+        .get(axum::http::header::HOST)
+        .and_then(|h| h.to_str().ok())
+    else {
+        // HTTP/1.0, ou HTTP/2 : aucun navigateur ne parle ainsi en clair.
+        return true;
+    };
+    let nom = match hote.rsplit_once(':') {
+        Some((n, port)) if port.bytes().all(|b| b.is_ascii_digit()) => n,
+        _ => hote,
+    }
+    .trim_end_matches('.')
+    .to_ascii_lowercase();
+    // Une adresse IP ou un nom sans point ne s'achète pas ; `.internal` est le
+    // nom sous lequel un conteneur joint sa machine.
+    nom.starts_with('[')
+        || nom.parse::<std::net::IpAddr>().is_ok()
+        || !nom.contains('.')
+        || nom.ends_with(".localhost")
+        || nom.ends_with(".internal")
 }
 
 /// Ce qu'un compte « membre » ne peut pas faire : tout ce qui exécute un
@@ -173,7 +144,9 @@ fn reserve_admin(methode: &axum::http::Method, chemin: &str) -> bool {
     chemin.starts_with("/v1/mcp/")
         || chemin.starts_with("/v1/travel")
         || (chemin.starts_with("/v1/supervisor/") && !lecture)
-        || (chemin.starts_with("/v1/extensions") && !lecture)
+        // L'écran d'une extension se lit par POST (`asset`) : ce n'est pas un
+        // réglage, et sans lui un membre voyait un panneau vide.
+        || (chemin.starts_with("/v1/extensions") && !lecture && chemin != "/v1/extensions/asset")
         || chemin.starts_with("/v1/extensions/config")
         || (chemin.starts_with("/v1/extensions/") && chemin.ends_with("/config"))
         || (chemin.starts_with("/v1/cores") && !lecture)
@@ -181,6 +154,36 @@ fn reserve_admin(methode: &axum::http::Method, chemin: &str) -> bool {
         || (chemin.starts_with("/v1/assistance/") && !lecture)
         || chemin == "/v1/models/pull"
         || (chemin.starts_with("/v1/models/") && methode == Method::DELETE)
+        // Il n'y a qu'une mémoire par serveur : l'effacer toute, c'est effacer
+        // celle du propriétaire.
+        || (chemin == "/v1/memory" && methode == Method::DELETE)
+}
+
+/// Jusqu'où un compte peut ouvrir une conversation ou un projet.
+///
+/// Un membre s'arrête à « confiance » — ou au niveau que l'administrateur a
+/// choisi pour toute nouvelle conversation, s'il est plus haut. Sans cela, le
+/// réglage par défaut lui était fermé, mais pas son équivalent conversation
+/// par conversation.
+pub fn confiance_permise(
+    user: Option<&User>,
+    demande: locaryn_shared_types::TrustLevel,
+    par_defaut: locaryn_shared_types::TrustLevel,
+) -> bool {
+    use locaryn_shared_types::TrustLevel;
+    let rang = |t: TrustLevel| match t {
+        TrustLevel::Sandbox => 0,
+        TrustLevel::Untrusted => 1,
+        TrustLevel::Trusted => 2,
+        TrustLevel::Autonomous => 3,
+        TrustLevel::Unrestricted => 4,
+    };
+    est_admin(user) || rang(demande) <= rang(par_defaut).max(rang(TrustLevel::Trusted))
+}
+
+/// Administrateur, ou service local sans comptes (la personne au clavier).
+pub fn est_admin(user: Option<&User>) -> bool {
+    user.is_none_or(|u| u.role == Role::Admin)
 }
 
 /// Extract a bearer token from the `Authorization` header — or from
@@ -212,7 +215,7 @@ fn route_des_modeles(chemin: &str) -> bool {
     )
 }
 
-fn interdit(code: &str, detail: &str) -> Response {
+pub fn interdit(code: &str, detail: &str) -> Response {
     (
         StatusCode::FORBIDDEN,
         Json(serde_json::json!({ "error": code, "detail": detail })),
@@ -243,7 +246,17 @@ pub async fn require_token(
     next: Next,
 ) -> Response {
     let chemin = req.uri().path().to_string();
-    if is_public(&chemin) || suivi_depuis_cette_machine(&req) {
+    if !state.required && !nomme_cette_machine(req.headers()) {
+        return interdit(
+            "host_not_local",
+            "Ce service n'écoute que sur cette machine : joignez-le par 127.0.0.1 ou localhost. \
+             Pour le servir sous un autre nom, activez le mode serveur.",
+        );
+    }
+    // Un navigateur sonde (OPTIONS) sans jamais joindre sa clé : lui répondre
+    // 401 coupait les modèles à toute application web.
+    let sonde_cors = req.method() == axum::http::Method::OPTIONS && route_des_modeles(&chemin);
+    if is_public(&chemin) || sonde_cors {
         return next.run(req).await;
     }
     // Service local, sans compte exigé : seule la personne au clavier peut
@@ -256,25 +269,23 @@ pub async fn require_token(
         return next.run(req).await;
     }
 
+    // L'application et le terminal de cette machine n'ont pas de compte : ils
+    // lisent déjà la base. Leur secret vaut l'administrateur — pour suivre une réponse en direct,
+    // appeler l'outil d'une extension, réunir deux conversations, afficher le
+    // QR d'un compte.
+    if pair(&req).is_some_and(|p| crate::hote::est_ici(p, req.headers())) {
+        if let Some(admin) = state.users.first_admin().await {
+            req.extensions_mut().insert(admin);
+        }
+        return next.run(req).await;
+    }
+
     let Some(token) = bearer(&req) else {
         return unauthorised(
             "Jeton manquant. Authentifiez-vous sur /v1/auth/login, puis envoyez \
              l'en-tête « Authorization: Bearer <jeton> ».",
         );
     };
-
-    // `locaryn` lancé sur cette machine, avec le jeton du poste.
-    if let Some(attendu) = state.jeton_poste.as_deref() {
-        if memes_octets(&token, attendu) && depuis_la_boucle_locale(&req) {
-            return match state.users.first_admin().await {
-                Some(admin) => {
-                    req.extensions_mut().insert(admin);
-                    next.run(req).await
-                }
-                None => unauthorised("Aucun administrateur actif sur ce serveur."),
-            };
-        }
-    }
 
     match state.users.token_owner_with_id(&token).await {
         Ok(Some((user, _, _)))
@@ -290,8 +301,10 @@ pub async fn require_token(
             if kind == TokenKind::Api {
                 // Une clé d'API ne sert que les modèles : confiée à un
                 // éditeur, elle n'ouvre ni les conversations, ni les
-                // fichiers, ni les comptes.
-                if !api_fournisseur::est_route_api(&chemin) && chemin != "/v1/auth/me" {
+                // fichiers, ni les comptes. Elle peut dire à qui elle est, et
+                // se révoquer elle-même (un poste qui retire ce serveur).
+                let sur_elle_meme = matches!(chemin.as_str(), "/v1/auth/me" | "/v1/auth/session");
+                if !api_fournisseur::est_route_api(&chemin) && !sur_elle_meme {
                     return interdit(
                         "api_key_scope",
                         "Une clé d'API ne donne accès qu'aux modèles : /v1/models, \
@@ -303,10 +316,7 @@ pub async fn require_token(
                 }
             }
             if kind == TokenKind::Session {
-                let pair = req
-                    .extensions()
-                    .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
-                    .map(|c| c.0);
+                let pair = pair(&req);
                 let ua = crate::connexions::user_agent(req.headers());
                 crate::connexions::noter_activite(
                     &state.users.connections(),
@@ -385,22 +395,10 @@ pub async fn login(
     headers: axum::http::HeaderMap,
     Json(body): Json<LoginBody>,
 ) -> Response {
-    let ip = crate::connexions::adresse(pair.as_ref().map(|p| p.0));
-    let cles = match pair {
-        Some(axum::extract::ConnectInfo(a)) => crate::frein_connexion::cles(a.ip(), &body.username),
-        None => vec![format!("compte:{}", body.username.trim().to_lowercase())],
-    };
-    let maintenant = std::time::Instant::now();
-    if let Some(attente) = frein().attente(&cles, maintenant) {
-        return trop_d_essais(attente);
-    }
-    match state
-        .users
-        .authenticate(&body.username, &body.password)
-        .await
-    {
-        Ok(Some(user)) => {
-            frein().reussite(&cles);
+    let pair = pair.map(|p| p.0);
+    let ip = crate::connexions::adresse(pair);
+    match verifier_mot_de_passe(&state.users, pair, &body.username, &body.password).await {
+        Ok(user) => {
             match state
                 .users
                 .issue_token(user.id, body.label.as_deref(), 30)
@@ -440,18 +438,46 @@ pub async fn login(
                 }
             }
         }
+        Err(refus) => refus,
+    }
+}
+
+/// Vérifier un mot de passe, sous le frein des échecs répétés.
+///
+/// Toute route qui accepte un mot de passe passe par ici : une seule restée
+/// sans frein suffit à les essayer tous. Rend la réponse à donner quand ce
+/// n'est pas le bon.
+pub async fn verifier_mot_de_passe(
+    users: &UserRepo,
+    pair: Option<std::net::SocketAddr>,
+    compte: &str,
+    mot_de_passe: &str,
+) -> Result<User, Response> {
+    let cles = match pair {
+        Some(a) => crate::frein_connexion::cles(a.ip(), compte),
+        None => vec![format!("compte:{}", compte.trim().to_lowercase())],
+    };
+    let maintenant = std::time::Instant::now();
+    if let Some(attente) = frein().attente(&cles, maintenant) {
+        return Err(trop_d_essais(attente));
+    }
+    match users.authenticate(compte, mot_de_passe).await {
+        Ok(Some(user)) => {
+            frein().reussite(&cles);
+            Ok(user)
+        }
         Ok(None) => {
-            tracing::info!(user = %body.username, "échec d'authentification");
+            tracing::info!(user = %compte, "échec d'authentification");
             frein().echec(&cles, maintenant);
-            unauthorised("Identifiants incorrects.")
+            Err(unauthorised("Identifiants incorrects."))
         }
         Err(e) => {
             tracing::error!(error = %e, "authentification impossible");
-            (
+            Err((
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(serde_json::json!({ "error": "auth_unavailable" })),
             )
-                .into_response()
+                .into_response())
         }
     }
 }
@@ -808,6 +834,10 @@ pub async fn delete_user(
 }
 
 #[cfg(test)]
+#[path = "auth_acces_tests.rs"]
+mod acces_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use locaryn_storage::users::Role;
@@ -881,46 +911,6 @@ mod tests {
             .await
             .unwrap()
             .status()
-    }
-
-    #[tokio::test]
-    async fn le_jeton_du_poste_ne_vaut_que_depuis_cette_machine() {
-        use tower::ServiceExt as _;
-        let pool = locaryn_storage::open_in_memory().await.unwrap();
-        let repo = UserRepo::new(pool);
-        repo.create("Admin", "un-mot-de-passe-solide", Role::Admin)
-            .await
-            .unwrap();
-        let mut etat = AuthState::new(repo, true);
-        etat.jeton_poste = Some("a".repeat(64));
-        let app = routeur(Arc::new(etat));
-        let depuis = |ip: [u8; 4], jeton: &str| {
-            let mut req = Request::builder()
-                .uri("/v1/sessions")
-                .header("authorization", format!("Bearer {jeton}"))
-                .body(Body::empty())
-                .unwrap();
-            req.extensions_mut()
-                .insert(axum::extract::ConnectInfo(std::net::SocketAddr::from((
-                    ip, 50000,
-                ))));
-            req
-        };
-        let statut = |req: Request<Body>| {
-            let app = app.clone();
-            async move { app.oneshot(req).await.unwrap().status() }
-        };
-        let jeton = "a".repeat(64);
-        assert_eq!(statut(depuis([127, 0, 0, 1], &jeton)).await, StatusCode::OK);
-        // Le même jeton venu du réseau ne vaut rien.
-        assert_eq!(
-            statut(depuis([192, 168, 1, 20], &jeton)).await,
-            StatusCode::UNAUTHORIZED
-        );
-        assert_eq!(
-            statut(depuis([127, 0, 0, 1], &"b".repeat(64))).await,
-            StatusCode::UNAUTHORIZED
-        );
     }
 
     #[tokio::test]
@@ -1066,6 +1056,12 @@ mod tests {
             appeler(&allumee, "/v1/sessions", bearer(&cle)).await,
             StatusCode::FORBIDDEN
         );
+        // Mais elle se révoque elle-même : c'est ce que fait un poste qui
+        // retire ce serveur de sa liste.
+        assert_ne!(
+            appeler(&allumee, "/v1/auth/session", bearer(&cle)).await,
+            StatusCode::FORBIDDEN
+        );
         // Une session d'appareil, si.
         assert_eq!(
             appeler(&allumee, "/v1/sessions", bearer(&session)).await,
@@ -1132,29 +1128,6 @@ mod tests {
     }
 
     #[test]
-    fn un_membre_ne_touche_pas_a_ce_qui_execute_ou_expose() {
-        use axum::http::Method;
-        let admin = |m: Method, p: &str| reserve_admin(&m, p);
-        assert!(admin(Method::POST, "/v1/mcp/servers"));
-        assert!(admin(Method::GET, "/v1/mcp/servers"));
-        assert!(admin(Method::POST, "/v1/travel"));
-        assert!(admin(Method::POST, "/v1/extensions/install"));
-        assert!(admin(Method::GET, "/v1/extensions/config"));
-        assert!(admin(Method::POST, "/v1/providers"));
-        assert!(admin(Method::POST, "/v1/assistance/default-trust"));
-        assert!(admin(Method::POST, "/v1/models/pull"));
-        assert!(admin(Method::DELETE, "/v1/models/qwen"));
-        assert!(admin(Method::POST, "/v1/supervisor/start"));
-        // Lire et converser reste ouvert.
-        assert!(!admin(Method::GET, "/v1/extensions"));
-        assert!(!admin(Method::GET, "/v1/providers"));
-        assert!(!admin(Method::GET, "/v1/supervisor/status"));
-        assert!(!admin(Method::POST, "/v1/sessions"));
-        assert!(!admin(Method::POST, "/v1/chat/completions"));
-        assert!(!admin(Method::GET, "/v1/projects"));
-    }
-
-    #[test]
     fn only_discovery_login_and_pairing_are_public() {
         assert!(is_public("/health"));
         assert!(is_public("/v1/info"));
@@ -1165,7 +1138,7 @@ mod tests {
         // l'ecran de l'hote.
         assert!(is_public("/v1/auth/pair/announce"));
         // L'etat et le refus passent sans jeton, mais leurs handlers ne
-        // repondent qu'a la boucle locale (`sur_cette_machine`) : l'hote les
+        // repondent qu'a l'hote (`hote::est_ici`) : il les
         // lit pour afficher le code avant d'avoir un jeton utilisateur.
         assert!(is_public("/v1/pairing/state"));
         assert!(is_public("/v1/pairing/reject"));

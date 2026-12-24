@@ -26,6 +26,7 @@ const MASQUES: &[&str] = &[
     "creation_flags(",
     "diffuser_processus(",
     "lancer(",
+    "detacher(",
 ];
 
 /// Programmes sans console sous Windows, ou qui n'y existent pas.
@@ -193,6 +194,17 @@ fn est_un_lancement(ligne: &str) -> bool {
     !(suite.starts_with('"') && programme.is_some_and(|p| SANS_OBJET.contains(&p)))
 }
 
+/// Le fichier importe-t-il la `Command` de clap ? Elle décrit une ligne de
+/// commande et ne lance rien ; celle de `std` y est alors écrite en entier.
+fn command_de_clap(texte: &str) -> bool {
+    texte.split("use clap::").skip(1).any(|suite| {
+        let import = suite.split(';').next().unwrap_or_default();
+        import
+            .split(|c: char| !c.is_alphanumeric())
+            .any(|mot| mot == "Command")
+    })
+}
+
 /// Combien de lancements d'une fonction restent sans masque.
 fn lancements_nus(fonction: &str) -> usize {
     if est_voulue(fonction) {
@@ -238,7 +250,11 @@ fn drapeau_detache(ligne: &str) -> bool {
 fn chaque_programme_lance_cache_sa_console() {
     let mut fautes = Vec::new();
     for (fichier, texte) in sources(&["rs"]) {
+        let clap = command_de_clap(&texte);
         for (ligne, fonction) in fonctions(&texte) {
+            if clap && !fonction.contains("process::Command::new(") {
+                continue;
+            }
             if lancements_nus(&fonction) > 0 {
                 let nom = fonction.lines().next().unwrap_or_default().trim();
                 fautes.push(format!("{}:{ligne} {nom}", fichier.display()));
@@ -333,4 +349,10 @@ fn la_garde_reconnait_les_deux_erreurs() {
     assert!(!drapeau_detache("cmd.creation_flags(0x0800_0200);"));
     let avec_tests = format!("{cachee}\n#[cfg(test)]\nmod tests {{\n    {nue}\n}}\n");
     assert_eq!(fonctions(&avec_tests).len(), 1);
+    assert!(command_de_clap(
+        "use clap::error::ErrorKind;\nuse clap::{\n    Arg, Command,\n};\n"
+    ));
+    assert!(!command_de_clap(
+        "use clap::CommandFactory;\nuse std::process::Command;\n"
+    ));
 }

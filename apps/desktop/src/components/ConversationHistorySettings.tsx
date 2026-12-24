@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Project, Session } from "../lib/core";
 import { dateBreve } from "../lib/dates";
+import { titreSession } from "./SessionRow";
 import { GroupeReglages, LigneLien } from "./reglages/Reglage";
 
 /** Au-delà, la liste attend qu'on la demande : les archives restent proches. */
@@ -52,7 +53,7 @@ export function ConversationHistorySettings(props: Props) {
         return (
           <LigneLien
             key={session.id}
-            nom={session.title || "Nouvelle conversation"}
+            nom={titreSession(session)}
             aide={projet}
             valeur={date ? dateBreve(date) : null}
             disabled={!props.onOpenSession}

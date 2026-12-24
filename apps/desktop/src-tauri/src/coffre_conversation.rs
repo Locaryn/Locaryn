@@ -12,8 +12,10 @@
 //! n'en garde que la description visible à l'écran — nature, premiers
 //! caractères, date — pour la liste du coffre.
 
+use locaryn_auth::{Keychain, KeychainError};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
+use std::path::Path;
+use std::sync::{Mutex, MutexGuard};
 
 /// Ce que la liste du coffre montre d'un secret, jamais sa valeur.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -41,45 +43,70 @@ fn cle(id: &str) -> String {
     format!("locaryn/coffre/{id}")
 }
 
-/// Identité stable d'un secret : le même jeton collé deux fois n'occupe
-/// qu'une place.
-fn identifiant(valeur: &str) -> String {
-    let h = Sha256::digest(valeur.as_bytes());
-    h.iter().take(12).map(|b| format!("{b:02x}")).collect()
+/// L'entrée qui garde déjà cette valeur : le même jeton collé deux fois
+/// n'occupe qu'une place.
+///
+/// Les valeurs se comparent au trousseau. L'identifiant était l'empreinte
+/// SHA-256 du secret : écrite en clair ici, à côté de son début et de sa
+/// longueur, elle suffisait à retrouver un mot de passe ordinaire par essais.
+fn deja_range<'a>(
+    entrees: &'a [Entree],
+    valeur: &str,
+    lire: impl Fn(&str) -> Option<String>,
+) -> Option<&'a Entree> {
+    let (debut, longueur) = (debut(valeur), valeur.chars().count());
+    entrees
+        .iter()
+        .filter(|e| e.debut == debut && e.longueur == longueur)
+        .find(|e| lire(&e.id).as_deref() == Some(valeur))
 }
 
 fn debut(valeur: &str) -> String {
     valeur.chars().take(VISIBLES).collect()
 }
 
-pub fn charger() -> Vec<Entree> {
-    std::fs::read(chemin())
-        .ok()
-        .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+/// La liste rangée. Un fichier illisible est une erreur, pas une liste vide :
+/// la prochaine écriture effacerait sinon des secrets restés au trousseau.
+fn charger(fichier: &Path) -> Result<Vec<Entree>, String> {
+    let octets = match std::fs::read(fichier) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("coffre illisible : {e}")),
+    };
+    serde_json::from_slice(&octets).map_err(|e| format!("coffre illisible : {e}"))
 }
 
-fn ecrire(entrees: &[Entree]) -> Result<(), String> {
-    let p = chemin();
-    if let Some(d) = p.parent() {
-        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
-    }
+fn ecrire(fichier: &Path, entrees: &[Entree]) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(entrees).map_err(|e| e.to_string())?;
-    std::fs::write(p, json).map_err(|e| e.to_string())
+    locaryn_config::fichier_prive::ecrire(fichier, json).map_err(|e| e.to_string())
+}
+
+/// À tenir de la lecture à l'écriture : un message à deux secrets lance deux
+/// rangements à la fois, et le dernier effaçait l'entrée de l'autre.
+fn verrou() -> MutexGuard<'static, ()> {
+    static MODIFICATION: Mutex<()> = Mutex::new(());
+    MODIFICATION.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Ranger un secret ; rien ne change s'il y est déjà.
-pub fn garder(core: &super::Core, valeur: &str, nature: &str) -> Result<Entree, String> {
+fn garder(
+    trousseau: &dyn Keychain,
+    fichier: &Path,
+    valeur: &str,
+    nature: &str,
+) -> Result<Entree, String> {
     let valeur = valeur.trim();
     if valeur.chars().count() <= VISIBLES {
         return Err("secret trop court pour être rangé".into());
     }
-    let id = identifiant(valeur);
-    let mut entrees = charger();
-    if let Some(e) = entrees.iter().find(|e| e.id == id) {
+    let _garde = verrou();
+    let mut entrees = charger(fichier)?;
+    let lire = |id: &str| trousseau.get(&cle(id)).ok();
+    if let Some(e) = deja_range(&entrees, valeur, lire) {
         return Ok(e.clone());
     }
-    core.keychain
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    trousseau
         .put(&cle(&id), valeur)
         .map_err(|e| format!("trousseau du système indisponible : {e}"))?;
     let entree = Entree {
@@ -93,15 +120,20 @@ pub fn garder(core: &super::Core, valeur: &str, nature: &str) -> Result<Entree, 
             .unwrap_or(0),
     };
     entrees.push(entree.clone());
-    ecrire(&entrees)?;
+    ecrire(fichier, &entrees)?;
     Ok(entree)
 }
 
-pub fn oublier(core: &super::Core, id: &str) -> Result<(), String> {
-    let mut entrees = charger();
+fn oublier(trousseau: &dyn Keychain, fichier: &Path, id: &str) -> Result<(), String> {
+    let _garde = verrou();
+    let mut entrees = charger(fichier)?;
     entrees.retain(|e| e.id != id);
-    ecrire(&entrees)?;
-    core.keychain.delete(&cle(id)).map_err(|e| e.to_string())
+    ecrire(fichier, &entrees)?;
+    match trousseau.delete(&cle(id)) {
+        // Déjà parti du trousseau : c'est ce qu'on demandait.
+        Ok(()) | Err(KeychainError::NotFound(_)) => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 /// Issue d'une vérification d'identité.
@@ -153,12 +185,16 @@ fn windows_hello(app: &tauri::AppHandle, raison: &str) -> Verification {
         }
     }
     // La fenêtre de l'application comme parent : sans elle, la demande de
-    // Windows Hello s'ouvre derrière et l'application semble figée.
-    let hwnd = app
-        .get_webview_window(crate::startup::MAIN_LABEL)
-        .and_then(|w| w.hwnd().ok())
-        .map(|h| HWND(h.0))
-        .unwrap_or_default();
+    // Windows Hello s'ouvre derrière et l'application semble figée. `get_window`
+    // la rend aussi quand un onglet du navigateur intégré y est ouvert.
+    let hwnd = match app.get_window(crate::startup::MAIN_LABEL).map(|w| w.hwnd()) {
+        Some(Ok(h)) => HWND(h.0),
+        Some(Err(e)) => {
+            tracing::warn!(erreur = %e, "Windows Hello s'ouvre sans fenêtre parente");
+            HWND::default()
+        }
+        None => HWND::default(),
+    };
     let resultat = factory::<UserConsentVerifier, IUserConsentVerifierInterop>().and_then(|i| {
         let op: IAsyncOperation<UserConsentVerificationResult> =
             unsafe { i.RequestVerificationForWindowAsync(hwnd, &HSTRING::from(raison))? };
@@ -187,20 +223,20 @@ pub async fn verifier_identite(app: tauri::AppHandle, raison: String) -> Verific
         .unwrap_or(Verification::Refusee)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn coffre_garder(
     core: tauri::State<'_, super::Core>,
     valeur: String,
     nature: String,
 ) -> Result<Entree, String> {
-    garder(&core, &valeur, &nature)
+    garder(core.keychain.as_ref(), &chemin(), &valeur, &nature)
 }
 
-#[tauri::command]
-pub fn coffre_liste() -> Vec<Entree> {
-    let mut e = charger();
+#[tauri::command(async)]
+pub fn coffre_liste() -> Result<Vec<Entree>, String> {
+    let mut e = charger(&chemin())?;
     e.sort_by(|a, b| b.ajoute.cmp(&a.ajoute));
-    e
+    Ok(e)
 }
 
 /// La valeur d'un secret du coffre, après vérification de l'identité.
@@ -219,7 +255,7 @@ pub async fn coffre_reveler(
         }
         match keychain.get(&cle(&id)) {
             Ok(v) => Ok(Some(v)),
-            Err(locaryn_auth::KeychainError::NotFound(_)) => Ok(None),
+            Err(KeychainError::NotFound(_)) => Ok(None),
             Err(e) => Err(e.to_string()),
         }
     })
@@ -227,9 +263,9 @@ pub async fn coffre_reveler(
     .map_err(|e| e.to_string())?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn coffre_oublier(core: tauri::State<'_, super::Core>, id: String) -> Result<(), String> {
-    oublier(&core, &id)
+    oublier(core.keychain.as_ref(), &chemin(), &id)
 }
 
 #[cfg(test)]
@@ -237,16 +273,73 @@ mod tests {
     use super::*;
 
     #[test]
-    fn identite_stable_et_debut_court() {
-        assert_eq!(
-            identifiant("sk-abc123456789"),
-            identifiant("sk-abc123456789")
-        );
-        assert_ne!(
-            identifiant("sk-abc123456789"),
-            identifiant("sk-abc123456780")
-        );
+    fn le_meme_secret_n_occupe_qu_une_place() {
+        let entree = |id: &str| Entree {
+            id: id.into(),
+            nature: "Jeton".into(),
+            debut: "ghp_".into(),
+            longueur: 12,
+            ajoute: 0,
+        };
+        let entrees = [entree("a"), entree("b")];
+        // Deux jetons de même début et de même longueur : seule la valeur
+        // gardée au trousseau les distingue.
+        let lire = |id: &str| (id == "b").then(|| "ghp_deuxieme".to_string());
+        let trouve = deja_range(&entrees, "ghp_deuxieme", lire).map(|e| e.id.as_str());
+        assert_eq!(trouve, Some("b"));
+        assert!(deja_range(&entrees, "ghp_autrecho", lire).is_none());
         assert_eq!(debut("ghp_abcdefgh"), "ghp_");
-        assert_eq!(identifiant("x").len(), 24);
+    }
+
+    #[derive(Default)]
+    struct TrousseauEnMemoire(Mutex<std::collections::HashMap<String, String>>);
+
+    impl Keychain for TrousseauEnMemoire {
+        fn put(&self, cle: &str, valeur: &str) -> Result<(), KeychainError> {
+            self.0.lock().unwrap().insert(cle.into(), valeur.into());
+            Ok(())
+        }
+        fn get(&self, cle: &str) -> Result<String, KeychainError> {
+            let absent = || KeychainError::NotFound(cle.into());
+            self.0.lock().unwrap().get(cle).cloned().ok_or_else(absent)
+        }
+        fn delete(&self, cle: &str) -> Result<(), KeychainError> {
+            let absent = || KeychainError::NotFound(cle.into());
+            self.0
+                .lock()
+                .unwrap()
+                .remove(cle)
+                .map(drop)
+                .ok_or_else(absent)
+        }
+    }
+
+    /// Un message collé avec plusieurs secrets les range tous à la fois.
+    #[test]
+    fn des_rangements_simultanes_ne_perdent_aucune_entree() {
+        let dossier = std::env::temp_dir().join(format!("locaryn-coffre-{}", std::process::id()));
+        let fichier = dossier.join("coffre.json");
+        let trousseau = TrousseauEnMemoire::default();
+        let ids: Vec<String> = std::thread::scope(|s| {
+            let taches: Vec<_> = (0..8)
+                .map(|i| {
+                    let (t, f) = (&trousseau, &fichier);
+                    s.spawn(move || garder(t, f, &format!("ghp_secret{i}"), "Jeton").unwrap().id)
+                })
+                .collect();
+            taches.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert_eq!(charger(&fichier).unwrap().len(), 8);
+
+        std::thread::scope(|s| {
+            for id in &ids[1..] {
+                s.spawn(|| oublier(&trousseau, &fichier, id).unwrap());
+            }
+        });
+        let restes = charger(&fichier).unwrap();
+        assert_eq!(restes.len(), 1);
+        assert_eq!(restes[0].id, ids[0]);
+        assert_eq!(trousseau.0.lock().unwrap().len(), 1);
+        std::fs::remove_dir_all(&dossier).unwrap();
     }
 }

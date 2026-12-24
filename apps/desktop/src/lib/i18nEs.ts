@@ -3,6 +3,36 @@
 // plus lisible pour un hispanophone que le français d'origine.
 
 export const ES: Record<string, string> = {
+  Opens: "Abre",
+  Rereads: "Relee",
+  Reread: "Releído",
+  Clicks: "Hace clic",
+  Clicked: "Clic hecho",
+  "Fills in": "Rellena",
+  "Filled in": "Rellenado",
+  Scrolls: "Desplaza",
+  Scrolled: "Desplazado",
+  "Goes back": "Vuelve",
+  "Went back": "Vuelto",
+  "in the page": "en la página",
+  "1 more after this": "1 más después",
+  "{} more after this": "{} más después",
+  "Sub-agent “{}”": "Subagente «{}»",
+  "Sub-agent “{}” stopped; the model has been told":
+    "Subagente «{}» detenido; el modelo está informado",
+  "Reads a project file.": "Lee un archivo del proyecto.",
+  "Replaces the contents of a file.": "Reemplaza el contenido de un archivo.",
+  "Changes part of a file.": "Modifica una parte de un archivo.",
+  "Searches the project for text, without changing anything.":
+    "Busca texto en el proyecto sin modificar nada.",
+  "Runs a command in the project folder.": "Ejecuta un comando en la carpeta del proyecto.",
+  "Answers a command that is waiting for input.": "Responde a un comando que espera una respuesta.",
+  "Edits the description of a saved SSH server.":
+    "Modifica la descripción de un servidor SSH guardado.",
+  "Runs a command on a remote SSH server.": "Ejecuta un comando en un servidor SSH remoto.",
+  "No model is selected. Open Models to download or pick one, then send your message again.":
+    "No hay ningún modelo elegido. Abra Modelos para descargar o elegir uno y vuelva a enviar su mensaje.",
+  Tool: "Herramienta",
   "Activity: {n} task running": "Actividad: {n} tarea en curso",
   "Activity: {n} tasks running": "Actividad: {n} tareas en curso",
   "{}, done": "{}, terminado",
@@ -173,7 +203,6 @@ export const ES: Record<string, string> = {
   "Server address": "Dirección del servidor",
   Show: "Mostrar",
   "Show:": "Mostrar:",
-  "Show token": "Mostrar token",
   Help: "Ayuda",
   "Add this PC": "Añadir este PC",
   "Add a PC": "Añadir un PC",
@@ -192,13 +221,11 @@ export const ES: Record<string, string> = {
   Database: "Base de datos",
   Library: "Biblioteca",
   "Coming soon": "Próximamente",
-  "Beta · untested": "Beta · sin probar",
   "This model": "Este modelo",
   "This conversation": "Esta conversación",
   "Change model": "Cambiar de modelo",
   "Load a model": "Cargar un modelo",
   "Chat and agent": "Chat y agente",
-  "Choose an avatar": "Elegir un avatar",
   "Choose a model": "Elegir un modelo",
   "Choose a project": "Elegir un proyecto",
   "Memory free": "Memoria libre",
@@ -216,7 +243,6 @@ export const ES: Record<string, string> = {
   Compatibility: "Compatibilidad",
   Account: "Cuenta",
   "Account & Profile": "Cuenta y perfil",
-  "Account and profile": "Cuenta y perfil",
   Connection: "Conexión",
   "Connecting…": "Conectando…",
   "Context compressed": "Contexto comprimido",
@@ -250,11 +276,8 @@ export const ES: Record<string, string> = {
   "Send the message": "Enviar el mensaje",
   "Send now": "Enviar ahora",
   Error: "Error",
-  "Close this panel": "Cerrar este panel",
   "Close tab": "Cerrar pestaña",
-  "Close menu": "Cerrar menú",
   Files: "Archivos",
-  "Filter tools": "Filtrar herramientas",
   "Force anyway": "Forzar de todos modos",
   Generation: "Generación",
   "Manage models": "Gestionar modelos",
@@ -269,19 +292,16 @@ export const ES: Record<string, string> = {
   "Link copied": "Enlace copiado",
   "Locaryn is up to date": "Locaryn está actualizado",
   Hide: "Ocultar",
-  "Hide token": "Ocultar token",
   Update: "Actualizar",
   "Updating…": "Actualizando…",
   Updates: "Actualizaciones",
   "Local model": "Modelo local",
-  "Base model": "Modelo base",
   "Model too heavy": "Modelo demasiado pesado",
   "Models in memory": "Modelos en memoria",
   "My account": "Mi cuenta",
   "Inference Engine": "Motor de inferencia",
   Memory: "Memoria",
   "Memory cleared": "Memoria borrada",
-  "Server name": "Nombre del servidor",
   "Not recommended": "No recomendado",
   Tools: "Herramientas",
   "Open folder": "Abrir carpeta",
@@ -323,7 +343,6 @@ export const ES: Record<string, string> = {
   "Server running": "Servidor en marcha",
   "Server stopped": "Servidor detenido",
   "Remote server": "Servidor remoto",
-  "On this PC": "En este PC",
   "Speech synthesis": "Síntesis de voz",
   Safe: "Seguro",
   Select: "Seleccionar",
@@ -341,7 +360,6 @@ export const ES: Record<string, string> = {
   "Long tasks": "Tareas largas",
   Downloads: "Descargas",
   Video: "Vídeo",
-  "See details": "Ver detalles",
   "See versions": "Ver versiones",
   "Your key": "Tu clave",
   You: "Tú",
@@ -351,7 +369,6 @@ export const ES: Record<string, string> = {
   "not installed": "no instalado",
   model: "modelo",
   models: "modelos",
-  "Up to date:": "Actualizado:",
   "What is it for?": "¿Para qué sirve?",
   Failed: "Fallido",
   Eject: "Expulsar",
@@ -429,7 +446,6 @@ export const ES: Record<string, string> = {
   "Image saved": "Imagen guardada",
   Models: "Modelos",
   "Installed models": "Modelos instalados",
-  "Morphs and Skills": "Morphs y skills",
   "Built-in tools": "Herramientas integradas",
   Personality: "Personalidad",
   "System prompt": "Instrucciones del sistema",
@@ -1389,7 +1405,6 @@ export const ES: Record<string, string> = {
   "Maximum reply length": "Longitud máxima de la respuesta",
   Seed: "Semilla",
   Random: "Al azar",
-  "Random seed": "Semilla al azar",
   "Fix the seed": "Fijar la semilla",
   "Use a random seed": "Usar una semilla al azar",
   "GGUF weights published on HuggingFace by {}, {} downloads.":
@@ -2591,4 +2606,1613 @@ export const ES: Record<string, string> = {
     ": el certificado también se puede instalar a mano en Ajustes → Conexión.",
   "“{}” not attached: {}.": "«{}» no adjuntado: {}.",
   "ⓘ By default, it's your": "ⓘ Por defecto, es su",
+  "Locaryn wants to show a secret from the conversation.":
+    "Locaryn quiere mostrar un secreto de la conversación.",
+  "Locaryn wants to copy text that contains a secret.":
+    "Locaryn quiere copiar un texto que contiene un secreto.",
+  Hidden: "Oculto",
+  "Hidden text — click to show": "Texto oculto: haga clic para mostrarlo",
+  "{} — click to show": "{}: haga clic para mostrarlo",
+  "Click to hide": "Haga clic para ocultar",
+  "Verification refused.": "Verificación rechazada.",
+  "Copied.": "Copiado.",
+  "Spotted in the conversation": "Detectados en la conversación",
+  "Secrets found in your messages, kept in the system keychain. Showing or copying them requires proving it is you.":
+    "Los secretos hallados en sus mensajes, guardados en el llavero del sistema. Mostrarlos o copiarlos exige probar que es usted.",
+  "No secrets yet.": "Ningún secreto por ahora.",
+  "Verify this server": "Verificar este servidor",
+  "On the server computer, open Settings, Server, Service details: the authority fingerprint must be identical.":
+    "En el ordenador servidor, abra Ajustes, Servidor, Detalles del servicio: la huella de la autoridad debe ser idéntica.",
+  "Different, cancel": "Diferente, cancelar",
+  "Identical, continue": "Idéntica, continuar",
+  "Authority fingerprint": "Huella de la autoridad",
+  "Another PC adding this one shows this fingerprint before sending the password: it must be identical.":
+    "Otro PC que añada este muestra esta huella antes de enviar la contraseña: debe ser idéntica.",
+  "Apple's engine, optimised for your Mac.": "El motor de Apple, optimizado para su Mac.",
+  "MLX engine": "Motor MLX",
+  "Not installed yet.": "Aún no instalado.",
+  "· recommended": "· recomendado",
+  "Not enough memory for an MLX model.": "No hay suficiente memoria para un modelo MLX.",
+  GPU: "Tarjeta",
+  "Everything on the graphics card: fastest.": "Todo en la tarjeta gráfica: lo más rápido.",
+  "GPU + RAM": "Tarjeta + RAM",
+  "For a model larger than the card: the rest goes to RAM.":
+    "Para un modelo mayor que la tarjeta: el resto va a la memoria RAM.",
+  "The graphics card stays free. Much slower.": "La tarjeta gráfica queda libre. Mucho más lento.",
+  "For a huge model, larger than all memory. Very slow.":
+    "Para un modelo enorme, mayor que toda la memoria. Muy lento.",
+  "Where the model runs": "Dónde se ejecuta el modelo",
+  Split: "Repartidas",
+  "Command outside the project": "Comando fuera del proyecto",
+  "Outside project": "Fuera del proyecto",
+  "Thank you so much! {} star{} added{}{}.": "¡Muchísimas gracias! {} estrella{} añadida{}{}.",
+  "This task will chain files and commands for a long time. Switch this conversation to Autonomous, so it does not stop at every tool waiting for your approval? (Installing something will always ask for your approval.)":
+    "Esta tarea encadenará archivos y comandos durante mucho tiempo. ¿Pasar esta conversación a Autónomo, para que no se detenga en cada herramienta esperando su permiso? (Instalar algo siempre pedirá su permiso.)",
+  "Compressing…": "Compresión en curso…",
+  "Compression already running.": "Ya hay una compresión en curso.",
+  "Wait for the reply to finish before compressing.":
+    "Espere a que termine la respuesta para comprimir.",
+  "The tool “{}” will not run without your answer, in another conversation.":
+    "La herramienta «{}» no se ejecutará sin su respuesta, en otra conversación.",
+  "Cannot run": "Ejecución imposible",
+  "Reply not found in the thread.": "Respuesta no encontrada en el hilo.",
+  "{} selected": "{} seleccionada{}",
+  "Cannot select": "Selección imposible",
+  "{} will be removed from disk. You can download it again.":
+    "{} se eliminará del disco. Podrá descargarlo de nuevo.",
+  "Delete this model?": "¿Eliminar este modelo?",
+  "Module not found": "Módulo no encontrado",
+  "{} declares this tab but provides no custom-element interface.":
+    "{} declara esta pestaña pero no ofrece una interfaz custom-element.",
+  "Time elapsed": "Tiempo transcurrido",
+  Person: "Persona",
+  "the extension does not provide {}": "la extensión no proporciona {}",
+  "the extension did not define the element “{}”": "la extensión no definió el elemento «{}»",
+  "Extension “{}” not installed.": "La extensión «{}» no está instalada.",
+  "and {} more running": "y {} más en curso",
+  "{} finished": "{} terminado{}",
+  "{} stopped": "{} detenido{}",
+  "{} waiting for your approval": "{} esperando su permiso",
+  "· last measured on {}": "· última medición el {}",
+  "{} task{} running": "{} tarea{} en curso",
+  "{} recent": "{} reciente{}",
+  "Private key": "Clave privada",
+  "Anthropic key": "Clave de Anthropic",
+  "OpenRouter key": "Clave de OpenRouter",
+  "API key": "Clave de API",
+  "GitHub token": "Token de GitHub",
+  "GitLab token": "Token de GitLab",
+  "Slack token": "Token de Slack",
+  "AWS key": "Clave de AWS",
+  "Google key": "Clave de Google",
+  "Hugging Face token": "Token de Hugging Face",
+  "NVIDIA key": "Clave de NVIDIA",
+  "npm token": "Token de npm",
+  "Locaryn token": "Token de Locaryn",
+  "JWT token": "Token JWT",
+  "[failed]": "[fallo]",
+  "Reading the command": "Lectura del comando",
+  "Replying to the command": "Respuesta al comando",
+  "tools used": "herramientas usadas",
+  'Invalid JSON — expected an object, e.g. { "API_KEY": "…" }':
+    'JSON no válido: se esperaba un objeto, p. ej. { "API_KEY": "…" }',
+  "Install here": "Instalar aquí",
+  "Dev server · {} run {}": "Servidor de desarrollo · {} run {}",
+  "Install with AirLLM ({} GB)": "Instalar con AirLLM ({} GB)",
+  "Update all{}": "Actualizar todo{}",
+  "Download: {}{}": "Descarga: {}{}",
+  'Do you really want to delete the local model "{}" to free disk space?':
+    "¿Seguro que quiere eliminar el modelo local «{}» para liberar espacio en disco?",
+  "Adding cancelled: the other PC was not recognised.":
+    "Adición cancelada: el otro PC no fue reconocido.",
+  "Done: {}, {} of cards, {} for the home screen.": "Terminado: {}, {} de fichas, {} de inicio.",
+  "Done: {}, {} of cards, {} for the home screen. The model will leave memory after {} minutes without use.":
+    "Terminado: {}, {} de fichas, {} de inicio. El modelo saldrá de la memoria tras {} minutos sin uso.",
+  "One key per application. It only gives access to models. Administrator account: {}.":
+    "Una clave por aplicación. Solo da acceso a los modelos. Cuenta de administrador: {}.",
+  "(emulated {} application)": "(aplicación {} emulada)",
+  "Downloading the weights {} (~{} GB fp16)…": "Descargando los pesos {} (~{} GB fp16)…",
+  "{} ready — starting the AirLLM engine…": "{} listo: iniciando el motor AirLLM…",
+  "{}: no response in {} ms": "{}: sin respuesta en {} ms",
+  "{} publishes a {} variant of this model: it runs entirely on the {}.":
+    "{} publica una variante {} de este modelo: se ejecuta por completo en la {}.",
+  "{} publishes this model: only part of the computation runs on the {}, the rest elsewhere.":
+    "{} publica este modelo: solo parte del cálculo en la {}, el resto en otro lugar.",
+  "{} has no {} script and no index.html to show.":
+    "{} no tiene script {} ni index.html que mostrar.",
+  "Dependencies will be installed first.": "Primero se instalarán las dependencias.",
+  "{}. The code is in Settings > Server & features.":
+    "{}. El código está en Ajustes > Servidor y funciones.",
+  "Attach images or files. The loaded model can analyse images, thanks to the {} projector that comes with its weights.":
+    "Adjunte imágenes o archivos. El modelo cargado puede analizar imágenes gracias al proyector {} que acompaña sus pesos.",
+  "default distribution": "distribución predeterminada",
+  "in WSL ({})": "en WSL ({})",
+  "Run this code ({}) {}?": "¿Ejecutar este código ({}) {}?",
+  "Default distribution · running": "Distribución predeterminada · en marcha",
+  "Default distribution · stopped": "Distribución predeterminada · detenida",
+  "Distribution · running": "Distribución · en marcha",
+  "Distribution · stopped": "Distribución · detenida",
+  "Delete “{}”?": "¿Eliminar «{}»?",
+  Asked: "Preguntado",
+  Delegated: "Delegado",
+  "Interrupted before the end": "Interrumpido antes del final",
+  "Step {}": "Paso {}",
+  ", {} failed": ", {} con error",
+  "“{}” is too large ({} MB, 40 MB at most).":
+    "«{}» es demasiado grande ({} MB, 40 MB como máximo).",
+  "({} application emulated)": "(aplicación {} emulada)",
+  "Releases page": "Página de versiones",
+  "Real submission to {} is not implemented yet. No request was sent and no batch was created.":
+    "El envío real a {} aún no está implementado. No se envió ninguna solicitud ni se creó ningún lote.",
+  "as {}": "como {}",
+  "{} / {} per M": "{} / {} por M",
+  "Found in the conversation": "Detectados en la conversación",
+  "Secrets found in your messages, kept in the system keychain. Showing or copying them requires proving it's you.":
+    "Los secretos hallados en sus mensajes, guardados en el llavero del sistema. Para verlos o copiarlos hay que demostrar que es usted.",
+  "Check this server": "Verificar este servidor",
+  "the application": "la aplicación",
+  "Too heavy for this PC's VRAM/RAM, but it can run locally with AirLLM (layers loaded one by one — a GPU with 4 GB of VRAM is enough)":
+    "Demasiado pesado para la VRAM/RAM de este PC, pero puede ejecutarse en local con AirLLM (capas cargadas una a una; basta una GPU con 4 GB de VRAM)",
+  "Downloading the {} weights (~{} GB fp16)…": "Descargando los pesos de {} (~{} GB fp16)…",
+  "Everything on the graphics card: the fastest.": "Todo en la tarjeta gráfica: lo más rápido.",
+  "For a model bigger than the card: the rest goes to system memory.":
+    "Para un modelo mayor que la tarjeta: el resto va a la memoria RAM.",
+  "For a huge model, bigger than all the memory. Very slow.":
+    "Para un modelo enorme, mayor que toda la memoria. Muy lento.",
+  every: "cada",
+  your: "sus",
+  "Done: {}, card {}, welcome {}.": "Listo: {}, {} de fichas, {} de bienvenida.",
+  "No updates": "Ninguna actualización",
+  "{} update": "{} actualización",
+  "{} updates": "{} actualizaciones",
+  "{} already up to date": "{} ya al día",
+  "{} failure": "{} error",
+  "{} failures": "{} errores",
+  "stopped on request": "detenida a petición",
+  rule: "regla",
+  "{} done": "{} terminado",
+  "{} is waiting for your approval": "{} espera su aprobación",
+  "{} are waiting for your approval": "{} esperan su aprobación",
+  "Average over {} generation on this machine{}": "Media de {} generación en este equipo{}",
+  "Average over {} generations on this machine{}": "Media de {} generaciones en este equipo{}",
+  "Thank you so much! {} star given.": "¡Muchísimas gracias! {} estrella puesta.",
+  "Thank you so much! {} stars given.": "¡Muchísimas gracias! {} estrellas puestas.",
+  "Thank you so much! {} star given ({} could not be).":
+    "¡Muchísimas gracias! {} estrella puesta ({} no se pudieron poner).",
+  "Thank you so much! {} stars given ({} could not be).":
+    "¡Muchísimas gracias! {} estrellas puestas ({} no se pudieron poner).",
+  "{} task running": "{} tarea en curso",
+  "{} tasks running": "{} tareas en curso",
+  "{} min ago": "hace {} min",
+  "{} h ago": "hace {} h",
+  "{} d ago": "hace {} d",
+  "{}: no answer in {} ms": "{}: sin respuesta en {} ms",
+  "Connection cancelled: the fingerprint was not confirmed.":
+    "Conexión cancelada: no se confirmó la huella.",
+  "{} publishes a {} variant{} of this model: it runs entirely on the {}.":
+    "{} publica una variante {}{} de este modelo: se ejecuta por completo en la {}.",
+  "{} publishes this model{}: only part of the computation runs on the {}, the rest elsewhere.":
+    "{} publica este modelo{}: solo parte de los cálculos se hace en la {}, el resto en otro sitio.",
+  "Runs on: {} ({}{}). Variant {} — declared by the engine.":
+    "Se ejecuta en: {} ({}{}). Variante {}: declarada por el motor.",
+  "Runs on: {} ({}{}). Variant {} — the variant the engine served for the last answer.":
+    "Se ejecuta en: {} ({}{}). Variante {}: la que el motor usó en la última respuesta.",
+  "{} has neither a {} script nor an index.html to show.":
+    "{} no tiene ni script {} ni index.html que mostrar.",
+  "reached in {} turn(s)": "alcanzado en {} turno(s)",
+  "There is almost no room left.": "Casi no queda espacio.",
+  "There is room for about {} page of text.": "Queda espacio para unas {} página de texto.",
+  "There is room for about {} pages of text.": "Queda espacio para unas {} páginas de texto.",
+  "{} The model remembers the whole conversation.": "{} El modelo recuerda toda la conversación.",
+  "{} All is well; for a long document, better start a new conversation.":
+    "{} Todo va bien; para un documento largo, es mejor empezar otra conversación.",
+  "{} The model is starting to forget the beginning and may repeat itself. Summarise the conversation or start a new one.":
+    "{} El modelo empieza a olvidar el principio y puede repetirse. Resuma la conversación o empiece otra.",
+  "The model is about to get lost: cut-off answers, looping repetitions, forgotten instructions. Summarise the conversation or start a new one.":
+    "El modelo se va a perder: respuestas cortadas, repeticiones en bucle, instrucciones olvidadas. Resuma la conversación o empiece otra.",
+  "Time is up": "Tiempo agotado",
+  "A device wants to pair": "Un dispositivo quiere emparejarse",
+  Distribution: "Distribución",
+  "Default distribution": "Distribución predeterminada",
+  "Wait for the answer to finish before compressing.":
+    "Espere a que termine la respuesta para comprimir.",
+  "Answer not found in the thread.": "Respuesta no encontrada en el hilo.",
+  none: "ninguna",
+  "{} will be removed from the disk. You can download it again.":
+    "{} se eliminará del disco. Podrá volver a descargarlo.",
+  "{} model": "{} modelo",
+  "{} models": "{} modelos",
+  "Answering the command": "Respuesta al comando",
+  "running, {} s": "en curso, {} s",
+  "this computer": "este equipo",
+  minutes: "minutos",
+  "attempt {}": "intento {}",
+  "call {}": "llamada {}",
+  "1 more request waiting": "1 solicitud más en espera",
+  "{} more requests waiting": "{} solicitudes más en espera",
+  "{} commit": "{} commit",
+  "{} commits": "{} commits",
+  "here.": "aquí.",
+  "Keychain unavailable: {}": "Llavero no disponible: {}",
+  "Clipboard unavailable: {}": "Portapapeles no disponible: {}",
+  "Remote providers unreadable": "No se pueden leer los proveedores remotos",
+  "Skills unreadable: {}": "No se pueden leer las skills: {}",
+  "Sources unreachable: {}": "Fuentes inaccesibles: {}",
+  "Branch not read": "Rama no leída",
+  "Card + RAM": "Tarjeta + RAM",
+  "Save {} as": "Guardar {} como",
+  "Cannot read ({}): {}": "No se puede leer ({}): {}",
+  "Command /{}: {}": "Comando /{}: {}",
+  "MCP connector · {} tool": "Conector MCP · {} herramienta",
+  "MCP connector · {} tools": "Conector MCP · {} herramientas",
+  "Goal: {}": "Objetivo: {}",
+  "Plan: {}": "Plan: {}",
+  "Start its MCP servers": "Iniciar sus servidores MCP",
+  "Start its MCP server": "Iniciar su servidor MCP",
+  "Add any Model Context Protocol server (STDIO or SSE) by its command or HTTP URL.":
+    "Añada cualquier servidor Model Context Protocol (STDIO o SSE) con su comando o su URL HTTP.",
+  "{} memory": "{} recuerdo",
+  "{} memories": "{} recuerdos",
+  "{} merge": "{} fusión",
+  "{} merges": "{} fusiones",
+  "{} suggestion": "{} sugerencia",
+  "{} suggestions": "{} sugerencias",
+  "{} is not installed. Locaryn can install it in {} — several hundred megabytes and a few minutes.":
+    "{} no está instalada. Locaryn puede instalarla en {}: varios cientos de megabytes y unos minutos.",
+  "Granted.": "Concedida.",
+  "To do once: a few minutes.": "Una sola vez: unos minutos.",
+  "It responds.": "Responde.",
+  "After the previous step.": "Después del paso anterior.",
+  "Page preview opens in the desktop app.":
+    "La vista previa de una página se abre en la aplicación de escritorio.",
+  "Block preview opens in the desktop app.":
+    "La vista previa de un bloque se abre en la aplicación de escritorio.",
+  "No terminal in the browser preview.": "No hay terminal en la vista previa del navegador.",
+  Installation: "Instalación",
+  Startup: "Arranque",
+  "Locaryn's access": "Acceso de Locaryn",
+  "Your providers": "Sus proveedores",
+  "Locaryn can install and run the gateway.": "Locaryn puede instalar y ejecutar la pasarela.",
+  "You have not yet allowed this extension to run its gateway: without that, no model can appear.":
+    "Aún no ha autorizado a esta extensión a ejecutar su pasarela: sin eso, no puede aparecer ningún modelo.",
+  "Not on this computer: Locaryn downloads it from nodejs.org (35 MB), for the gateway only.":
+    "No está en este equipo: Locaryn lo descarga de nodejs.org (35 MB), solo para la pasarela.",
+  "The gateway is already running.": "La pasarela ya está en marcha.",
+  "Looking for Node.js…": "Buscando Node.js…",
+  "The first time, it prepares its database: a few minutes.":
+    "La primera vez prepara su base de datos: unos minutos.",
+  "The installation was cut short. Resuming it loses no settings.":
+    "La instalación se interrumpió. Reanudarla no pierde ningún ajuste.",
+  "One-time step: several hundred megabytes, a few minutes.":
+    "Paso único: varios cientos de megabytes, unos minutos.",
+  "It is off.": "Está apagada.",
+  "Key obtained and kept in the keychain.": "Clave obtenida y guardada en el llavero.",
+  "Locaryn is asking the gateway for its key, and keeps trying until it has it.":
+    "Locaryn pide la clave a la pasarela y sigue intentándolo hasta obtenerla.",
+  "The gateway is running but did not give Locaryn a key. A restart is usually enough.":
+    "La pasarela está en marcha pero no dio ninguna clave a Locaryn. Normalmente basta con reiniciarla.",
+  "None connected. Add one in the dashboard: this page will notice by itself.":
+    "Ninguno conectado. Añada uno en el panel: esta página lo detectará sola.",
+  "Reading the list…": "Leyendo la lista…",
+  "The disk holding Locaryn's data is full. Free some space, or move the data in Settings → Storage, then try again.":
+    "El disco con los datos de Locaryn está lleno. Libere espacio o mueva los datos en Ajustes → Almacenamiento y vuelva a intentarlo.",
+  "The secure connection is being intercepted by an antivirus or a corporate proxy. Allow registry.npmjs.org in that program, then try again.":
+    "Un antivirus o un proxy de empresa intercepta la conexión segura. Permita registry.npmjs.org en ese programa y vuelva a intentarlo.",
+  "The download did not complete: the connection is down, or a firewall or proxy is blocking registry.npmjs.org. Check it, then try again.":
+    "La descarga no terminó: la conexión está caída o un cortafuegos o proxy bloquea registry.npmjs.org. Compruébelo y vuelva a intentarlo.",
+  "Some gateway files are missing or do not match this Node.js. Repair the installation: your connected accounts are kept.":
+    "Faltan archivos de la pasarela o no corresponden a este Node.js. Repare la instalación: sus cuentas conectadas se conservan.",
+  "A file is held by another program, often the antivirus, or the folder refuses writes. Wait a moment, then try again.":
+    "Otro programa, a menudo el antivirus, retiene un archivo, o la carpeta no permite escribir. Espere un momento y vuelva a intentarlo.",
+  "Locaryn could not download Node.js from nodejs.org. Check the connection, firewall or proxy, then try again — or install Node.js yourself: Locaryn will find it without restarting.":
+    "Locaryn no pudo descargar Node.js de nodejs.org. Compruebe la conexión, el cortafuegos o el proxy y vuelva a intentarlo, o instale Node.js usted mismo: Locaryn lo encontrará sin reiniciar.",
+  "Sort memory now": "Ordenar la memoria ahora",
+  "Locaryn already tidies up by itself when you are not using it. This button does it right now, across all your conversations.":
+    "Locaryn ya se ordena solo cuando no lo usa. Este botón lo hace ahora, en todas sus conversaciones.",
+  "Conversations analysed": "Conversaciones analizadas",
+  "No local model is loaded. Send a message to load it, then start the sort again.":
+    "No hay ningún modelo local cargado. Envíe un mensaje para cargarlo y vuelva a iniciar el orden.",
+  "Choose, delete, open the folder": "Elegir, eliminar, abrir la carpeta",
+  "Extension marketplace": "Mercado de extensiones",
+  "Add morphs and skills": "Añadir morphs y skills",
+  "How much detail is shown. Nothing is removed in simplified mode: everything stays reachable.":
+    "Cuánto detalle se muestra. En modo simplificado no se quita nada: todo sigue accesible.",
+  "Essentials only. Catalogues and technical settings are tucked into advanced settings.":
+    "Solo lo esencial. Los catálogos y ajustes técnicos quedan en los ajustes avanzados.",
+  "Logs and reports": "Registros e informes",
+  "When something goes wrong, the logs say what happened. Your home folder, keys and tokens are masked.":
+    "Cuando algo falla, los registros dicen qué pasó. Su carpeta personal, las claves y los tokens se ocultan.",
+  "A crash, an engine that won't start or a failed conversation sends the error summary and the (masked) logs to the Locaryn team so it can be fixed faster. Never your conversations or files.":
+    "Un cierre inesperado, un motor que no arranca o una conversación fallida envía al equipo de Locaryn el resumen del error y los registros (ocultados) para corregirlo antes. Nunca sus conversaciones ni sus archivos.",
+  "Fast decisions for morphs": "Decisiones rápidas para los morphs",
+  "A small local model helps desktop and browser control choose where to click and check the result in a fraction of a second, without tying up the chat model. It installs itself with those morphs (about 1.3 GB, on your models drive).":
+    "Un pequeño modelo local ayuda al control del escritorio y del navegador a elegir dónde hacer clic y comprobar el resultado en una fracción de segundo, sin ocupar el modelo de chat. Se instala con esos morphs (unos 1,3 GB, en su disco de modelos).",
+  "Installed (CPU)": "Instalado (CPU)",
+  "Downloading the installer (uv)…": "Descargando el instalador (uv)…",
+  "Installing Python…": "Instalando Python…",
+  "Installing PyTorch (CPU)…": "Instalando PyTorch (CPU)…",
+  "Installing PyTorch (CUDA)…": "Instalando PyTorch (CUDA)…",
+  "Installing the decision model…": "Instalando el modelo de decisión…",
+  "Downloading the decision model…": "Descargando el modelo de decisión…",
+  "Image download": "Descarga de imagen",
+  "(1 failure)": "(1 error)",
+  "(Installed locally)": "(Instalado localmente)",
+  "(Installed)": "(Instalado)",
+  "(adaptive K-Quant) smartly compresses each layer according to its importance, preserving precision on critical attention.":
+    "(K-Quant adaptativo) comprime cada capa según su importancia y conserva la precisión en la atención crítica.",
+  "(no tool was called during the whole goal: the model only wrote text)":
+    "(no se llamó a ninguna herramienta en todo el objetivo: el modelo solo escribió texto)",
+  "(installed)": "(instalado)",
+  "(never requested)": "(nunca solicitada)",
+  "(empty log)": "(registro vacío)",
+  "(the tools called answered without error)": "(las herramientas llamadas respondieron sin error)",
+  "(refused)": "(rechazada)",
+  "(no message)": "(ningún mensaje)",
+  ") from GitHub. The chat engine itself is already native ARM64 and uses the Adreno GPU.":
+    ") desde GitHub. El motor de chat ya es ARM64 nativo y usa la GPU Adreno.",
+  ") does not follow the storage folder: it weighs a few megabytes and stays open while the app runs; moving it live could corrupt it.":
+    ") no sigue la carpeta de almacenamiento: pesa unos megabytes y permanece abierta mientras la app funciona; moverla en caliente podría dañarla.",
+  ") or a direct HTTP link to a file": ") o un enlace HTTP directo a un archivo",
+  ") on the model. Training is done in Python (Unsloth/PEFT) then":
+    ") en el modelo. El entrenamiento se hace en Python (Unsloth/PEFT) y luego",
+  ") use a calibration matrix to preserve as much coherence as possible while drastically reducing size.":
+    ") usan una matriz de calibración para conservar la mayor coherencia posible reduciendo mucho el tamaño.",
+  "+ Add a custom MCP connector…": "+ Añadir un conector MCP personalizado…",
+  "+ Add a project": "+ Añadir un proyecto",
+  "+ Add a variable": "+ Añadir una variable",
+  "+ Set an administrator login": "+ Definir un acceso de administrador",
+  ", Vulkan build — NVIDIA/AMD/Intel GPU). No external service to set up.":
+    ", compilación Vulkan: GPU NVIDIA/AMD/Intel). Ningún servicio externo que configurar.",
+  ", and reachable from this machine only.": ", y solo accesible desde este equipo.",
+  ", the status updates by itself.": ", el estado se actualiza solo.",
+  ", a local folder or an archive": ", una carpeta local o un archivo comprimido",
+  ", a GitHub URL (including": ", una URL de GitHub (incluido",
+  ", ÷4 VRAM), enabled with Flash Attention. Slight quality impact at very long contexts.":
+    ", ÷4 VRAM), activada con Flash Attention. Ligero impacto en la calidad con contextos muy largos.",
+  ". The format is detected automatically: Locaryn plugin, Claude Code plugin, Gemini CLI extension, OpenCode package or":
+    ". El formato se detecta automáticamente: plugin Locaryn, plugin Claude Code, extensión Gemini CLI, paquete OpenCode o",
+  ". Models never ship with the app: you download them, and each keeps its own license.":
+    ". Los modelos nunca vienen con la app: usted los descarga y cada uno conserva su licencia.",
+  ". Nothing runs until you have reviewed and approved it.":
+    ". No se ejecuta nada hasta que lo haya revisado y aprobado.",
+  ". Without compression, the model would no longer see the beginning of the thread.":
+    ". Sin compresión, el modelo ya no vería el principio del hilo.",
+  "0 layers on the GPU": "0 capas en la GPU",
+  "1 server will be added.": "Se añadirá 1 servidor.",
+  "412 stars": "412 estrellas",
+  "NO EXTENSION": "NINGUNA EXTENSIÓN",
+  "Speed up generation with a small draft model.":
+    "Acelera la generación con un pequeño modelo borrador.",
+  "On: every model becomes runnable — models too heavy for this PC run locally through AirLLM (layer by layer, e.g. Kimi K3 on a 4 GB VRAM GPU).":
+    "Activado: todo modelo se puede ejecutar; los demasiado pesados para este PC funcionan en local con AirLLM (capa por capa, p. ej. Kimi K3 con una GPU de 4 GB de VRAM).",
+  "Enable the app's Beta update channel": "Activar el canal de actualizaciones beta de la app",
+  "Enable safeguards": "Activar las salvaguardas",
+  "Connection address (Mobile / Web)": "Dirección de conexión (móvil / web)",
+  "Server address (e.g. https://192.168.1.50:7474)":
+    "Dirección del servidor (p. ej. https://192.168.1.50:7474)",
+  "Show Beta Morphs in the catalog": "Mostrar morphs beta en el catálogo",
+  "Only show NSFW / known unguarded models":
+    "Mostrar solo modelos NSFW o sin protecciones declarados",
+  "Only show models trainable via Fine-Tuning / LoRA":
+    "Mostrar solo modelos entrenables con Fine-Tuning / LoRA",
+  "AirLLM — Big models on a small GPU": "AirLLM: modelos grandes en una GPU pequeña",
+  "Add from a repository": "Añadir desde un repositorio",
+  "Add an MCP connector": "Añadir un conector MCP",
+  "Adding/removing takes effect on the next server start (model change or first message).":
+    "Añadir o quitar tiene efecto en el próximo arranque del servidor (cambio de modelo o primer mensaje).",
+  "Add what one needs to know to work on it.": "Añada lo que hay que saber para trabajar en él.",
+  "Adjust your hardware to find the models usable on your computer.":
+    "Ajuste su hardware para encontrar los modelos que puede usar en su equipo.",
+  "Analyzing source…": "Analizando la fuente…",
+  "Precise type analysis and autocompletion for the project's code.":
+    "Análisis de tipos preciso y autocompletado del código del proyecto.",
+  "Scanning the PC… each model's compatibility will show automatically.":
+    "Analizando el PC… la compatibilidad de cada modelo aparecerá sola.",
+  "Visual analysis and multimodal image understanding.":
+    "Análisis visual y comprensión de imágenes multimodal.",
+  "Analyze existing code": "Analizar el código existente",
+  "Cancel (": "Cancelar (",
+  "Cancel the current download": "Cancelar la descarga en curso",
+  "Device refused. Its code is no longer valid: show a new QR to start again.":
+    "Dispositivo rechazado. Su código ya no vale: muestre un QR nuevo para empezar de nuevo.",
+  "Tool calls that failed:": "Llamadas a herramientas con error:",
+  "Applies LoRA adapters (files": "Aplica adaptadores LoRA (archivos",
+  "Apply the change": "Aplicar el cambio",
+  "Apply the recommended models filter (": "Aplicar el filtro de modelos recomendados (",
+  "47B-parameter MoE architecture (8 experts) running layer by layer on 4 GB of VRAM.":
+    "Arquitectura MoE de 47B parámetros (8 expertos) ejecutada capa por capa en 4 GB de VRAM.",
+  "Archiving removes the project from the list; its conversations stay on disk and nothing is deleted.":
+    "Archivar quita el proyecto de la lista; sus conversaciones siguen en el disco y no se borra nada.",
+  "Archive “": "Archivar «",
+  "Stopped.": "Detenido.",
+  "No cached catalog. Click “Refresh” to read the Claude Code marketplaces, the Gemini CLI index and the OpenCode plugins published on npm. MCP servers are listed under “Connectors & MCP”.":
+    "No hay catálogo en caché. Pulse «Actualizar» para leer los marketplaces de Claude Code, el índice de Gemini CLI y los plugins de OpenCode publicados en npm. Los servidores MCP están en «Conectores y MCP».",
+  "No certificate": "Sin certificado",
+  "No standard weight file was found. This repository looks like a multi-file package (a TTS model for instance). Installing the whole repository will also download its configuration files.":
+    "No se encontró ningún archivo de pesos estándar. Este repositorio parece un paquete de varios archivos (un modelo TTS, por ejemplo). Instalar el repositorio completo descargará también sus archivos de configuración.",
+  "No batch yet — no real submission is wired yet.":
+    "Ningún lote aún: todavía no hay envío real conectado.",
+  "No TTS model detected. Install one from the Marketplace to choose it.":
+    "No se detecta ningún modelo TTS. Instale uno desde el Marketplace para elegirlo.",
+  "No image model detected. Install a diffusion checkpoint from the Image generation extension to choose it.":
+    "No se detecta ningún modelo de imagen. Instale un checkpoint de difusión desde la extensión de generación de imágenes para elegirlo.",
+  "No model installed locally": "Ningún modelo instalado en local",
+  "No local model currently installed:": "No hay ningún modelo local instalado:",
+  "No model matches your search": "Ningún modelo coincide con su búsqueda",
+  "No package of this family matches the selected filter.":
+    "Ningún paquete de esta familia coincide con el filtro elegido.",
+  "No project. Add one from the sidebar to configure its permissions.":
+    "Ningún proyecto. Añada uno desde la barra lateral para configurar sus permisos.",
+  "No skill indexed for this core.": "Ninguna skill indexada para este núcleo.",
+  "No archive matches “": "Ningún archivo comprimido coincide con «",
+  "No archive to search yet.": "Aún no hay archivos que buscar.",
+  "No key to paste. Open it to start it and choose a model.":
+    "No hay que pegar ninguna clave. Ábralo para iniciarlo y elegir un modelo.",
+  "No launch command declared: start the core yourself, Locaryn will then connect to it.":
+    "No se declara ninguna orden de arranque: inicie el núcleo usted mismo y Locaryn se conectará.",
+  "No conversation matches your search.": "Ninguna conversación coincide con su búsqueda.",
+  "No open conversation. Send a first message: it gets created, and its permissions are set here. New conversations start with the setting from Settings → Account.":
+    "Ninguna conversación abierta. Envíe un primer mensaje: se crea y sus permisos se ajustan aquí. Las nuevas conversaciones parten del ajuste de Ajustes → Cuenta.",
+  "No exception: this conversation follows the project's setting, or the one for new conversations.":
+    "Sin excepción: esta conversación sigue el ajuste del proyecto, o el de las nuevas conversaciones.",
+  "No installed extension claims these weights. They take up space without being used.":
+    "Ninguna extensión instalada usa estos pesos. Ocupan espacio sin usarse.",
+  "No extension, plugin or core installed. Open “Discover” to browse catalogs, or install a package from a repository.":
+    "No hay extensiones, plugins ni núcleos instalados. Abra «Descubrir» para recorrer los catálogos o instale un paquete desde un repositorio.",
+  "No figure. Write one: a name, and what the model should do.":
+    "Ninguna figura. Escriba una: un nombre y lo que el modelo debe hacer.",
+  "None yet.": "Ninguno por ahora.",
+  "No saved source — cannot update.": "No hay fuente guardada: no se puede actualizar.",
+  "GitLab OAuth authentication for OpenCode.": "Autenticación OAuth de GitLab para OpenCode.",
+  "Automatic — first installed TTS model": "Automático: primer modelo TTS instalado",
+  "Automatic — first installed diffusion model": "Automático: primer modelo de difusión instalado",
+  "Lets the agent search online for project documentation.":
+    "Permite al agente buscar en línea la documentación del proyecto.",
+  "Allow system notifications": "Permitir las notificaciones del sistema",
+  "Progress in the taskbar": "Progreso en la barra de tareas",
+  "Custom avatar": "Avatar personalizado",
+  "Memory bandwidth cannot be measured in demo, 48 GB/s assumed.":
+    "El ancho de banda de memoria no se puede medir en la demo; se suponen 48 GB/s.",
+  "Toggle the AirLLM engine: models too heavy for this PC become runnable locally (layers loaded one at a time, a 4 GB VRAM GPU is enough)":
+    "Activar el motor AirLLM: los modelos demasiado pesados para este PC se pueden ejecutar en local (capas cargadas una a una, basta una GPU con 4 GB de VRAM)",
+  "PostgreSQL or MySQL database": "Base de datos PostgreSQL o MySQL",
+  "This is the core: what the model receives before each conversation of this figure. Write what it must do, and above all what it must not do — a negative instruction holds better than a requested tone.":
+    "Es la base: lo que el modelo recibe antes de cada conversación de esta figura. Escriba lo que debe hacer y, sobre todo, lo que no: una consigna negativa funciona mejor que un tono pedido.",
+  "This is the setting for this project's conversations, unless one of them has an exception.":
+    "Es el ajuste de las conversaciones de este proyecto, salvo que una tenga una excepción.",
+  "This is a project decision, not a preference.":
+    "Es una decisión de proyecto, no una preferencia.",
+  CONVERSATIONS: "CONVERSACIONES",
+  "4/8-bit cache to extend the context for the same VRAM.":
+    "Caché de 4/8 bits para ampliar el contexto con la misma VRAM.",
+  "Q8 cache (÷2 VRAM, no visible loss)": "Caché Q8 (÷2 VRAM, sin pérdida visible)",
+  "Computes attention in blocks: less memory, faster on long contexts. Required to compress the cache. Keep it on.":
+    "Calcula la atención por bloques: menos memoria y más rapidez en contextos largos. Necesario para comprimir la caché. Déjelo activado.",
+  "Computes the refusal direction vector of an **already installed** model and applies an orthogonal projection to neutralize filters.":
+    "Calcula el vector de dirección de rechazo de un modelo **ya instalado** y aplica una proyección ortogonal para neutralizar los filtros.",
+  "Beta update channel (Testers)": "Canal de actualizaciones beta (probadores)",
+  "Capabilities:": "Capacidades:",
+  "Connector catalog": "Catálogo de conectores",
+  "This LoRA/embedding is classified NSFW / unguarded. I take responsibility for its use.":
+    "Esta LoRA/embedding está clasificada como NSFW o sin protecciones. Asumo la responsabilidad de su uso.",
+  "This connector is stopped: its tool list comes from it, start it to see the list.":
+    "Este conector está detenido: su lista de herramientas viene de él; inícielo para verla.",
+  "This model is currently unlocked (no filter or censorship)":
+    "Este modelo está desbloqueado (sin filtro ni censura)",
+  "This model is classified NSFW / unguarded. Accept responsibility before downloading. [demo]":
+    "Este modelo está clasificado como NSFW o sin protecciones. Acepte la responsabilidad antes de descargarlo. [demo]",
+  "This model is too heavy for this PC's hardware (":
+    "Este modelo es demasiado pesado para el hardware de este PC (",
+  "This name and your avatar are kept on this machine and restored at next startup.":
+    "Este nombre y su avatar se guardan en este equipo y se recuperan en el próximo arranque.",
+  "This name prefixes the tools the model sees: letters, digits, “-” and “_” only.":
+    "Este nombre precede a las herramientas que ve el modelo: solo letras, cifras, «-» y «_».",
+  "What Locaryn interrupts you for": "Motivos por los que Locaryn le interrumpe",
+  "What to know to work here": "Lo que hay que saber para trabajar aquí",
+  "What Locaryn can apply to a model locally, and what needs a separate training stack. Nothing is simulated here.":
+    "Lo que Locaryn puede aplicar a un modelo en local y lo que requiere otra pila de entrenamiento. Aquí no se simula nada.",
+  "What Locaryn remembers about you": "Lo que Locaryn recuerda de usted",
+  "What the model may do in each new chat. Conversations already open keep theirs, and each stays editable from its settings panel.":
+    "Lo que el modelo puede hacer en cada conversación nueva. Las ya abiertas conservan lo suyo, y cada una se cambia desde su panel.",
+  "What the model keeps in mind: messages, files read, tools. Auto = all the video memory the model leaves free. Larger = more VRAM; if it runs short, layers move to the CPU and everything slows down.":
+    "Lo que el modelo tiene en mente: mensajes, archivos leídos, herramientas. Auto = toda la memoria de vídeo que el modelo deje libre. Más grande = más VRAM; si falta, las capas pasan a la CPU y todo va más lento.",
+  "What the model can do": "Lo que el modelo sabe hacer",
+  "What the model can do in new chats": "Lo que el modelo puede hacer en conversaciones nuevas",
+  "This text opens every conversation — except ephemeral ones, which always start from scratch.":
+    "Este texto abre todas las conversaciones, salvo las efímeras, que siempre parten de cero.",
+  "The one of the received message": "El del mensaje recibido",
+  "The one already loaded — the conversation's model":
+    "El ya cargado: el modelo de la conversación",
+  "Some servers only accept machines they authorized themselves. The “.pem” file from your administrator is installed here.":
+    "Algunos servidores solo aceptan equipos que ellos autorizaron. El archivo «.pem» de su administrador se instala aquí.",
+  "This space gathers your identity, your account settings and your archived conversations. No online account is needed to use Locaryn.":
+    "Aquí se reúnen su identidad, los ajustes de su cuenta y sus conversaciones archivadas. Locaryn no requiere cuenta en línea.",
+  "This login (username and password) will be required to connect from the mobile app or the web interface.":
+    "Este acceso (usuario y contraseña) se pedirá para conectarse desde la app móvil o la interfaz web.",
+  "This architecture is not yet supported by AirLLM (Llama, Mistral, Qwen2…)":
+    "AirLLM aún no admite esta arquitectura (Llama, Mistral, Qwen2…)",
+  "This extension declares its own pairing: its QR does not go through the native segments of the right panel.":
+    "Esta extensión declara su propio emparejamiento: su QR no pasa por las secciones nativas del panel derecho.",
+  "This extension declares no editable MCP connector.":
+    "Esta extensión no declara ningún conector MCP modificable.",
+  "This extension declares no setting. Nothing to configure here.":
+    "Esta extensión no declara ningún ajuste. Nada que configurar aquí.",
+  "This figure reads what the service remembers about you":
+    "Esta figura lee lo que el servicio recuerda de usted",
+  "This machine is ARM64: the x64 version runs under emulation, more slowly. Install the Windows ARM64 version (":
+    "Este equipo es ARM64: la versión x64 funciona emulada, más lenta. Instale la versión Windows ARM64 (",
+  "Changes the language of the app's texts. Model names, brands and technical terms stay unchanged.":
+    "Cambia el idioma de los textos de la app. Los nombres de modelos, marcas y términos técnicos no cambian.",
+  "Changing the scope requires the Locaryn app, not the browser.":
+    "Para cambiar el alcance hace falta la app Locaryn, no el navegador.",
+  "Loading the model into memory…": "Cargando el modelo en memoria…",
+  "Load .gguf files and tune their strength live, without restart.":
+    "Cargue archivos .gguf y ajuste su intensidad en vivo, sin reiniciar.",
+  "Path to the draft model (e.g. models/gemma-2b.gguf)":
+    "Ruta del modelo borrador (p. ej. models/gemma-2b.gguf)",
+  "Search HuggingFace Hub": "Buscar en HuggingFace Hub",
+  "Choose the precision (Q4/Q5/Q6/Q8) when downloading from the marketplace.":
+    "Elija la precisión (Q4/Q5/Q6/Q8) al descargar desde el marketplace.",
+  "Choose the model to install": "Elija el modelo que instalar",
+  "Memory half full": "Memoria a la mitad",
+  "Nothing to summarize yet": "Aún no hay nada que resumir",
+  "Choose here the models used by Locaryn's secondary tasks. The conversation model stays configurable from the chat.":
+    "Elija aquí los modelos de las tareas secundarias de Locaryn. El de conversación se sigue configurando desde el chat.",
+  "Choose a PNG, JPG, WEBP or BMP image. Locaryn keeps a local copy, even if the original is moved.":
+    "Elija una imagen PNG, JPG, WEBP o BMP. Locaryn conserva una copia local, aunque mueva el original.",
+  "Click to reuse the details of a past connection. “Forget” also erases the remembered password, if any.":
+    "Pulse para reutilizar los datos de una conexión anterior. «Olvidar» borra también la contraseña guardada, si la hay.",
+  "API key (my.telegram.org)": "Clave de API (my.telegram.org)",
+  "Key saved. Open to choose a model.": "Clave guardada. Ábralo para elegir un modelo.",
+  "Key obtained": "Clave obtenida",
+  "Tick the connectors this project may access during chat sessions.":
+    "Marque los conectores a los que este proyecto puede acceder en el chat.",
+  "Confirmation code — enter it on the phone":
+    "Código de confirmación: introdúzcalo en el teléfono",
+  "How much the model should think before answering":
+    "Cuánto debe pensar el modelo antes de responder",
+  "Commands for the git commit flow.": "Órdenes para el flujo de commits de git.",
+  "Understand the suffixes (_K_M, _0, IQ, Q6_K vs Q8_0) ▼":
+    "Entender los sufijos (_K_M, _0, IQ, Q6_K vs Q8_0) ▼",
+  "Compress now? Older exchanges become a concise summary, the latest stay intact.":
+    "¿Comprimir ahora? Los intercambios antiguos pasan a un resumen conciso; los últimos quedan intactos.",
+  "Conversation compression": "Compresión de la conversación",
+  "KV cache compression": "Compresión de la caché KV",
+  "Account linked to a Locaryn server.": "Cuenta vinculada a un servidor Locaryn.",
+  "Sub-agent report": "Informe de subagente",
+  "Account ·": "Cuenta ·",
+  "General setup of your profile, your Morphs, your skills and the inference engine.":
+    "Configuración general de su perfil, sus morphs, sus skills y el motor de inferencia.",
+  "Configure how the model runs on your machine": "Configure cómo funciona el modelo en su equipo",
+  "Configured (": "Configurados (",
+  "Confirm password": "Confirmar la contraseña",
+  "Connect this app to a remote AI server or supercomputer (e.g. DGX Spark).":
+    "Conecte esta app a un servidor de IA remoto o supercomputadora (p. ej. DGX Spark).",
+  "Connection from": "Conexión desde",
+  "SSH connections, databases and MCP servers": "Conexiones SSH, bases de datos y servidores MCP",
+  "Recommended for your card": "Recomendado para su tarjeta",
+  "Context = remaining video memory (at least 8K)":
+    "Contexto = memoria de vídeo restante (mínimo 8K)",
+  "Home Assistant control: states, scenes, automations.":
+    "Control de Home Assistant: estados, escenas, automatizaciones.",
+  "Local conversation": "Conversación local",
+  "Conversations (": "Conversaciones (",
+  "Free conversations": "Conversaciones libres",
+  "Filed conversations": "Conversaciones archivadas",
+  "Layers offloaded to the GPU": "Capas descargadas en la GPU",
+  "Create login": "Crear el acceso",
+  "Create the login and start the server": "Crear el acceso e iniciar el servidor",
+  "Create, read or edit an Excel workbook.": "Crear, leer o editar un libro de Excel.",
+  "Create, read or edit a Word document (.docx).":
+    "Crear, leer o editar un documento Word (.docx).",
+  "Create, read or edit a PowerPoint presentation.":
+    "Crear, leer o editar una presentación de PowerPoint.",
+  "CPU cores": "Núcleos de CPU",
+  "From the Locaryn app on the phone, “Scan a QR code” button — not with the camera app, which cannot read it. The code carries this machine's address and fingerprint; the confirmation code only shows here once the phone has reached this server.":
+    "Desde la app Locaryn en el teléfono, botón «Escanear un código QR», no con la cámara, que no sabe leerlo. El código lleva la dirección y la huella de este equipo; el código de confirmación solo aparece aquí cuando el teléfono ha llegado al servidor.",
+  "Available in the app": "Disponible en la app",
+  "Available in the desktop app.": "Disponible en la app de escritorio.",
+  "Up-to-date library documentation, served as a remote MCP.":
+    "Documentación actualizada de bibliotecas, servida como MCP remoto.",
+  "Indexed documents used automatically in this project's conversations.":
+    "Documentos indexados que se usan automáticamente en las conversaciones del proyecto.",
+  "Unticked, no banner is sent. The app's notification center keeps recording everything.":
+    "Sin marcar, no se envía ningún aviso. El centro de notificaciones de la app sigue registrándolo todo.",
+  "Unticked, the assistant answers everything with no limit or escalation.":
+    "Sin marcar, el asistente responde a todo sin límite ni escalada.",
+  "Unticked, it works apart: it knows nothing of your preferences or projects, and answers only from its instructions.":
+    "Sin marcar, trabaja aparte: no sabe nada de sus preferencias ni proyectos y responde solo desde sus instrucciones.",
+  "Speculative Decoding": "Decodificación especulativa",
+  "Discovered automatically on the HuggingFace Hub":
+    "Descubierto automáticamente en HuggingFace Hub",
+  "Describe what to change in the field below, or open a note to fix it directly.":
+    "Describa qué cambiar en el campo de abajo, o abra una nota para corregirla directamente.",
+  "Describe freely how the assistant should behave.":
+    "Describa libremente cómo debe comportarse el asistente.",
+  "Set a login": "Definir un acceso",
+  "Starts the server that exposes Locaryn's features — models, conversations and tools — to authorized devices on your network (mobile app, web interface).":
+    "Inicia el servidor que expone las funciones de Locaryn (modelos, conversaciones y herramientas) a los dispositivos autorizados de su red (app móvil, interfaz web).",
+  "Start an ephemeral conversation (nothing will be kept)":
+    "Iniciar una conversación efímera (no se conservará nada)",
+  "Off: the model receives every tool of the active connectors and knows what it has. On: when tools weigh too much in its window, their descriptions are shortened and those unrelated to the request are set aside — useful for small models. In every case, tools bigger than the window itself are trimmed, and the app says so. To remove a specific tool, use “Configure” on its connector.":
+    "Desactivado: el modelo recibe todas las herramientas de los conectores activos y sabe lo que tiene. Activado: cuando pesan demasiado en su ventana, se acortan sus descripciones y se apartan las ajenas a la petición, útil para modelos pequeños. En todos los casos se recortan las herramientas mayores que la ventana, y la app lo dice. Para quitar una concreta, use «Configurar» en su conector.",
+  Detail: "Detalle",
+  "Decides what the agent can do on its own in this project (read, write, run).":
+    "Determina lo que el agente puede hacer solo en este proyecto (leer, escribir, ejecutar).",
+  "Clear search": "Borrar la búsqueda",
+  "Model location, disk space, cleanup": "Ubicación de los modelos, espacio en disco, limpieza",
+  "Waiting for the scan…": "Esperando el análisis…",
+  "In risky mode, no load is refused. A model too big for memory will make the system swap to disk: severe slowdown, and the app may be killed for lack of memory.":
+    "En modo arriesgado no se rechaza ninguna carga. Un modelo demasiado grande para la memoria hará que el sistema pagine en disco: gran lentitud y la app puede cerrarse por falta de memoria.",
+  "Save and start": "Guardar e iniciar",
+  "Save MCP connectors": "Guardar los conectores MCP",
+  "Save project settings": "Guardar los ajustes del proyecto",
+  "Save as": "Guardar como",
+  "Train LoRA adapters or neutralize refusal filters on your installed local models.":
+    "Entrene adaptadores LoRA o neutralice filtros de rechazo en sus modelos locales instalados.",
+  "AirLLM estimate on this PC — real speed depends on VRAM / RAM / disk":
+    "Estimación AirLLM en este PC: la velocidad real depende de VRAM / RAM / disco",
+  "Everything (demo)": "Todo (demo)",
+  "Exception set on this conversation; other chats are unchanged.":
+    "Excepción puesta en esta conversación; las demás no cambian.",
+  "Experts of the first N layers on the CPU (-ncmoe N)":
+    "Expertos de las N primeras capas en la CPU (-ncmoe N)",
+  "Expired: show a new QR.": "Caducado: muestre un QR nuevo.",
+  "Demo extension": "Extensión de demostración",
+  "Extensions and connectors allowed for this project":
+    "Extensiones y conectores permitidos en este proyecto",
+  "Runs Luau code in Studio.": "Ejecuta código Luau en Studio.",
+  "Run models bigger than the available VRAM.":
+    "Ejecutar modelos más grandes que la VRAM disponible.",
+  "Have a more powerful PC on your network compute the model, keeping everything else here.":
+    "Que un PC más potente de su red calcule el modelo y aquí quede todo lo demás.",
+  "Meta's multimodal MoE family (text + image). Scout (109B/17B active) and Maverick (400B/17B active).":
+    "Familia MoE multimodal de Meta (texto + imagen). Scout (109B/17B activos) y Maverick (400B/17B activos).",
+  "Multilingual flagship family (119+ languages), hybrid thinking mode, dense and MoE. Apache 2.0.":
+    "Familia insignia multilingüe (más de 119 idiomas), modo de razonamiento híbrido, densos y MoE. Apache 2.0.",
+  "Latest-generation multimodal family (text, image, audio). Unified encoder-free architecture with native function calling.":
+    "Familia multimodal de última generación (texto, imagen, audio). Arquitectura unificada sin codificador con llamada nativa a funciones.",
+  "Close the alert": "Cerrar el aviso",
+  "Closing the window puts it in the notification area and keeps the service running. Use":
+    "Cerrar la ventana la deja en el área de notificaciones y el servicio sigue funcionando. Use",
+  "Close project settings": "Cerrar los ajustes del proyecto",
+  "Batch file in JSONL format (1 request per line with custom_id):":
+    "Archivo de lote en formato JSONL (1 petición por línea con custom_id):",
+  "Session file": "Archivo de sesión",
+  "Meta's 70B flagship runnable locally on a modest machine through AirLLM layer streaming.":
+    "El modelo insignia 70B de Meta, ejecutable en local en un equipo modesto gracias al streaming de capas de AirLLM.",
+  "Maximum smoothness": "Fluidez máxima",
+  "Keeps a MoE model's experts (GLM, Qwen3-MoE, DeepSeek) in RAM and attention on the GPU. Runs huge models on a small card, much faster than SSD streaming.":
+    "Mantiene los expertos de un modelo MoE (GLM, Qwen3-MoE, DeepSeek) en RAM y la atención en la GPU. Ejecuta modelos enormes en una tarjeta pequeña, mucho más rápido que el streaming desde SSD.",
+  "Keeps a small VRAM reserve; accepts part of the model going through RAM if it has room.":
+    "Guarda una pequeña reserva de VRAM; acepta que parte del modelo pase por la RAM si cabe.",
+  "GB. Needs a memory upgrade.": "GB. Requiere ampliar la memoria.",
+  "Quantization selection guide": "Guía para elegir la cuantización",
+  "High fidelity (Q5/Q6/Q8)": "Alta fidelidad (Q5/Q6/Q8)",
+  "Batch history": "Historial de lotes",
+  "Out of this engine's reach": "Fuera del alcance de este motor",
+  "Hybrid Mamba2-Transformer MoE (31.6B total, ~3.6B active) for 1M-token agentic workflows.":
+    "MoE híbrido Mamba2-Transformer (31,6B en total, ~3,6B activos) para flujos de agentes de 1M de tokens.",
+  "Host / IP": "Host / IP",
+  "Login on the other PC": "Acceso en el otro PC",
+  "It names conversations after their topic, so a list reads well. By default, it is the model already loaded. With “None”, the title stays the first sentence.":
+    "Nombra las conversaciones por su tema para que la lista se lea bien. Por defecto es el modelo ya cargado. Con «Ninguno», el título sigue siendo la primera frase.",
+  "Enlarged image": "Imagen ampliada",
+  "Import ZIP…": "Importar ZIP…",
+  "Import a Morph or a Skill directly from a ZIP archive":
+    "Importar un morph o una skill directamente desde un archivo ZIP",
+  "Off: only models that fit this PC are offered for local download.":
+    "Desactivado: solo se ofrecen para descarga local los modelos que caben en este PC.",
+  "Index documents (RAG)": "Indexar documentos (RAG)",
+  "Say what to change or delete…": "Indique qué cambiar o borrar…",
+  "Install models from the Marketplace": "Instale modelos desde el Marketplace",
+  "Install the runtime": "Instalar el runtime",
+  "Install on this device": "Instalar en este equipo",
+  "Installing on this device requires the desktop app.":
+    "Instalar en este equipo requiere la app de escritorio.",
+  "Install a Morph, a Skill or a Core from a repository, a folder or an archive":
+    "Instale un morph, una skill o un núcleo desde un repositorio, una carpeta o un archivo",
+  "Install an extension (repository, folder or ZIP)":
+    "Instalar una extensión (repositorio, carpeta o ZIP)",
+  "Live strength (server running — no restart):":
+    "Intensidad en vivo (servidor activo, sin reinicio):",
+  "I accept the waiver and confirm I use this option for lawful cybersecurity.":
+    "Acepto la renuncia y confirmo que uso esta opción para ciberseguridad legal.",
+  "MCP connectors JSON": "JSON de conectores MCP",
+  "I certify I use this feature within a lawful research or authorized pentest framework.":
+    "Certifico que uso esta función en un marco legal de investigación o pentest autorizado.",
+  "I will note this format in the project context. Depending on your choice, it will follow the project, your account, or stay on this computer.":
+    "Anotaré este formato en el contexto del proyecto. Según su elección, seguirá al proyecto, a su cuenta o quedará en este equipo.",
+  "Tokens read at once when the model reads your message, the history and the tools. Larger = faster reading of long requests, a bit more VRAM. Does not change how fast it writes.":
+    "Tokens leídos de una vez cuando el modelo lee su mensaje, el historial y las herramientas. Más = lectura más rápida de peticiones largas, algo más de VRAM. No cambia la velocidad de escritura.",
+  "Training logs": "Registros de entrenamiento",
+  "The AI agent will be strictly forbidden to access, read or modify files matching these patterns.":
+    "El agente de IA tendrá estrictamente prohibido acceder, leer o modificar archivos que coincidan con estos patrones.",
+  "The app icon carries a progress bar: the only way to follow a download without reopening the window. Independent of banners.":
+    "El icono de la app muestra una barra de progreso: la única forma de seguir una descarga sin reabrir la ventana. Independiente de los avisos.",
+  "Refusal-constraint obliteration is meant **exclusively for supervised infrastructure pentesting and cybersecurity research**.":
+    "La obliteración de restricciones de rechazo está destinada **exclusivamente a pentest de infraestructura supervisado e investigación en ciberseguridad**.",
+  "The key is empty.": "La clave está vacía.",
+  "The window is smaller than the conversation": "La ventana es más pequeña que la conversación",
+  "The conversation's memory, in VRAM. Q8 halves it with no visible loss: twice the context on the same card. Q4 divides it by four, with a bit less precision on long exchanges. Writing speed barely changes.":
+    "La memoria de la conversación, en VRAM. Q8 la reduce a la mitad sin pérdida visible: el doble de contexto en la misma tarjeta. Q4 la divide por cuatro, con algo menos de precisión en intercambios largos. La velocidad de escritura casi no cambia.",
+  "Memory is empty.": "La memoria está vacía.",
+  "Free memory is checked before each load, and the engine keeps the chosen reserve free when it sizes the context. A model that doesn't respect it is not loaded: a window explains why.":
+    "La memoria libre se comprueba antes de cada carga y el motor mantiene libre la reserva elegida al dimensionar el contexto. Un modelo que no la respete no se carga: una ventana explica por qué.",
+  "The gateway on your machine": "La pasarela en su equipo",
+  "Quantization compresses the model so it runs smoothly locally without saturating your RAM or graphics card (VRAM).":
+    "La cuantización comprime el modelo para que funcione con fluidez en local sin saturar la RAM ni la tarjeta gráfica (VRAM).",
+  "Real submission to a provider is not implemented yet.":
+    "El envío real a un proveedor aún no está implementado.",
+  "Start obliteration": "Iniciar la obliteración",
+  "Interface language": "Idioma de la interfaz",
+  "Answer language": "Idioma de las respuestas",
+  "The button checks whether a newer version exists on GitHub.":
+    "El botón comprueba si hay una versión más reciente en GitHub.",
+  "The catalog updates automatically every hour": "El catálogo se actualiza solo cada hora",
+  "The certificate is generated by this machine, so client devices will show a warning on first contact. That's expected: this fingerprint lets them check they are really talking to":
+    "El certificado lo genera este equipo, así que los dispositivos cliente mostrarán un aviso en el primer contacto. Es normal: esta huella les permite comprobar que hablan de verdad con",
+  "Changing the level from the interface comes with the approval log; tool requests stay confirmed case by case until then.":
+    "El cambio de nivel desde la interfaz llega con el registro de autorizaciones; hasta entonces las herramientas se confirman caso por caso.",
+  "The load does not respect the caution chosen in Settings → Performance. Pick a lighter version of the model, a shorter context, or a less strict caution level.":
+    "La carga no respeta la prudencia elegida en Ajustes → Rendimiento. Elija una versión más ligera del modelo, un contexto más corto o una prudencia menos estricta.",
+  "The full thread is in the Tasks tab": "El hilo completo está en la pestaña Tareas",
+  "The model was unloaded from memory after a long inactivity.":
+    "El modelo se descargó de la memoria tras una larga inactividad.",
+  "The 32B code model specialized in long-horizon software development.":
+    "El modelo de código 32B especializado en desarrollo de software de largo alcance.",
+  "The model must fit entirely in VRAM while leaving the reserve below free. Otherwise, it is not loaded.":
+    "El modelo debe caber entero en la VRAM dejando libre la reserva de abajo. Si no, no se carga.",
+  "The model only sees and calls the ticked tools. Untick those it must not use, for example those that delete or overwrite.":
+    "El modelo solo ve y llama las herramientas marcadas. Desmarque las que no deba usar, por ejemplo las que borran o sobrescriben.",
+  "The model answers": "El modelo responde",
+  "The model used automatically by speech synthesis when no voice is chosen in the Studio. The choice stays editable for a one-off generation.":
+    "El modelo que usa la síntesis de voz cuando no se elige voz en el Studio. Se puede cambiar en una generación puntual.",
+  "The default model for image generation and editing (text to image, chat illustrations, Studio).":
+    "El modelo por defecto para generar y editar imágenes (de texto a imagen, ilustraciones del chat, Studio).",
+  "The password is generated on the gateway's first start.":
+    "La contraseña se genera en el primer arranque de la pasarela.",
+  "The chosen engine computes the answers. The built-in runtime loads GGUF; an extension can bring another one, with its own weight formats. Only one is active at a time.":
+    "El motor elegido calcula las respuestas. El runtime integrado carga GGUF; una extensión puede aportar otro, con sus propios formatos de pesos. Solo uno está activo a la vez.",
+  "The local chat engine does not load this repository. Kept here so you can free the disk space.":
+    "El motor de chat local no carga este repositorio. Se conserva aquí para que pueda liberar el espacio.",
+  "The single engine that runs your GGUF models locally. Locaryn downloads it and keeps it up to date (":
+    "El motor único que ejecuta sus modelos GGUF en local. Locaryn lo descarga y lo mantiene al día (",
+  "The name is the one the device gives itself. If it isn't yours, refuse.":
+    "El nombre es el que el dispositivo se da a sí mismo. Si no es el suyo, recházelo.",
+  "The core decides this conversation's memory, skills and provider. You can change your mind with each new conversation — the Locaryn core is never replaced.":
+    "El núcleo decide la memoria, las skills y el proveedor de esta conversación. Puede cambiar de idea en cada nueva: el núcleo Locaryn nunca se reemplaza.",
+  "The native core: your Locaryn providers, your rules, your tools.":
+    "El núcleo nativo: sus proveedores Locaryn, sus reglas, sus herramientas.",
+  "The most powerful 72B Qwen 2.5 model, runnable locally with ~4 GB of VRAM.":
+    "El modelo Qwen 2.5 de 72B más potente, ejecutable en local con ~4 GB de VRAM.",
+  "The safest is to use the same model as last time — or a model with a larger context. And if the context setting went down, raising it is enough: changing models is not required.":
+    "Lo más seguro es usar el mismo modelo que la última vez, o uno con contexto mayor. Y si bajó el ajuste de contexto, basta con subirlo: no hace falta cambiar de modelo.",
+  "The obliteration script directly modifies the model's activation tensors to remove answer blocking. This tool is meant **exclusively for cybersecurity research, penetration testing (supervised pentesting) and LLM robustness audits**.":
+    "El script de obliteración modifica directamente los tensores de activación del modelo para quitar el bloqueo de respuestas. Esta herramienta está destinada **exclusivamente a investigación en ciberseguridad, pruebas de penetración (pentest supervisado) y auditorías de robustez de LLM**.",
+  "The server this machine is connected to uses this extension, and it acts on each machine: it needs to run on this one to take care of it.":
+    "El servidor al que está conectado este equipo usa esta extensión y actúa en cada máquina: debe funcionar en esta para ocuparse de ella.",
+  "Reading the available models and what your PC can run. Your installed models stay usable meanwhile.":
+    "Leyendo los modelos disponibles y lo que su PC puede ejecutar. Sus modelos instalados siguen utilizables mientras tanto.",
+  "Calendar reading and management.": "Lectura y gestión de calendarios.",
+  The: "El",
+  "Both models at once:": "Dos modelos a la vez:",
+  "Extensions (Image, Music, Video, 3D, Voice, etc.) dynamically add their own tabs and interfaces.":
+    "Las extensiones (imagen, música, vídeo, 3D, voz, etc.) añaden dinámicamente sus propias pestañas e interfaces.",
+  "Active extensions add their own tools and multimodal interfaces.":
+    "Las extensiones activas añaden sus herramientas e interfaces multimodales.",
+  "Claude Code marketplaces are repositories containing":
+    "Los marketplaces de Claude Code son repositorios que contienen",
+  "Changes apply at the next engine restart (new session or model reload).":
+    "Los cambios se aplican en el próximo arranque del motor (nueva sesión o recarga del modelo).",
+  "Execution engines adapt automatically to installed plugins and extensions. Each modality (image, video, voice, music, 3D, LLM) has its dedicated engine.":
+    "Los motores de ejecución se adaptan solos a los plugins y extensiones instalados. Cada modalidad (imagen, vídeo, voz, música, 3D, LLM) tiene su motor.",
+  "Full notices are shipped in": "Los avisos completos se distribuyen en",
+  "The tools it may call, comma-separated (generate_image, generate_speech, read_file…). Empty: everything the app offers.":
+    "Las herramientas que puede llamar, separadas por comas (generate_image, generate_speech, read_file…). Vacío: todo lo que ofrece la app.",
+  "Model weights, engines and temporary files live here. Put it on a disk with space: a single model family often exceeds 20 GB.":
+    "Aquí viven los pesos de los modelos, los motores y los temporales. Póngalos en un disco con espacio: una sola familia de modelos suele superar los 20 GB.",
+  "Open-source licenses": "Licencias de código abierto",
+  "Read, extract, create, merge or fill PDFs.": "Leer, extraer, crear, unir o rellenar PDF.",
+  "Reads a script's code.": "Lee el código de un script.",
+  "Llama 3.1 70B customized by NVIDIA for more helpful and capable answers.":
+    "Llama 3.1 70B personalizado por NVIDIA para respuestas más útiles y competentes.",
+  "Maximum answer length": "Longitud máxima de la respuesta",
+  "Light (Q2/Q3/IQ)": "Ligero (Q2/Q3/IQ)",
+  "Apple Silicon Mac (32 GB unified)": "Mac Apple Silicon (32 GB unificados)",
+  "Marketplace added. Click “Refresh” to read it.":
+    "Marketplace añadido. Pulse «Actualizar» para leerlo.",
+  "Hide details ▲": "Ocultar los detalles ▲",
+  "Maximum — all layers on GPU": "Máximo: todas las capas en la GPU",
+  "Update the runtime": "Actualizar el runtime",
+  "Update available · v": "Actualización disponible · v",
+  "Update available, low disk space in the models folder.":
+    "Actualización disponible, poco espacio en la carpeta de modelos.",
+  "Batch update cancelled": "Actualización por lotes cancelada",
+  "Batch update finished": "Actualización por lotes terminada",
+  "1T-parameter MoE, frontier architecture for multi-agent orchestration. Cloud only via Ollama.":
+    "MoE de 1T parámetros, arquitectura de frontera para orquestación multiagente. Solo en la nube con Ollama.",
+  "2.8T-parameter MoE, 1M-token context window, native multimodal. Needs an Ollama cloud account (Pro/Max).":
+    "MoE de 2,8T parámetros, ventana de contexto de 1M de tokens, multimodal nativo. Requiere una cuenta Ollama cloud (Pro/Max).",
+  "Ultra-fast 30B-A3B MoE with 198k context for efficient reasoning.":
+    "MoE ultrarrápido 30B-A3B con 198k de contexto para razonamiento eficiente.",
+  "671B flagship MoE (37B active/token) for cutting-edge general reasoning.":
+    "MoE insignia de 671B (37B activos/token) para razonamiento general de vanguardia.",
+  "MoE specialized in code and software engineering (16B Lite & 236B Full).":
+    "MoE especializado en código e ingeniería de software (16B Lite y 236B Full).",
+  "Browser preview mode: the native updater is disabled.":
+    "Modo vista previa del navegador: el actualizador nativo está desactivado.",
+  "12B model developed with NVIDIA for long context.":
+    "Modelo 12B desarrollado con NVIDIA para contexto largo.",
+  "22B model specialized in 80+ programming languages.":
+    "Modelo 22B especializado en más de 80 lenguajes de programación.",
+  "Mistral AI's iconic official 7B model.": "Modelo 7B oficial emblemático de Mistral AI.",
+  "Default TTS model for voice notes and the audio Studio.":
+    "Modelo TTS por defecto para notas de voz y el Studio de audio.",
+  "Agentic-coding MoE model optimized for development workflows (256k native context).":
+    "Modelo MoE de agentes de código optimizado para desarrollo (256k de contexto nativo).",
+  "Compact and fast 24B model for code and chat, very smooth with AirLLM on a 2-4 GB GPU.":
+    "Modelo 24B compacto y rápido para código y chat, muy fluido con AirLLM en una GPU de 2-4 GB.",
+  "9B Chinese/English chat model with 128k context.":
+    "Modelo de chat 9B chino/inglés con 128k de contexto.",
+  "Default image model": "Modelo de imagen por defecto",
+  "Default diffusion model for the Studio and chat illustrations.":
+    "Modelo de difusión por defecto para el Studio y las ilustraciones del chat.",
+  "70B reasoning model runnable on a small GPU (4 GB VRAM) thanks to AirLLM layer-by-layer loading.":
+    "Modelo de razonamiento 70B ejecutable en una GPU pequeña (4 GB VRAM) gracias a la carga capa por capa de AirLLM.",
+  "Deep reasoning model specialized in maths, logic and complex problem solving.":
+    "Modelo de razonamiento profundo especializado en matemáticas, lógica y resolución de problemas complejos.",
+  "Google's high-speed local model for programming, multimodal analysis and tool execution (function calling).":
+    "Modelo local de alta velocidad de Google para programación, análisis multimodal y ejecución de herramientas (function calling).",
+  "5.6B multimodal model (text + vision + audio/speech).":
+    "Modelo multimodal 5.6B (texto + visión + audio/voz).",
+  "Local multimodal model optimized for on-device execution (desktop/edge). Supports summarization, vision and fast reasoning.":
+    "Modelo multimodal local optimizado para ejecución en el dispositivo (escritorio/edge). Resumen, visión y razonamiento rápido.",
+  "Microsoft's open 14B model with exceptional reasoning performance.":
+    "Modelo abierto 14B de Microsoft con un razonamiento excepcional.",
+  "Meta's official 70B open-weight flagship model.":
+    "El modelo insignia oficial 70B de pesos abiertos de Meta.",
+  "Model ready for LoRA fine-tuning": "Modelo listo para el fine-tuning LoRA",
+  "3B vision-language model dedicated to high-precision, token-efficient OCR.":
+    "Modelo de visión y lenguaje 3B dedicado al OCR de alta precisión y pocos tokens.",
+  "Official general models of the Qwen 2.5 suite (0.5B to 72B).":
+    "Modelos generales oficiales de la serie Qwen 2.5 (0.5B a 72B).",
+  "Google's high-performance light models (official 2B, 9B and 27B variants).":
+    "Modelos ligeros de alto rendimiento de Google (variantes oficiales 2B, 9B y 27B).",
+  "Official Google models specialized in code completion and generation.":
+    "Modelos oficiales de Google especializados en completado y generación de código.",
+  "Official ultra-fast and light models for local inference.":
+    "Modelos oficiales ultrarrápidos y ligeros para inferencia local.",
+  "Meta's versatile open-weight models (8B, 70B, 405B).":
+    "Modelos versátiles de pesos abiertos de Meta (8B, 70B, 405B).",
+  "Official reasoning models capable of step-by-step logical thinking (1.5B to 671B).":
+    "Modelos de razonamiento oficiales capaces de pensar paso a paso (1.5B a 671B).",
+  "Morph · its connectors and skills, forced on the model":
+    "Morph · sus conectores y skills, impuestos al modelo",
+  "Catalog Morphs:": "Morphs del catálogo:",
+  "Password (8 characters minimum)": "Contraseña (mínimo 8 caracteres)",
+  "Password on the other PC": "Contraseña en el otro PC",
+  "AirLLM engine: run models too heavy for this PC locally":
+    "Motor AirLLM: ejecutar en local modelos demasiado pesados para este PC",
+  "Unified local AI engine — chat, agents, vision, RAG and image generation, without relying on the cloud.":
+    "Motor de IA local unificado: chat, agentes, visión, RAG y generación de imágenes, sin depender de la nube.",
+  "Open-source inference engine: big models run on a 4 GB VRAM GPU by loading layers one at a time.":
+    "Motor de inferencia de código abierto: modelos grandes en una GPU de 4 GB cargando las capas una a una.",
+  "Music composition and audio generation engine using temporal audio diffusion.":
+    "Motor de composición musical y generación de audio por difusión temporal de audio.",
+  "Local diffusion engine for SD 1.5, SDXL, Flux models and inpaint/outpaint editing with no cloud dependency.":
+    "Motor de difusión local para SD 1.5, SDXL, Flux y edición inpaint/outpaint sin nube.",
+  "Spatio-temporal diffusion engine for local video generation and animation.":
+    "Motor de difusión espacio-temporal para generación y animación de vídeo en local.",
+  "3D mesh and volumetric texture reconstruction and generation engine.":
+    "Motor de reconstrucción y generación de mallas 3D y texturas volumétricas.",
+  "Layer-by-layer streaming engine to run giant models on a modest GPU (4 GB VRAM).":
+    "Motor de streaming capa por capa para ejecutar modelos gigantes en una GPU modesta (4 GB VRAM).",
+  "High-fidelity real-time speech synthesis engine (80M/100M) and offline voice cloning.":
+    "Motor de síntesis de voz en tiempo real de alta fidelidad (80M/100M) y clonación de voz sin conexión.",
+  "Main local GGUF inference engine for chat, assisted coding, agents and multimodal models.":
+    "Motor de inferencia GGUF local principal para chat, programación asistida, agentes y modelos multimodales.",
+  "Chat engines (": "Motores de chat (",
+  "Words that trigger an escalation": "Palabras que provocan una escalada",
+  "Official multimodal: joint analysis of images and texts.":
+    "Multimodal oficial: análisis conjunto de imágenes y textos.",
+  "Remember the password (system keychain)": "Recordar la contraseña (llavero del sistema)",
+  "Ablation method": "Método de ablación",
+  "Never refuses. Warns, then loads — at the cost of a severe slowdown, or even a crash.":
+    "Nunca rechaza. Avisa y carga, a costa de una gran lentitud o incluso un cierre.",
+  "Clean up temporary files": "Limpiar archivos temporales",
+  "Neutralize the refusal filters of any local model through vector representation (Open Source Script).":
+    "Neutralice los filtros de rechazo de cualquier modelo local mediante representación vectorial (script de código abierto).",
+  "Name (only if the JSON has none)": "Nombre (solo si el JSON no lo tiene)",
+  "MCP connector name": "Nombre del conector MCP",
+  "Batch name (e.g. Indexing 80 files / Security audit)...":
+    "Nombre del lote (p. ej. Indexado de 80 archivos / Auditoría de seguridad)...",
+  "Naming, filing and short summaries without interrupting the main model.":
+    "Nombrar, ordenar y hacer resúmenes cortos sin interrumpir el modelo principal.",
+  "Not covered by this engine (would need a separate stack):":
+    "No cubierto por este motor (haría falta otra pila):",
+  "Not installed — required to chat with a local model":
+    "No instalado: necesario para conversar con un modelo local",
+  "Flutter and Dart tools for the agent.": "Herramientas Flutter y Dart para el agente.",
+  "This machine's tools": "Las herramientas de este equipo",
+  "Open in the workspace": "Abrir en el espacio de trabajo",
+  "Open the compatible GGUF version": "Abrir la versión GGUF compatible",
+  "Open the model obliteration studio in the Training menu":
+    "Abrir el estudio de obliteración en el menú Entrenamiento",
+  "Open the dashboard in the browser": "Abrir el panel en el navegador",
+  "Open the terminal and logs": "Abrir el terminal y los registros",
+  "Open the active model's generation settings":
+    "Abrir los ajustes de generación del modelo activo",
+  "Open performance and permission settings": "Abrir los ajustes de rendimiento y permisos",
+  "Open a conversation": "Abrir una conversación",
+  "By default the app sets nothing before the model: it answers with its own personality, exactly as if run outside it. Write here what you want it to be — a companion, a proofreader, a domain specialist — and this text will open every conversation.":
+    "Por defecto la app no fija nada ante el modelo: responde con su propia personalidad, igual que fuera de ella. Escriba aquí lo que quiere que sea (compañero, corrector, especialista) y este texto abrirá cada conversación.",
+  "Model generation settings": "Ajustes de generación del modelo",
+  "No LaTeX on this machine.": "No hay LaTeX en este equipo.",
+  "Demo gateway": "Pasarela de demostración",
+  "Technical tool gateway for language models":
+    "Pasarela de herramientas técnicas para modelos de lenguaje",
+  "Lets you inspect SQL tables and schemas for this project.":
+    "Permite inspeccionar las tablas y esquemas SQL del proyecto.",
+  "Permissions for new conversations": "Permisos de las nuevas conversaciones",
+  "Personality and tone": "Personalidad y tono",
+  "Small tasks, voice and images": "Tareas pequeñas, voz e imágenes",
+  "Demo plugin — preview before installing.":
+    "Plugin de demostración: vista previa antes de instalar.",
+  "Asked by": "Pedido por",
+  "For modest PCs or 4-8 GB cards.": "Para PC modestos o tarjetas de 4-8 GB.",
+  "To apply the obliteration script, you must first **download and install a local model** (from the Model Marketplace).":
+    "Para aplicar el script de obliteración, primero debe **descargar e instalar un modelo local** (desde el Marketplace de modelos).",
+  "For a phone on the same Wi‑Fi. The QR carries the local address and the certificate fingerprint; mDNS avoids typing.":
+    "Para un teléfono en la misma Wi‑Fi. El QR lleva la dirección local y la huella del certificado; mDNS evita escribir.",
+  "To spare your colleagues any setup, have them scan the QR of the pairing panel: it carries the address and this fingerprint. There is no code to type.":
+    "Para ahorrar a sus compañeros toda configuración, haga que escaneen el QR del panel de emparejamiento: lleva la dirección y esta huella. No hay código que escribir.",
+  "First sentence": "Primera frase",
+  "Clipboard unreadable (permission denied) — paste the link by hand (Ctrl+V).":
+    "Portapapeles ilegible (permiso denegado): pegue el enlace a mano (Ctrl+V).",
+  "Clipboard inaccessible — paste the link by hand (Ctrl+V).":
+    "Portapapeles inaccesible: pegue el enlace a mano (Ctrl+V).",
+  "Current profile": "Perfil actual",
+  "Profile saved": "Perfil guardado",
+  "Local profile": "Perfil local",
+  "Personal and school code projects.": "Proyectos de código personales y de clase.",
+  "Offered when opening a conversation. Leave empty to start on a blank page.":
+    "Se ofrecen al abrir una conversación. Deje vacío para empezar en blanco.",
+  "Caution when loading a model": "Prudencia al cargar un modelo",
+  "Prepares a JSONL request file for batch processing. Real submission to a provider (OpenAI, Anthropic, DeepSeek) or to the local engine is not implemented yet.":
+    "Prepara un archivo JSONL de peticiones para procesar por lotes. El envío real a un proveedor (OpenAI, Anthropic, DeepSeek) o al motor local aún no está implementado.",
+  "Prepare a processing batch (JSONL)": "Preparar un lote de procesamiento (JSONL)",
+  "Python 3.12 and Node 22 are installed here.": "Python 3.12 y Node 22 están instalados aquí.",
+  "Q3_K / IQ (Ultra light)": "Q3_K / IQ (ultraligero)",
+  "Q4_K_M (Recommended)": "Q4_K_M (recomendado)",
+  "Q6_K / Q8_0 (Max quality)": "Q6_K / Q8_0 (calidad máx.)",
+  "Leave ephemeral mode and open a normal conversation":
+    "Salir del modo efímero y abrir una conversación normal",
+  "Receive experimental pre-releases of the Locaryn app to test new features before their official release.":
+    "Reciba versiones preliminares experimentales de la app Locaryn para probar funciones antes de su publicación oficial.",
+  "Web search and content extraction.": "Búsqueda web y extracción de contenido.",
+  "Search the archives": "Buscar en los archivos",
+  "Search models (Gemma 4, Kimi K3, MiMo, GLM 5.2, DeepSeek-R1, Qwen2.5...)":
+    "Buscar modelos (Gemma 4, Kimi K3, MiMo, GLM 5.2, DeepSeek-R1, Qwen2.5...)",
+  "Search a conversation or a project…": "Buscar una conversación o un proyecto…",
+  "Search a conversation by title or project…": "Buscar una conversación por título o proyecto…",
+  "Recommended (": "Recomendadas (",
+  "Refuse what isn't needed: the extension still loads, without the feature concerned.":
+    "Rechace lo innecesario: la extensión se carga igual, sin la función afectada.",
+  "Relay active": "Relevo activo",
+  "Link this profile to a private server only if you want to sync or run tasks remotely. Otherwise, local mode stays active.":
+    "Vincule este perfil a un servidor privado solo si quiere sincronizar o ejecutar tareas a distancia. Si no, el modo local sigue activo.",
+  "Review what will run on this computer: nothing runs before you agree.":
+    "Revise lo que se ejecutará en este equipo: nada se ejecuta antes de su acuerdo.",
+  "Free fallback while the quota lasts.": "Recurso gratuito mientras dure la cuota.",
+  "Remove avatar": "Quitar el avatar",
+  "Find and resume all your recent exchanges by workspace. Click a conversation to open it directly in the Chat. Archived conversations are filed in":
+    "Encuentre y retome sus conversaciones recientes por espacio de trabajo. Pulse una para abrirla en el Chat. Las archivadas se guardan en",
+  "Nothing is lost here. A conversation comes back out as it was; deleting it is a separate, permanent action.":
+    "Aquí no se pierde nada. Una conversación sale tal como estaba; borrarla es una acción aparte y definitiva.",
+  "Nothing is set. When tools are offered, the assistant only receives what it needs to use them properly: read a file rather than guess its content.":
+    "No se fija nada. Cuando hay herramientas, el asistente solo recibe lo necesario para usarlas bien: leer un archivo en vez de adivinar su contenido.",
+  "Nothing to compress yet": "Aún no hay nada que comprimir",
+  "Nothing to type on the phone: the code carries the address and the certificate fingerprint.":
+    "Nada que escribir en el teléfono: el código lleva la dirección y la huella del certificado.",
+  "Routed to Anthropic, with automatic fallback.": "Enrutado a Anthropic, con respaldo automático.",
+  "Routed to OpenAI.": "Enrutado a OpenAI.",
+  "Runtime installed": "Runtime instalado",
+  "llama.cpp runtime, capabilities, LoRA adapters":
+    "Runtime llama.cpp, capacidades, adaptadores LoRA",
+  "Rust + Tauri v2 + React (in-process core)":
+    "Rust + Tauri v2 + React (núcleo en el mismo proceso)",
+  "Reset appearance": "Restablecer la apariencia",
+  "Reinstalls from the same source (github:…, folder or zip)":
+    "Reinstala desde la misma fuente (github:…, carpeta o zip)",
+  "Reinstalls from its source each out-of-date extension — installed or seen in the catalog.":
+    "Reinstala desde su fuente cada extensión desactualizada, instalada o vista en el catálogo.",
+  "Spreads the model's layers across several machines running":
+    "Reparte las capas del modelo entre varios equipos que ejecutan",
+  "Restore the default setting": "Restaurar el ajuste por defecto",
+  "Edge-ready 3.8B SLM with native function calling, reasoning and multilingual.":
+    "SLM Edge de 3.8B con llamada nativa a funciones, razonamiento y multilingüe.",
+  "Without login or password": "Sin usuario ni contraseña",
+  "Scan with the phone": "Escanear con el teléfono",
+  "Connect to the server": "Conectarse al servidor",
+  "Server & features": "Servidor y funciones",
+  "Service & Server Mode": "Servicio y modo servidor",
+  "Only the model computation": "Solo el cálculo del modelo",
+  "Only when the window is not in front": "Solo cuando la ventana no está en primer plano",
+  "Dark by default. In light mode, the accent darkens by itself to stay readable.":
+    "Oscuro por defecto. En claro, el acento se oscurece solo para seguir legible.",
+  "Submit the batch": "Enviar el lote",
+  "Google's local specialization for programming, parsing and refactoring whole architectures.":
+    "Especialización local de Google para programación, análisis y refactorización de arquitecturas completas.",
+  "Official world-class code and refactoring specialist.":
+    "Especialista oficial en código y refactorización de primer nivel.",
+  Speculative: "Especulativo",
+  "Workstation / Server (64 GB RAM, 24 GB VRAM)":
+    "Estación de trabajo / Servidor (64 GB RAM, 24 GB VRAM)",
+  Stored: "Almacenados",
+  "Stored only on this machine (the app's localStorage): the token persists between launches, is written to no project file and so can never be pushed to GitHub. A reinstall from the repository won't bring it back.":
+    "Almacenado solo en este equipo (localStorage de la app): el token persiste entre arranques, no se escribe en ningún archivo de proyecto y nunca puede subirse a GitHub. Reinstalar desde el repositorio no lo recupera.",
+  "Deletes an object and its children.": "Elimina un objeto y sus hijos.",
+  "Delete this model from the local disk": "Eliminar este modelo del disco local",
+  "On Linux, the app doesn't update by itself: download the latest version from GitHub.":
+    "En Linux la app no se actualiza sola: descargue la última versión desde GitHub.",
+  "On the other PC": "En el otro PC",
+  "On the other PC: enable server mode and create a login (Settings → Server & features). Its address shows there.":
+    "En el otro PC: active el modo servidor y cree un acceso (Ajustes → Servidor y funciones). Allí aparece su dirección.",
+  "On the phone, open Locaryn and tap “Scan a QR code”: the session of":
+    "En el teléfono, abra Locaryn y toque «Escanear un código QR»: la sesión de",
+  "On the phone, open Locaryn and tap “Scan a QR code”. The phone's camera app alone can't read this code.":
+    "En el teléfono, abra Locaryn y toque «Escanear un código QR». La cámara sola no sabe leer este código.",
+  "On all my devices.": "En todos mis equipos.",
+  'Select a model and click "Start obliteration".':
+    "Seleccione un modelo y pulse «Iniciar la obliteración».",
+  "Select an installed model and accept the waiver to start...":
+    "Seleccione un modelo instalado y acepte la renuncia para empezar...",
+  "Size up to": "Tamaño hasta",
+  "Finished ·": "Terminadas ·",
+  "Token for gated repositories (gated models)": "Token para repositorios restringidos (gated)",
+  "Always ask the user before running a terminal command":
+    "Preguntar siempre antes de ejecutar un comando en el terminal",
+  "Always ask the user before writing or modifying a file":
+    "Preguntar siempre antes de escribir o modificar un archivo",
+  "All (": "Todas (",
+  "All experts on the CPU (-cmoe)": "Todos los expertos en la CPU (-cmoe)",
+  "All GPU": "Toda la GPU",
+  "Everything stored locally: chat models and those an extension uses.":
+    "Todo lo guardado en local: modelos de chat y los que usa una extensión.",
+  "Everything then goes through the other machine: conversations, projects, files, and tools (terminal, MCP). To borrow only its model while keeping the tools here, use “Model from another PC” above.":
+    "Entonces todo pasa por el otro equipo: conversaciones, proyectos, archivos y herramientas (terminal, MCP). Para usar solo su modelo y conservar aquí las herramientas, use «Modelo de otro PC» arriba.",
+  "All layers on the GPU when they fit": "Todas las capas en la GPU cuando caben",
+  "Passed to the server process — this is where an API key goes, not in the command.":
+    "Se transmiten al proceso del servidor: aquí va una clave de API, no en el comando.",
+  "Very long context window.": "Ventana de contexto muy larga.",
+  "Tunnel active": "Túnel activo",
+  "Tunnel stopped": "Túnel detenido",
+  "Downloading the runtime…": "Descargando el runtime…",
+  "Download a model": "Descargar un modelo",
+  "Download any model from HuggingFace, Ollama or a direct URL.":
+    "Descargue cualquier modelo de HuggingFace, Ollama o un enlace directo.",
+  "Locaryn server URL": "URL del servidor Locaryn",
+  "A QR to scan from the mobile app: this account's session opens without a password":
+    "Un QR para escanear desde la app móvil: la sesión de esta cuenta se abre sin contraseña",
+  "A device is trying to pair, or has just connected to server mode.":
+    "Un dispositivo intenta emparejarse o acaba de conectarse al modo servidor.",
+  "A fictional pre-release morph, to show version choice.":
+    "Un morph ficticio preliminar, para mostrar la elección de versión.",
+  "A fictional morph, to show a catalog entry.":
+    "Un morph ficticio, para mostrar una entrada de catálogo.",
+  "A core changes the agent's brain (memory, skills, Home Assistant…) for the conversations that use it — the Locaryn core is never replaced. Messages of a core session go to":
+    "Un núcleo cambia el cerebro del agente (memoria, skills, Home Assistant…) en las conversaciones que lo usan; el núcleo Locaryn nunca se reemplaza. Los mensajes de una sesión con núcleo van a",
+  "One or more LoRA adapters are classified NSFW / unguarded. Accept responsibility before saving. [demo]":
+    "Uno o varios adaptadores LoRA están clasificados NSFW o sin protecciones. Acepte la responsabilidad antes de guardar. [demo]",
+  "A tool is waiting for your approval. It's the only case where not being notified stops the work: the agent waits as long as nobody answers.":
+    "Una herramienta espera su aprobación. Es el único caso en que no avisar bloquea el trabajo: el agente espera mientras nadie responda.",
+  'A small "draft" model generates tokens, the big model validates them. ×2 generation speed.':
+    "Un pequeño modelo «borrador» genera tokens y el grande los valida. Velocidad de generación ×2.",
+  "A server already has this name: remove it first, or rename it in the JSON.":
+    "Ya hay un servidor con este nombre: quítelo antes o renómbrelo en el JSON.",
+  "A single engine covers all these features. Each active capability depends on the runtime and installed models.":
+    "Un solo motor cubre todas estas funciones. Cada capacidad activa depende del runtime y de los modelos instalados.",
+  "A title you write yourself is never replaced.":
+    "Un título que escriba usted nunca se reemplaza.",
+  "A system banner appears over what you're doing. It's useful for what finishes off screen, and annoying for the rest — hence these settings.":
+    "Un aviso del sistema aparece sobre lo que está haciendo. Útil para lo que termina fuera de la pantalla y molesto para el resto: de ahí estos ajustes.",
+  "A catalog card describes a possibility; it only counts here once an MCP connector is saved.":
+    "Una tarjeta del catálogo describe una posibilidad; solo cuenta aquí tras guardar un conector MCP.",
+  "A technical error happened during execution: retry the step.":
+    "Se produjo un error técnico durante la ejecución: repita el paso.",
+  "One note per decision — an output format, a measurement constraint, a review requirement, a command to run. Locaryn rereads them before answering, and the scope says who sees them.":
+    "Una ficha por decisión: formato de salida, restricción de medida, requisito de revisión, comando que lanzar. Locaryn las relee antes de responder, y el alcance dice quién las ve.",
+  "One note per topic — you, your interests, your projects, the people you mention. Click a note to see all it contains.":
+    "Una ficha por tema: usted, sus intereses, sus proyectos, las personas que menciona. Pulse una ficha para ver todo.",
+  "A figure needs a name and instructions. The rest is optional.":
+    "Una figura necesita un nombre y una consigna. El resto es opcional.",
+  "An answer, a workflow or a generation finishes while you're elsewhere.":
+    "Una respuesta, un flujo o una generación termina mientras está en otra cosa.",
+  "A task finished in three seconds doesn't deserve a banner: only one you had time to forget does. A failure bypasses this threshold — that's what you want to know right away.":
+    "Una tarea de tres segundos no merece aviso: solo la que le dio tiempo a olvidar. Un fallo salta este umbral: es lo que se quiere saber enseguida.",
+  "Use this model in the Chat": "Usar este modelo en el Chat",
+  "Use in chat": "Usar en el chat",
+  "Use for the conversation": "Usar para la conversación",
+  "Use this machine from anywhere. The Remote plugin opens an outgoing tunnel to a relay: nothing is opened on your router.":
+    "Use este equipo desde cualquier sitio. El plugin Remote abre un túnel saliente a un relevo: no se abre nada en su router.",
+  "Environment variables: values stay hidden, they are often API keys":
+    "Variables de entorno: los valores quedan ocultos, suelen ser claves de API",
+  "Environment variables and automatic start of each server declared by the extension. The command, URL and transport come from the plugin file and can't be edited here.":
+    "Variables de entorno y arranque automático de cada servidor que declara la extensión. El comando, la URL y el transporte vienen del archivo del plugin y no se cambian aquí.",
+  "Moderate speed": "Velocidad moderada",
+  "Speed derived from memory bandwidth, cache half full.":
+    "Velocidad deducida del ancho de banda de memoria, caché a medias.",
+  "See the tools the model can call, and forbid some":
+    "Ver las herramientas que el modelo puede llamar y prohibir algunas",
+  "See versions on GitHub": "Ver las versiones en GitHub",
+  "See all the repository's variants before choosing":
+    "Ver todas las variantes del repositorio antes de elegir",
+  "Your account and profile space. In local mode, your conversations, models and settings stay on this machine.":
+    "Su espacio de cuenta y perfil. En modo local, sus conversaciones, modelos y ajustes quedan en este equipo.",
+  "Do you really want to delete this conversation?":
+    "¿Seguro que quiere eliminar esta conversación?",
+  "You're already watching: the window shows the same thing. Untick if you work on several screens.":
+    "Ya está mirando: la ventana muestra lo mismo. Desmarque si trabaja en varias pantallas.",
+  "Update check failed:": "Falló la comprobación de actualizaciones:",
+  "Check for updates": "Buscar actualizaciones",
+  "Check that everything works": "Comprobar que todo funciona",
+  "ACCOUNT AREA": "ZONA DE CUENTA",
+  enabled: "activados",
+  "applies uniform 4-bit compression (older and a bit less precise).":
+    "aplica compresión uniforme de 4 bits (más antigua y algo menos precisa).",
+  stopped: "detenido",
+  "none — the engine runs on the CPU. Update the graphics driver (Vulkan), then restart Locaryn.":
+    "ninguna: el motor funciona en la CPU. Actualice el controlador gráfico (Vulkan) y reinicie Locaryn.",
+  beta: "beta",
+  "Transformers checkpoint(s) and will not be installed. Locaryn can automatically open":
+    "checkpoint(s) de Transformers y no se instalarán. Locaryn puede abrir automáticamente",
+  cores: "núcleos",
+  "in the left column. The code will appear as soon as the service is listening.":
+    "en la columna izquierda. El código aparece en cuanto el servicio escucha.",
+  "server instructions. It is saved in": "instrucciones de servidor. Se guarda en",
+  "two attempts at most": "dos intentos como máximo",
+  "must also be installed here": "también debe estar instalado aquí",
+  already: "ya",
+  listening: "escuchando",
+  saved: "registrados",
+  "is often the best pragmatic choice.": "suele ser la mejor opción práctica.",
+  "e.g. Prod Server": "p. ej. Servidor Prod",
+  "already exists": "ya existe",
+  "extension not found": "extensión no encontrada",
+  "provide compatible skills and instructions (Claude Code, Gemini CLI, OpenCode). The":
+    "aportan skills e instrucciones compatibles (Claude Code, Gemini CLI, OpenCode). Los",
+  "provide an alternative agent engine and persistent memory. Data servers and tools are managed in “Connectors & MCP”.":
+    "aportan un motor de agente alternativo y memoria persistente. Los servidores de datos y herramientas se gestionan en «Conectores y MCP».",
+  "keep this PC's model for the conversation, and ask it to launch a sub-agent on the other (“launch a sub-agent on":
+    "conserve el modelo de este PC en la conversación y pídale que lance un subagente en el otro («lanza un subagente en",
+  generation: "generación",
+  "outside folder": "fuera de la carpeta",
+  "to the end": "hasta el final",
+  "the current app or installation": "la app o instalación actual",
+  "the working folder": "la carpeta de trabajo",
+  "the default": "la de por defecto",
+  "llama.cpp runs models, it doesn't train them. These operations need PyTorch and a suitable GPU; the result (GGUF) is then loaded here.":
+    "llama.cpp ejecuta modelos, no los entrena. Estas operaciones requieren PyTorch y una GPU adecuada; el resultado (GGUF) se carga aquí después.",
+  "models shown": "modelos mostrados",
+  "models too heavy": "modelos demasiado pesados",
+  "models via RAM": "modelos vía RAM",
+  "is not open: its tools won't answer. Open":
+    "no está abierta: sus herramientas no responderán. Abra",
+  unclaimed: "no reclamados",
+  "offers 99.5% of the quality of": "ofrece el 99,5 % de la calidad de",
+  "computer and not another one.": "equipo y no de otro.",
+  parameters: "parámetros",
+  "no progress": "sin progreso",
+  custom: "personalizado",
+  "for what resists": "para lo que se resiste",
+  "for…”). The sub-agent computes there, but its tools, and so the MCPs, work here.":
+    "para…»). El subagente calcula allí, pero sus herramientas, y por tanto los MCP, actúan aquí.",
+  "image clipboard unavailable": "portapapeles de imágenes no disponible",
+  think: "pensando",
+  repeats: "repeticiones",
+  summary: "resumen",
+  "s; each code is single-use.": "s; cada código es de un solo uso.",
+  "its folder": "su carpeta",
+  "on disk": "en disco",
+  "is trying to connect": "intenta conectarse",
+  "while saving ~20% of memory. If you want maximum quality,":
+    "ahorrando ~20 % de memoria. Si quiere la máxima calidad,",
+  "transform the app's structure (Studio spaces, toolbars, slots and dedicated AI engines). The":
+    "transforman la estructura de la app (espacios Studio, barras, ranuras y motores de IA dedicados). Los",
+  used: "usados",
+  '{ "API_KEY": "your-key" }': '{ "API_KEY": "su-clave" }',
+  "· engine to upgrade (at next start)": "· motor por actualizar (en el próximo arranque)",
+  "To install on this device": "Para instalar en este equipo",
+  "Voice sample to clone": "Muestra de voz que clonar",
+  Esc: "Esc",
+  Ephemeral: "Efímera",
+  Epochs: "Épocas",
+  "to transfer. On the same disk it's instant; to another disk, allow several minutes.":
+    "que transferir. En el mismo disco es instantáneo; a otro disco, cuente varios minutos.",
+  "a step failed": "un paso ha fallado",
+  steps: "pasos",
+  "unknown state": "estado desconocido",
+  "÷4 VRAM (real max)": "÷4 VRAM (máx. real)",
+  "— AirLLM on: every model runs locally":
+    "— AirLLM activado: todos los modelos se ejecutan en local",
+  "— account required": "— cuenta necesaria",
+  "— product names and technical terms:": "— nombres de productos y términos técnicos:",
+  "— settings provided by the extension itself.": "— ajustes que aporta la propia extensión.",
+  "— sorted from best fit to heaviest": "— ordenados del mejor ajuste al más pesado",
+  "— a single variant will be downloaded, not the whole repository.":
+    "— se descargará una sola variante, no todo el repositorio.",
+  "(optional)": "(opcional)",
+  ") as": ") como",
+  "0 GB (CPU only)": "0 GB (solo CPU)",
+  Accepts: "Acepta",
+  "Other PC's address": "Dirección del otro PC",
+  "Address, e.g. 192.168.0.57:7474": "Dirección, p. ej. 192.168.0.57:7474",
+  "SQLite database": "Base SQLite",
+  "Computing…": "Calculando…",
+  "What Locaryn remembers": "Lo que Locaryn recuerda",
+  "What this engine does": "Lo que hace este motor",
+  "Active accounts": "Cuentas activas",
+  "MCP connector": "Conector MCP",
+  "Target layers": "Capas objetivo",
+  "Administrator rights": "Derechos de administrador",
+  "Local queue (llama-server)": "Cola local (llama-server)",
+  "Output format, Measurement constraints, Review…":
+    "Formato de salida, restricciones de medida, revisión…",
+  GB: "GB",
+  "GB RAM": "GB de RAM",
+  "GB VRAM": "GB de VRAM",
+  "GB.": "GB.",
+  Grid: "Cuadrícula",
+  "Never translated": "Nunca traducidos",
+  "Manifest:": "Manifiesto:",
+  "Model:": "Modelo:",
+  "N layers": "N capas",
+  Navigation: "Navegación",
+  Core: "Núcleo",
+  "Alternative cores": "Núcleos alternativos",
+  "Laptop (8 GB RAM, 4-core CPU)": "Portátil (8 GB RAM, CPU de 4 núcleos)",
+  "Gaming PC (16 GB RAM, 8 GB VRAM)": "PC gamer (16 GB RAM, 8 GB VRAM)",
+  "Permissions:": "Permisos:",
+  "Transport protocol": "Protocolo de transporte",
+  "Reasoning (": "Razonamiento (",
+  "Remote relay": "Relevo remoto",
+  "AI runtime": "Runtime de IA",
+  Pair: "Emparejar",
+  "Available sizes": "Tamaños disponibles",
+  "CPU threads": "Hilos de CPU",
+  "Available versions": "Versiones disponibles",
+  "local command": "comando local",
+  "available)": "disponibles)",
+  "waiting…": "en espera…",
+  "e.g. gemma4:e2b, qwen3:8b, hf.co/user/repo, https://huggingface.co/...":
+    "p. ej. gemma4:e2b, qwen3:8b, hf.co/user/repo, https://huggingface.co/...",
+  "smooth on GPU": "fluido en GPU",
+  "read-only": "solo lectura",
+  "by M": "por M",
+  "stays in place": "sigue en su sitio",
+  "too heavy": "demasiado pesado",
+  "unknown version": "versión desconocida",
+  "Access the network": "Acceder a la red",
+  "No account exists.": "No existe ninguna cuenta.",
+  "Other answer": "Otra respuesta",
+  "Project folder path:": "Ruta de la carpeta del proyecto:",
+  "Connectors and MCP": "Conectores y MCP",
+  "Register LSP servers": "Registrar servidores LSP",
+  "Training & Obliteration": "Entrenamiento y obliteración",
+  "Run commands": "Ejecutar comandos",
+  "Safe execution of Python scripts, scientific computing and chart generation in a sandbox.":
+    "Ejecución segura de scripts Python, cálculo científico y gráficos en un sandbox.",
+  "Memory Graph & RAG": "Grafo de memoria y RAG",
+  "Music generation": "Generación de música",
+  "Manage other extensions": "Gestionar otras extensiones",
+  "Very Large Model Inference (70B+)": "Inferencia de modelos muy grandes (70B+)",
+  "Install cloudflared (winget install Cloudflare.cloudflared). No account required.":
+    "Instale cloudflared (winget install Cloudflare.cloudflared). No requiere cuenta.",
+  "Interrupted before the end.": "Interrumpido antes de terminar.",
+  "Pyright, rust-analyzer, tsserver and gopls integration for type analysis and exact autocompletion.":
+    "Integración de Pyright, rust-analyzer, tsserver y gopls para análisis de tipos y autocompletado exacto.",
+  "Account context and shared context go through a server: enable server mode, or connect to an existing server.":
+    "El contexto de cuenta y el compartido pasan por un servidor: active el modo servidor o conéctese a uno existente.",
+  "The whole model on the card, the rest as context":
+    "Todo el modelo en la tarjeta y el resto como contexto",
+  "Read environment variables": "Leer las variables de entorno",
+  "Read the project": "Leer el proyecto",
+  "Read the project's files": "Leer los archivos del proyecto",
+  "Locaryn installs the gateway itself. Node.js 22 or 24 is required.":
+    "Locaryn instala la pasarela por sí mismo. Se requiere Node.js 22 o 24.",
+  "Community MCP": "MCP de la comunidad",
+  "Modify the project's files": "Modificar los archivos del proyecto",
+  "3D modeling": "Modelado 3D",
+  "Obliteration finished": "Obliteración terminada",
+  "Obtained automatically at first start": "Se obtiene sola en el primer arranque",
+  "Open previews": "Abrir vistas previas",
+  "Go 100 % local": "Pasar a 100 % local",
+  "CPU only, the card stays free": "Solo CPU, la tarjeta queda libre",
+  "Something is broken in a conversation": "Algo se ha roto en una conversación",
+  "Who should see that the final output is A2?": "¿Quién debe ver que la salida final es A2?",
+  "Live web search and automatic extraction of up-to-date technical documentation.":
+    "Búsqueda web en directo y extracción automática de documentación técnica actualizada.",
+  "Custom MCP Server": "Servidor MCP personalizado",
+  "E2E tests, screenshots and web browser automation directly from the agent.":
+    "Pruebas E2E, capturas y automatización del navegador directamente desde el agente.",
+  "Task:": "Tarea:",
+  "Download finished": "Descarga terminada",
+  "A conversation is waiting for your answer": "Una conversación espera su respuesta",
+  "Please select a module in the list above.": "Seleccione un módulo de la lista de arriba.",
+  "check the result": "comprobar el resultado",
+  "2 times": "2 veces",
+  "3 times": "3 veces",
+  "5 times": "5 veces",
+  "Knowledge base": "Base de conocimientos",
+  "API ID (my.telegram.org)": "API ID (my.telegram.org)",
+  "OK via RAM": "OK vía RAM",
+  "freed in": "liberados en",
+  "In risky mode, if another app claims VRAM while the model runs, Windows moves part of the model to system memory: answers slow down a lot.":
+    "En modo arriesgado, si otra app reclama VRAM mientras el modelo funciona, Windows pasa parte del modelo a la memoria del sistema: las respuestas se ralentizan mucho.",
+  "When loading, Locaryn looks at the VRAM free at that moment — not the card's total VRAM — and the reserve is computed from it: it grows with free memory, but more and more slowly. The model must fit in it while leaving that reserve free; otherwise it is not loaded, at every level, and a window explains why (a game running, for example). The context then adjusts to the VRAM left.":
+    "Al cargar, Locaryn mira la VRAM libre en ese momento, no la total de la tarjeta, y de ahí calcula la reserva: crece con la memoria libre, pero cada vez más despacio. El modelo debe caber dejando libre esa reserva; si no, no se carga, en ningún nivel, y una ventana explica por qué (un juego abierto, por ejemplo). El contexto se ajusta después a la VRAM restante.",
+  "When loading, Locaryn looks at the VRAM free at that moment — not the card's total VRAM. The model must fit in it while leaving the chosen level's reserve free; otherwise it is not loaded, at every level, and a window explains why (a game running, for example). The context then adjusts to the VRAM left.":
+    "Al cargar, Locaryn mira la VRAM libre en ese momento, no la total de la tarjeta. El modelo debe caber dejando libre la reserva del nivel elegido; si no, no se carga, en ningún nivel, y una ventana explica por qué (un juego abierto, por ejemplo). El contexto se ajusta después a la VRAM restante.",
+  size: "tamaño",
+  sizes: "tamaños",
+  family: "familia",
+  families: "familias",
+  "August 2026 generation: agentic, tool calls, vision (images), 262,144-token context. llama.cpp GGUF (unsloth); the image projector is offered separately.":
+    "Generación de agosto de 2026: agentes, llamadas a herramientas, visión (imágenes), contexto de 262.144 tokens. GGUF para llama.cpp (unsloth); el proyector de imagen se ofrece aparte.",
+  "April 2026 generation: agentic, reliable tool calls, vision (images), 262,144-token context. Hybrid architecture (one full attention layer out of four): the context cache stays small.":
+    "Generación de abril de 2026: agentes, llamadas a herramientas fiables, visión (imágenes), contexto de 262.144 tokens. Arquitectura híbrida (una capa de atención completa de cada cuatro): la caché de contexto es pequeña.",
+  "Agentic-coding MoE, 256k context.": "MoE de agentes de código, 256k de contexto.",
+  "Deep reasoning: maths, logic, complex problems.":
+    "Razonamiento profundo: matemáticas, lógica, problemas complejos.",
+  "Code and refactoring specialist (0.5B to 32B).":
+    "Especialista en código y refactorización (0.5B a 32B).",
+  "Code MoE (16B Lite & 236B Full).": "MoE de código (16B Lite y 236B Full).",
+  "Multimodal MoE (Scout 109B, Maverick 400B).": "MoE multimodal (Scout 109B, Maverick 400B).",
+  "Iconic 7B model.": "Modelo 7B emblemático.",
+  "22B for 80+ languages.": "22B para más de 80 lenguajes.",
+  "14B with outstanding reasoning.": "14B con razonamiento excepcional.",
+  "Edge-ready 3.8B SLM with function calling.": "SLM Edge 3.8B con llamada a funciones.",
+  "9B Chinese/English conversational model, 128k.": "Modelo conversacional 9B chino/inglés, 128k.",
+  "Hybrid 30B MoE (3.6B active) for 1M-token agentic workflows.":
+    "MoE híbrido 30B (3.6B activos) para flujos de agentes de 1M de tokens.",
+  "Multimodal, reasoning Qwen3.8 27B in GGUF format compatible with the local llama.cpp engine. The matching vision projector is installed automatically.":
+    "Qwen3.8 27B multimodal y razonador en GGUF compatible con el motor local llama.cpp. El proyector de visión correspondiente se instala solo.",
+  "Step-by-step reasoning in a Llama 70B distillate ready for high-end GPUs. Local GGUF format.":
+    "Razonamiento paso a paso en un destilado Llama 70B listo para GPU de gama alta. Formato GGUF local.",
+  "The largest model in the Qwen2.5 Instruct family, optimised for dialogue and long-form work in local GGUF.":
+    "El mayor modelo de la familia Qwen2.5 Instruct, optimizado para diálogo y trabajos largos en GGUF local.",
+  "Image → Image": "Imagen → Imagen",
+  Format: "Formato",
+  "Diffusion model": "Modelo de difusión",
+  "What do you want to see?": "¿Qué quiere ver?",
+  Portrait: "Retrato",
+  Finest: "Más fino",
+  "Pick a model to get started": "Elija un modelo para empezar",
+  "Full catalogue": "Catálogo completo",
+  binary: "binario",
+  "None installed": "Ninguno instalado",
+  "No diffusion model installed.": "No hay ningún modelo de difusión instalado.",
+  "Processing…": "Procesando…",
+  "The lightest. Perfect to try: one image in a minute or two.":
+    "El más ligero. Perfecto para probar: una imagen en uno o dos minutos.",
+  "The most beautiful images. Heavier and slower.":
+    "Las imágenes más bonitas. Más pesado y más lento.",
+  "More detail, still comfortable on an average graphics card.":
+    "Más detalle y aún cómodo en una tarjeta gráfica media.",
+  "A model is the “brain” that draws. It downloads once, then everything happens on your computer.":
+    "Un modelo es el «cerebro» que dibuja. Se descarga una vez y después todo ocurre en su equipo.",
+  "A photo of a cat sleeping in the sun…": "Una foto de un gato durmiendo al sol…",
+  "Your computer is drawing the image… this can take a minute or two.":
+    "Su equipo está dibujando la imagen… puede tardar uno o dos minutos.",
+  "Describe an image on the left, then generate. The result will appear here.":
+    "Describa una imagen a la izquierda y genere. El resultado aparecerá aquí.",
+  "Diffusion running on your machine: from a few seconds to several minutes depending on the model.":
+    "Difusión en su equipo: de unos segundos a varios minutos según el modelo.",
+  "Install a model on the left to get started.": "Instale un modelo a la izquierda para empezar.",
+  "Describe the image to create…": "Describa la imagen que crear…",
+  Description: "Descripción",
+  Poster: "Póster",
+  "Images from this session": "Imágenes de esta sesión",
+  "Choose how to draw": "Elija cómo dibujar",
+  "No model suggested yet.": "Aún no se propone ningún modelo.",
+  "Anonymous sending on every error: service and model logs, version, installed morphs and the model in use. Never your conversations, files, name, paths, IP address or keys. When off, the “Send logs” button stays under errors; a thumb on an answer sends only the rated exchange.":
+    "Envío anónimo en cada error: registros del servicio y del modelo, versión, morphs instalados y modelo usado. Nunca sus conversaciones, archivos, nombre, rutas, dirección IP ni claves. Desactivado, el botón «Enviar registros» queda bajo los errores; un pulgar en una respuesta solo envía el intercambio valorado.",
+  "{} on your machine": "{} en su equipo",
+  "Checking {}…": "Comprobando {}…",
+  "Version {}, installed by Locaryn.": "Versión {}, instalada por Locaryn.",
+  "Version {}.": "Versión {}.",
+  "This computer has version {}, but {} is needed. Locaryn will install a separate one, without touching yours.":
+    "Este equipo tiene la versión {}, pero se necesita {}. Locaryn instalará una aparte, sin tocar la suya.",
+  "Downloading Node.js: {} MB of {}": "Descargando Node.js: {} MB de {}",
+  "Installing {}: a few minutes…": "Instalando {}: unos minutos…",
+  "It is answering on {}.": "Responde en {}.",
+  "Port {}, used by {}, is already taken by {}. Close that program: the gateway will then start by itself.":
+    "El puerto {}, usado por {}, ya lo ocupa {}. Cierre ese programa: la pasarela arrancará sola.",
+  "{} usable models, {} of them free.": "{} modelos utilizables, {} de ellos gratuitos.",
+  "Still checking: {} left to try. You can already choose from {}.":
+    "Aún comprobando: quedan {}. Ya puede elegir entre {}.",
+  "Loaded: {}": "Cargado: {}",
+  "Default distribution · {}": "Distribución predeterminada · {}",
+  "Distribution · {}": "Distribución · {}",
+  "Run this code ({}) in WSL ({})?": "¿Ejecutar este código ({}) en WSL ({})?",
+  "Reason: {}": "Motivo: {}",
+  "Writing {}…": "Escribiendo {}…",
+  "Preparing {}…": "Preparando {}…",
+  "The conversation could not be created, so your message was not sent. {}":
+    "No se pudo crear la conversación y su mensaje no se envió. {}",
+  "Downloading {}": "Descargando {}",
+  "Downloading {} — {} %": "Descargando {} — {} %",
+  "Keeps {} of VRAM free out of {} ({} %)": "Deja libres {} de VRAM de {} ({} %)",
+  "Keeps {} of memory free out of {}": "Deja libres {} de memoria de {}",
+  "Keeps {} of the {} of free VRAM while generating, and {} of the {} of free RAM for the system and your apps":
+    "Deja libres {} de los {} de VRAM libres al generar y {} de los {} de RAM libres para el sistema y sus apps",
+  "Keeps {} of the {} of free memory for the system and your apps":
+    "Deja libres {} de los {} de memoria libres para el sistema y sus apps",
+  "▶ Run ({})": "▶ Ejecutar ({})",
+  " ({} failures)": " ({} errores)",
+  "Server ({})": "Servidor ({})",
+  "Server {}": "Servidor {}",
+  "Checking {} on {}…": "Comprobando {} en {}…",
+  "Install {}": "Instalar {}",
+  "Extension {}": "Extensión {}",
+  "Installed and up to date ({})": "Instalado y al día ({})",
+  "Installed ({}) — update {} available": "Instalado ({}): actualización {} disponible",
+  "{} — one per line.": "{}: una por línea.",
+  "Permissions requested by {}": "Permisos solicitados por {}",
+  "All ({})": "Todo ({})",
+  "{} entries": "{} entradas",
+  "v{} available on the repository's default branch":
+    "v{} disponible en la rama predeterminada del repositorio",
+  "Install v{}": "Instalar v{}",
+  "{} servers will be added.": "Se añadirán {} servidores.",
+  "Allow tool {}": "Permitir la herramienta {}",
+  "updated on {}": "actualizado el {}",
+  "Install ({})": "Instalar ({})",
+  "Install quantization {}": "Instalar la cuantización {}",
+  "Choose quantization {}": "Elegir la cuantización {}",
+  "{} is added. Choose its model below.": "{} añadido. Elija su modelo abajo.",
+  "Profile unavailable: {}": "Perfil no disponible: {}",
+  "{} layers on GPU, the rest in RAM": "{} capas en GPU, el resto en RAM",
+  "Auto — {} cores detected": "Auto: {} núcleos detectados",
+  "Models served by {}, billed to your key.": "Modelos servidos por {}, facturados a su clave.",
+  "See {} models": "Ver {} modelos",
+  "Tool: {}": "Herramienta: {}",
+  " · last measured on {}": " · última medición el {}",
+  "Outside the storage folder: {}": "Fuera de la carpeta de almacenamiento: {}",
+  "Connection QR of {}": "QR de conexión de {}",
+  "{} file(s)": "{} archivo(s)",
+  " · {}/{} steps": " · {}/{} pasos",
+  " · {} tool(s)": " · {} herramienta(s)",
+  "{} answers on {}.": "{} responde en {}.",
+  "{} is installed but not answering. Start it from this folder.":
+    "{} está instalada pero no responde. Iníciela desde esta carpeta.",
+  "{} is installed.": "{} está instalada.",
+  "Save {} as:": "Guardar {} como:",
+  "not reached in {} rounds": "no alcanzado en {} vueltas",
+  "The conversation could not be created, your message wasn't sent: {}. It stayed in the field.":
+    "No se pudo crear la conversación, su mensaje no se envió: {}. Sigue en el campo.",
+  "Run this code ({}) on your machine? {}": "¿Ejecutar este código ({}) en su equipo? {}",
+  "Actions on {}": "Acciones sobre {}",
+  "Loaded in the engine: {}. ": "Cargado en el motor: {}. ",
+  "Model ceiling: {}. ": "Máximo del modelo: {}. ",
+  "Settings recommended by {}: ": "Ajustes recomendados por {}: ",
+  " · archived on {}": " · archivada el {}",
+  "Unlock enabled for “{}”. The model will answer without restriction or censorship.":
+    "Desbloqueo activado para «{}». El modelo responderá sin restricciones ni censura.",
+  "Unlock removed for “{}” (standard ethical mode restored).":
+    "Desbloqueo retirado para «{}» (modo ético estándar restaurado).",
+  "{} chunks · {} source(s)": "{} fragmentos · {} fuente(s)",
+  "ejecting in {}": "expulsión en {}",
+  "Load {}": "Cargar {}",
+  "Too heavy for VRAM at the “safe” level: {} GB to put on the card, {} GB free of which {} GB stay reserved for the system. The model would spill into RAM.{}":
+    "Demasiado pesado para la VRAM en el nivel «seguro»: {} GB en la tarjeta, {} GB libres, de los que {} GB quedan reservados al sistema. El modelo se desbordaría a la RAM.{}",
+  "Keeps {} of VRAM free for the system ({} card)":
+    "Deja {} de VRAM libres para el sistema (tarjeta de {})",
+  "Too much VRAM already in use to load this model: {} GB to put on the card, {} GB free right now, of which {} GB stay reserved for the system by the chosen caution. Close an app using the graphics card (game, 3D software…), or pick a lighter version.{}":
+    "Ya hay demasiada VRAM en uso para cargar este modelo: {} GB en la tarjeta, {} GB libres ahora, de los que {} GB quedan reservados al sistema por la prudencia elegida. Cierre una app que use la tarjeta gráfica (juego, software 3D…) o elija una versión más ligera.{}",
+  "Too much memory already in use to load this model: {} GB needed, {} GB free right now, of which {} GB stay reserved for the system by the chosen caution. Close a memory-hungry app, or pick a lighter version.{}":
+    "Ya hay demasiada memoria en uso para cargar este modelo: se necesitan {} GB, {} GB libres ahora, de los que {} GB quedan reservados al sistema por la prudencia elegida. Cierre una app que consuma memoria o elija una versión más ligera.{}",
+  "Smooth GPU — ~{}": "GPU fluida: ~{}",
+  "{} GPU layers — ~{}": "{} capas en GPU: ~{}",
+  "{} GPU layers": "{} capas en GPU",
+  "Released {}": "Publicado el {}",
+  "▼ {} variants ({})": "▼ {} variantes ({})",
+  "Cancel ({}%)": "Cancelar ({} %)",
+  "Running {} command…": "Ejecutando {} orden…",
+  "Running {} commands…": "Ejecutando {} órdenes…",
+  "Running {} command… and {} web search": "Ejecutando {} orden… y {} búsqueda web",
+  "Running {} commands… and {} web search": "Ejecutando {} órdenes… y {} búsqueda web",
+  "Running {} command… and {} web searches": "Ejecutando {} orden… y {} búsquedas web",
+  "Running {} commands… and {} web searches": "Ejecutando {} órdenes… y {} búsquedas web",
+  "{n} GB": "{n} GB",
+  "Welcome to Locaryn": "Le damos la bienvenida a Locaryn",
+  Continue: "Continuar",
+  "Let's go": "Vamos",
+  "Too heavy for this computer": "Demasiado pesado para este equipo",
+  "You can change it at any time in the settings.":
+    "Podrá cambiarlo en cualquier momento en los ajustes.",
+  "An AI that helps you, and stays at home.":
+    "Una inteligencia artificial que le ayuda y se queda en su casa.",
+  "It runs on this computer": "Funciona en este equipo",
+  "No account, no subscription, nothing to send over the Internet.":
+    "Sin cuenta, sin suscripción, nada que enviar por Internet.",
+  "Your conversations stay private": "Sus conversaciones siguen siendo privadas",
+  "They are kept here and nowhere else.": "Se guardan aquí y en ningún otro sitio.",
+  "It can learn new tricks": "Puede aprender cosas nuevas",
+  "Images, voice, browser… add what you need.": "Imágenes, voz, navegador… añada lo que necesite.",
+  "Help us fix bugs?": "¿Nos ayuda a corregir errores?",
+  "When something breaks, Locaryn can send its logs to the team. It's anonymous: no account, no name.":
+    "Cuando algo falla, Locaryn puede enviar sus registros al equipo. Es anónimo: sin cuenta ni nombre.",
+  "What is sent": "Lo que se envía",
+  "Service and model logs": "Los registros del servicio y del modelo",
+  "App version, installed morphs and the model in use":
+    "La versión de la app, los morphs instalados y el modelo usado",
+  "The exchange you rate with a thumb, or describe through “I have a problem”":
+    "El intercambio que valora con un pulgar o describe con «Tengo un problema»",
+  "What is never sent": "Lo que nunca se envía",
+  "Your other conversations and your files": "Sus demás conversaciones y sus archivos",
+  "Your name, paths, IP address, e-mails": "Su nombre, rutas, dirección IP, correos",
+  "Your keys and tokens (stripped before sending)":
+    "Sus claves y tokens (se quitan antes del envío)",
+  "Always send logs automatically": "Enviar siempre los registros automáticamente",
+  "On every error, without asking.": "En cada error, sin preguntar.",
+  "I don't want to share": "No quiero compartir",
+  "A small “Send logs” button will stay under errors.":
+    "Quedará un botoncito «Enviar registros» bajo los errores.",
+  "You can change this at any time in Settings → About → Logs and reports.":
+    "Modificable en cualquier momento en Ajustes → Acerca de → Registros e informes.",
+  "Are you comfortable with AI and computers?": "¿Se siente cómodo con la IA y la informática?",
+  "This tells us how to present the app to you.": "Así sabemos cómo presentarle la app.",
+  "Yes, I know my way around": "Sí, me manejo",
+  "The full app, every setting within reach.": "La app completa, con todos los ajustes a mano.",
+  "Not really": "No mucho",
+  "A clean interface: we take care of the essentials for you.":
+    "Una interfaz depurada: nos ocupamos de lo esencial.",
+  "You can change your mind at any time in Settings → Appearance.":
+    "Puede cambiar de idea en cualquier momento en Ajustes → Apariencia.",
+  "Pick your assistant": "Elija su asistente",
+  "Suggested for your computer. One click: it downloads while you carry on.":
+    "Propuestos según su equipo. Un clic: se descarga mientras continúa.",
+  "No worries, you can switch or add more later.":
+    "Tranquilo, podrá cambiarlo o añadir más después.",
+  "Checking how powerful your computer is…": "Comprobando la potencia de su equipo…",
+  "Your computer has a chip dedicated to AI: this tool knows how to use it.":
+    "Su equipo tiene un chip dedicado a la IA: esta herramienta sabe usarlo.",
+  Lightning: "Relámpago",
+  "Very fast, simple answers": "Muy rápido, respuestas sencillas",
+  "Quick and fairly smart": "Rápido y bastante listo",
+  Brainy: "Cerebro",
+  "Very smart, slower": "Muy inteligente, más lento",
+  "What would you like to do with it?": "¿Qué le gustaría hacer?",
+  "Tick what interests you and we'll set up the rest. You can pick several.":
+    "Marque lo que le interese y preparamos el resto. Puede elegir varios.",
+  "Here is what would suit you": "Esto le iría bien",
+  "These tools match your answers. Install them now or later.":
+    "Estas herramientas responden a sus respuestas. Instálelas ahora o después.",
+  "All set": "Todo listo",
+  "Write your first message. The model finishes downloading in the background.":
+    "Escriba su primer mensaje. El modelo termina de descargarse en segundo plano.",
+  "To use it on your phone: Settings → Server & features.":
+    "Para usarlo en el teléfono: Ajustes → Servidor y funciones.",
+  "Need something specific? Advanced settings unfold at the very bottom of Settings.":
+    "¿Alguna necesidad especial? Los ajustes avanzados se despliegan al final de Ajustes.",
+  "Use my web browser": "Usar mi navegador",
+  "Search, fill in forms, browse for me": "Buscar, rellenar formularios, navegar por mí",
+  "Control my computer": "Controlar mi equipo",
+  "Open apps, click, type text": "Abrir aplicaciones, hacer clic, escribir",
+  "Create images": "Crear imágenes",
+  "Illustrations, photos, edits": "Ilustraciones, fotos, retoques",
+  "Talk and listen": "Hablar y escuchar",
+  "Read aloud, dictation": "Lectura en voz alta, dictado",
+  "Use it on my phone": "Usarlo en mi teléfono",
+  "Get my conversations on mobile": "Recuperar mis conversaciones en el móvil",
+  "Instant answers": "Respuestas al instante",
+  "Smooth answers": "Respuestas fluidas",
+  "A little slow": "Un poco lento",
+  "Very slow on this computer": "Muy lento en este equipo",
+  "{} Recommended here: {}.": "{} Recomendado aquí: {}.",
+  "{} minutes": "{} minutos",
+  "A page without an address": "Una página sin dirección",
+  "+ Disk": "+ Disco",
 };

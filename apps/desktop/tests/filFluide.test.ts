@@ -1,6 +1,6 @@
 // Ce qui garde la page réactive : la part du fil dessinée, le rythme du texte
 // en cours, et le rendu Markdown bloc par bloc.
-// Lancer : node --experimental-strip-types --test apps/desktop/tests/
+// Lancer : pnpm --dir apps/desktop test
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderMarkdown, renderMarkdownBlocs } from "../../../packages-ui/core/src/markdown.ts";

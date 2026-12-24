@@ -1,30 +1,15 @@
 /**
  * Ce qu'une interface d'extension trouve dans la page : `window.locaryn`.
  *
- * L'extension ne parle à la conversation que par ici ; l'écran qui l'affiche
- * déclare ses prises en s'ouvrant et les retire en partant.
+ * Sur le web, une extension s'affiche dans sa propre page : aucun champ de
+ * saisie n'est ouvert à côté, et `chat` le dit au lieu d'écrire dans le vide.
  */
 
 import { afficherMessage } from "@locaryn/ui-core";
 import { api } from "./api";
 
-/** Ce que l'écran de conversation prête aux extensions. */
-export interface PriseConversation {
-  lireTexte: () => string;
-  ecrireTexte: (texte: string) => void;
-  envoyer: () => void;
-  session: () => string | null;
-}
-
-let prise: PriseConversation | null = null;
-
-/** Branche l'écran affiché ; rend de quoi le débrancher. */
-export function brancherConversation(neuve: PriseConversation): () => void {
-  prise = neuve;
-  return () => {
-    if (prise === neuve) prise = null;
-  };
-}
+const sansConversation = () =>
+  afficherMessage("Aucune conversation n'est ouverte à côté de cette page.", "info");
 
 type Ecouteur = (donnees: unknown) => void;
 const ecouteurs = new Map<string, Set<Ecouteur>>();
@@ -53,11 +38,11 @@ const pont = {
   /** Où ce panneau tourne : `desktop`, `mobile` ou `web`. */
   surface: "web",
   chat: {
-    getText: () => prise?.lireTexte() ?? "",
-    setText: (texte: string) => prise?.ecrireTexte(texte),
-    insertText: (texte: string) => prise?.ecrireTexte(prise.lireTexte() + texte),
-    submit: () => prise?.envoyer(),
-    getSessionId: () => prise?.session() ?? null,
+    getText: () => "",
+    setText: sansConversation,
+    insertText: sansConversation,
+    submit: sansConversation,
+    getSessionId: () => null,
   },
   files: {
     assetUrl: (chemin: string) =>

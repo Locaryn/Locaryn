@@ -17,6 +17,8 @@
 //! itself prove *which* machine answered, so the fingerprint check matters.
 
 use anyhow::Context;
+use axum_server::tls_rustls::RustlsConfig;
+use locaryn_config::mtls::ensure_server_cert;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug)]
@@ -55,6 +57,88 @@ pub fn resolve(
     }
 }
 
+/// Le certificat que le service présente en ce moment, et de quoi le refaire.
+struct Presente {
+    config: RustlsConfig,
+    data_dir: PathBuf,
+    noms: std::sync::Mutex<Vec<String>>,
+    /// Le port du service exige-t-il un certificat client ?
+    clients_exiges: bool,
+}
+
+static PRESENTE: std::sync::OnceLock<Presente> = std::sync::OnceLock::new();
+
+/// Présenter un certificat signé par l'autorité locale, et le retenir pour
+/// [`couvrir`].
+pub async fn presenter(
+    data_dir: &Path,
+    noms: Vec<String>,
+    clients_exiges: bool,
+) -> anyhow::Result<RustlsConfig> {
+    let (cert, cle) = ensure_server_cert(data_dir, noms.clone())?;
+    let config = if clients_exiges {
+        RustlsConfig::from_config(exiger_un_certificat(data_dir, &cert, &cle)?)
+    } else {
+        RustlsConfig::from_pem_file(&cert, &cle)
+            .await
+            .context("chargement du certificat TLS")?
+    };
+    let retenu = PRESENTE.set(Presente {
+        config: config.clone(),
+        data_dir: data_dir.to_path_buf(),
+        noms: std::sync::Mutex::new(noms),
+        clients_exiges,
+    });
+    if retenu.is_err() {
+        tracing::warn!("certificat déjà présenté : une nouvelle adresse ne le mettra pas à jour");
+    }
+    Ok(config)
+}
+
+/// Every client must present a certificate this server issued. The handshake
+/// fails without one, so an unauthorised caller never reaches the application
+/// at all — which is what makes forwarding a port to the internet defensible.
+fn exiger_un_certificat(
+    data_dir: &Path,
+    cert: &Path,
+    cle: &Path,
+) -> anyhow::Result<std::sync::Arc<rustls::ServerConfig>> {
+    let ca = crate::mtls::authority(data_dir)?;
+    let config = crate::mtls::server_config_requiring_clients(cert, cle, &ca.cert_pem)?;
+    Ok(std::sync::Arc::new(config))
+}
+
+/// Que le certificat vaille pour cette adresse, dès maintenant.
+///
+/// Un portable change de Wi-Fi sans redémarrer le service : l'adresse donnée
+/// aux autres PC suivait, le certificat restait à l'ancienne, et leur
+/// connexion vérifiée échouait jusqu'au redémarrage.
+pub async fn couvrir(adresse: &str) -> anyhow::Result<()> {
+    let Some(p) = PRESENTE.get() else {
+        return Ok(());
+    };
+    let noms = {
+        let mut noms = p.noms.lock().unwrap_or_else(|e| e.into_inner());
+        if noms.iter().any(|n| n == adresse) {
+            return Ok(());
+        }
+        noms.push(adresse.to_string());
+        noms.clone()
+    };
+    let (cert, cle) = ensure_server_cert(&p.data_dir, noms)?;
+    if p.clients_exiges {
+        p.config
+            .reload_from_config(exiger_un_certificat(&p.data_dir, &cert, &cle)?);
+    } else {
+        p.config
+            .reload_from_pem_file(&cert, &cle)
+            .await
+            .context("rechargement du certificat TLS")?;
+    }
+    tracing::info!(adresse, "certificat étendu à la nouvelle adresse de ce PC");
+    Ok(())
+}
+
 /// Create — or reuse — a self-signed certificate under `<data_dir>/tls`.
 fn generate(data_dir: &Path, host: &str) -> anyhow::Result<TlsFiles> {
     let dir = data_dir.join("tls");
@@ -91,8 +175,8 @@ fn generate(data_dir: &Path, host: &str) -> anyhow::Result<TlsFiles> {
     let generated = rcgen::generate_simple_self_signed(names.clone())
         .context("génération du certificat auto-signé")?;
     std::fs::write(&cert_path, generated.cert.pem()).context("écriture du certificat")?;
-    std::fs::write(&key_path, generated.key_pair.serialize_pem()).context("écriture de la clé")?;
-    restrict(&key_path);
+    locaryn_config::fichier_prive::ecrire(&key_path, generated.key_pair.serialize_pem())
+        .context("écriture de la clé")?;
 
     tracing::warn!(
         "certificat auto-signé généré pour {} — les clients afficheront un \
@@ -148,28 +232,41 @@ fn local_ips() -> Vec<String> {
     out
 }
 
-/// Keep the private key readable only by its owner.
-fn restrict(path: &Path) {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
-    }
-    #[cfg(windows)]
-    {
-        // NTFS inherits the data directory's ACL, which is already user-scoped;
-        // flag it read-only so it is not casually overwritten.
-        if let Ok(md) = std::fs::metadata(path) {
-            let mut p = md.permissions();
-            p.set_readonly(true);
-            let _ = std::fs::set_permissions(path, p);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Le PC change de réseau pendant que le service tourne : l'autre PC, qui
+    /// vérifie le nom, entre dès la connexion suivante.
+    #[tokio::test]
+    async fn une_nouvelle_adresse_est_couverte_sans_redemarrer() {
+        // Un autre test de ce programme a pu l'installer avant.
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let d = std::env::temp_dir().join(format!("locaryn-couvrir-{}", uuid::Uuid::new_v4()));
+        let config = presenter(&d, vec!["localhost".into()], false)
+            .await
+            .unwrap();
+        let ecoute = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        ecoute.set_nonblocking(true).unwrap();
+        let url = format!("https://{}/", ecoute.local_addr().unwrap());
+        let app = axum::Router::new().route("/", axum::routing::get(|| async { "ok" }));
+        tokio::spawn(axum_server::from_tcp_rustls(ecoute, config).serve(app.into_make_service()));
+
+        let ca = std::fs::read(d.join("tls").join("ca-cert.pem")).unwrap();
+        let appeler = || {
+            let client = reqwest::Client::builder()
+                .tls_built_in_root_certs(false)
+                .add_root_certificate(reqwest::Certificate::from_pem(&ca).unwrap())
+                .no_proxy()
+                .build()
+                .unwrap();
+            client.get(&url).send()
+        };
+        assert!(appeler().await.is_err(), "127.0.0.1 n'est pas couverte");
+        couvrir("127.0.0.1").await.unwrap();
+        assert!(appeler().await.unwrap().status().is_success());
+        std::fs::remove_dir_all(d).unwrap();
+    }
 
     #[test]
     fn sha256_matches_known_vectors() {

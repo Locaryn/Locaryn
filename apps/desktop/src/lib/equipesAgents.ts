@@ -153,6 +153,12 @@ export function attendreAccord(id: string): void {
   if (a) poser({ ...a, etat: "accord" });
 }
 
+/** On a répondu : il reprend, sans attendre sa prochaine étape pour le dire. */
+export function accordRecu(id: string): void {
+  const a = agents.get(id);
+  if (a?.etat === "accord") poser({ ...a, etat: "cours" });
+}
+
 export function terminerAgent(id: string, ok: boolean): void {
   const a = agents.get(id);
   if (!a) return;

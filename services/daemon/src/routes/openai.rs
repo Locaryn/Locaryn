@@ -74,7 +74,8 @@ pub async fn cors_preflight() -> Response {
         .header("access-control-allow-methods", "GET, POST, OPTIONS")
         .header(
             "access-control-allow-headers",
-            "authorization, content-type",
+            "authorization, content-type, x-api-key, anthropic-version, anthropic-beta, \
+             anthropic-dangerous-direct-browser-access",
         )
         .header("access-control-max-age", "86400")
         .body(Body::empty())
@@ -1128,7 +1129,6 @@ mod api_tests {
             local_url: "http://127.0.0.1".into(),
             cancel_map: Arc::new(std::sync::Mutex::new(std::collections::HashMap::new())),
             pairing_pending: Arc::new(std::sync::Mutex::new(None)),
-            pairing_admin_user_id: None,
             users: locaryn_storage::users::UserRepo::new(
                 locaryn_storage::open(&data_dir.join("test-users.db"))
                     .await

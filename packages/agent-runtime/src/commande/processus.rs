@@ -46,11 +46,13 @@ pub(crate) trait Processus: Send + Sync {
     fn attendre(&self) -> Option<i32>;
     /// Des processus qu'il a lancés tournent-ils encore ?
     fn descendance(&self) -> bool;
-    /// Fermer le terminal d'un programme terminé : ce qui s'y rattachait
-    /// s'arrête, une application ouverte par la commande reste.
+    /// Fermer le terminal d'un programme terminé, que plus rien n'occupe.
     fn fermer(&self);
     /// Tout arrêter, descendance comprise.
     fn tuer(&self);
+    /// La commande n'a plus personne pour la suivre : tout arrêter, sauf les
+    /// applications à fenêtre qu'elle a ouvertes, qui sont à la personne.
+    fn quitter(&self);
 }
 
 pub(crate) fn lancer(lancement: &Lancement) -> Result<Lance, String> {
@@ -65,10 +67,11 @@ pub(crate) fn lancer(lancement: &Lancement) -> Result<Lance, String> {
     systeme::dans_des_tubes(lancement)
 }
 
+/// Ce qu'un programme écrit, et ce qu'il lit.
+type Tubes = (Vec<Box<dyn Read + Send>>, Box<dyn Write + Send>);
+
 /// Les trois tubes d'un programme lancé sans terminal.
-fn prendre_les_tubes(
-    enfant: &mut std::process::Child,
-) -> Option<(Vec<Box<dyn Read + Send>>, Box<dyn Write + Send>)> {
+fn prendre_les_tubes(enfant: &mut std::process::Child) -> Option<Tubes> {
     let sortie = enfant.stdout.take()?;
     let erreurs = enfant.stderr.take()?;
     let entree = enfant.stdin.take()?;
@@ -87,6 +90,10 @@ fn commande_en_tubes(lancement: &Lancement) -> std::process::Command {
         .stderr(Stdio::piped());
     commande
 }
+
+#[cfg(windows)]
+#[path = "tache_windows.rs"]
+mod tache;
 
 #[cfg(windows)]
 #[path = "processus_windows.rs"]

@@ -203,6 +203,7 @@
   padding: 0 4px;
   overflow: hidden auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
 }
 .lc-projets {
   margin-bottom: 14px;

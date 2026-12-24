@@ -29,6 +29,7 @@ mod routes;
 use std::collections::HashMap;
 mod acces_public;
 mod adresse_locale;
+mod arret;
 mod auth;
 mod chat_gpu;
 mod commandes_ouvertes;
@@ -36,6 +37,7 @@ mod connexions;
 mod fournisseur_actif;
 mod frein_connexion;
 mod hote;
+mod interface_web;
 mod live;
 mod media;
 mod mtls;
@@ -100,9 +102,6 @@ struct DaemonState {
     /// consommé par POST /v1/auth/pair/confirm. En mémoire : un redémarrage
     /// invalide le code, ce qui est le comportement voulu.
     pub pairing_pending: Arc<Mutex<Option<routes::pairing::PendingPairing>>>,
-    /// Le compte auquel sont rattachés les appareils appairés : le premier
-    /// administrateur, résolu au démarrage.
-    pub pairing_admin_user_id: Option<Uuid>,
     /// Comptes et tokens : le confirm d'appairage émet un token de session
     /// appareil via ce repo (partagé avec AuthState).
     pub users: locaryn_storage::users::UserRepo,
@@ -142,6 +141,17 @@ impl DaemonState {
             return self.local_url.clone();
         }
         format!("https://{}:{}", local_ip_string(), self.port)
+    }
+
+    /// Le certificat suit l'adresse d'aujourd'hui, avant de la donner à un
+    /// autre appareil (voir [`tls::couvrir`]).
+    pub async fn suivre_l_adresse(&self) {
+        if !self.auth_required {
+            return;
+        }
+        if let Err(e) = tls::couvrir(&local_ip_string()).await {
+            tracing::warn!(error = %e, "certificat non étendu à la nouvelle adresse");
+        }
     }
 }
 
@@ -249,21 +259,22 @@ async fn main() -> anyhow::Result<()> {
         );
     }
 
+    // Un second service sur le même port s'arrête ici, avant de lancer moteurs
+    // et serveurs d'extensions, et avant de toucher aux secrets que le premier
+    // a écrits. La prise est rendue aussitôt : le vrai port s'ouvre à la fin.
+    ecarter_un_autre_service(addr)?;
+    drop(prendre_le_port(addr)?);
+
     // Resolve the data directory and open the SQLite database.
     let data_dir = cfg
         .daemon
         .data_dir
         .clone()
         .unwrap_or_else(locaryn_config::default_data_dir);
-    // Le secret de l'application de cette machine, renouvelé à chaque
-    // démarrage (voir `hote`).
-    if let Err(e) = hote::initialiser(&data_dir) {
-        tracing::warn!(error = %e, "secret de l'hôte impossible à écrire");
-    }
     let data_dir_for_tls = data_dir.clone();
-    // The self-hosted web client lives under {data_dir}/web; the daemon serves
-    // it on the same origin as the API (no CORS, no mixed content). When the
-    // folder is absent the fallback still 404s cleanly.
+    // L'interface web est embarquée dans le service (`interface_web.rs`), sur la
+    // même origine que l'API. Une compilation qui ne la porte pas sert à défaut
+    // celle déposée à la main dans {data_dir}/web.
     let web_dir = data_dir.join("web");
     let db_path = data_dir.join("locaryn.db");
     tracing::info!(?db_path, "opening storage");
@@ -290,10 +301,6 @@ async fn main() -> anyhow::Result<()> {
     let extensions = ExtensionRegistry::new();
     let mcp_state = Arc::new(McpState::new());
     let travel_state = travel::TravelState::new();
-
-    // Les appareils appairés se rattachent au premier administrateur : c'est
-    // lui qui affiche le QR et son code à l'écran.
-    let pairing_admin = users.first_admin_id().await;
 
     let state = Arc::new(DaemonState {
         mode: cfg.connection.mode,
@@ -327,7 +334,6 @@ async fn main() -> anyhow::Result<()> {
         ),
         cancel_map: Arc::new(Mutex::new(HashMap::new())),
         pairing_pending: Arc::new(Mutex::new(None)),
-        pairing_admin_user_id: pairing_admin,
         users: users.clone(),
         gpu_tools: Arc::new(std::sync::RwLock::new(HashMap::new())),
         login_codes: Arc::new(Mutex::new(HashMap::new())),
@@ -349,9 +355,6 @@ async fn main() -> anyhow::Result<()> {
         );
     }
     let mut auth_state = auth::AuthState::new(users.clone(), exposed);
-    if exposed {
-        auth_state.jeton_poste = auth::jeton_du_poste(&data_dir_for_tls);
-    }
     auth_state.geo_base = Some(locaryn_storage::geoip::database_path(&data_dir_for_tls));
     let auth_state = std::sync::Arc::new(auth_state);
 
@@ -689,9 +692,12 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/*rest", get(api_not_found));
     // `fallback` (not `not_found_service`, which would force a 404) serves
     // index.html with its own 200 status: that is what makes the single-page
-    // app work on any route. Sans client web installé — le cas de
-    // l'application de bureau —, une page dit que le serveur marche.
-    let app = if web_dir.join("index.html").is_file() {
+    // app work on any route. L'interface embarquée passe avant celle du
+    // dossier, qu'une ancienne version a pu y laisser. Sans aucune des deux,
+    // une page dit que le serveur marche.
+    let app = if interface_web::presente() {
+        app.fallback(interface_web::servir)
+    } else if web_dir.join("index.html").is_file() {
         app.fallback_service(
             ServeDir::new(&web_dir).fallback(ServeFile::new(web_dir.join("index.html"))),
         )
@@ -746,24 +752,13 @@ async fn main() -> anyhow::Result<()> {
             names.clone(),
             port,
         );
-        let config = if cfg.daemon.require_client_cert {
-            // Every client must present a certificate this server issued. The
-            // handshake fails without one, so an unauthorised caller never
-            // reaches the application at all — which is what makes forwarding
-            // a port to the internet defensible.
-            let ca = mtls::authority(&data_dir_for_tls)?;
-            let (srv_cert, srv_key) =
-                locaryn_config::mtls::ensure_server_cert(&data_dir_for_tls, names)?;
-            let cfg_rustls =
-                mtls::server_config_requiring_clients(&srv_cert, &srv_key, &ca.cert_pem)?;
-            tracing::info!("mTLS actif : un certificat client signé par cette machine est exigé");
-            axum_server::tls_rustls::RustlsConfig::from_config(std::sync::Arc::new(cfg_rustls))
-        } else if files.self_signed {
-            let (srv_cert, srv_key) =
-                locaryn_config::mtls::ensure_server_cert(&data_dir_for_tls, names)?;
-            axum_server::tls_rustls::RustlsConfig::from_pem_file(&srv_cert, &srv_key)
-                .await
-                .map_err(|e| anyhow::anyhow!("chargement du certificat TLS : {e}"))?
+        let config = if cfg.daemon.require_client_cert || files.self_signed {
+            if cfg.daemon.require_client_cert {
+                tracing::info!(
+                    "mTLS actif : un certificat client signé par cette machine est exigé"
+                );
+            }
+            tls::presenter(&data_dir_for_tls, names, cfg.daemon.require_client_cert).await?
         } else {
             axum_server::tls_rustls::RustlsConfig::from_pem_file(&files.cert, &files.key)
                 .await
@@ -869,7 +864,10 @@ async fn main() -> anyhow::Result<()> {
             ),
         }
 
-        axum_server::bind_rustls(addr, config)
+        let ecoute = prendre_le_port(addr)?;
+        ecoute.set_nonblocking(true)?;
+        ecrire_le_secret(&data_dir_for_tls);
+        axum_server::from_tcp_rustls(ecoute, config)
             // `with_connect_info` : sans elle, aucun gestionnaire ne peut
             // savoir d'ou vient l'appel — or le code de confirmation ne doit
             // partir que vers cette machine.
@@ -885,7 +883,10 @@ async fn main() -> anyhow::Result<()> {
         // Service local : il sert déjà en HTTP sur cette machine, l'API
         // fournisseur passe par la même porte.
         drop(api_locale);
-        let listener = TcpListener::bind(addr).await?;
+        let ecoute = prendre_le_port(addr)?;
+        ecoute.set_nonblocking(true)?;
+        let listener = TcpListener::from_std(ecoute)?;
+        ecrire_le_secret(&data_dir_for_tls);
         if cfg.daemon.require_client_cert {
             // Otherwise the setting reads as active while nothing enforces it:
             // on loopback there is no TLS handshake to present a certificate
@@ -904,6 +905,46 @@ async fn main() -> anyhow::Result<()> {
         .await?;
     }
     Ok(())
+}
+
+fn port_pris(port: u16, cause: impl std::fmt::Display) -> anyhow::Error {
+    anyhow::anyhow!(
+        "Le port {port} est déjà pris ({cause}). Un autre service Locaryn tourne peut-être : \
+         arrêtez-le (`locaryn daemon stop`), ou choisissez un autre port."
+    )
+}
+
+/// Ouvrir le port du service, ou dire lequel est pris.
+fn prendre_le_port(addr: SocketAddr) -> anyhow::Result<std::net::TcpListener> {
+    std::net::TcpListener::bind(addr).map_err(|e| port_pris(addr.port(), e))
+}
+
+/// Refuser de démarrer à côté d'un service qui répond déjà sur 127.0.0.1.
+///
+/// Windows et macOS laissent coexister une écoute sur 0.0.0.0 et une autre sur
+/// 127.0.0.1 au même port : le service lancé par un terminal gardait alors la
+/// boucle locale, celui de l'application le réseau. L'application parlait au
+/// mauvais, et l'appairage restait muet. Seul Linux refuse de lui-même.
+fn ecarter_un_autre_service(addr: SocketAddr) -> anyhow::Result<()> {
+    if !(addr.ip().is_loopback() || addr.ip().is_unspecified()) {
+        return Ok(());
+    }
+    let ici = SocketAddr::from(([127, 0, 0, 1], addr.port()));
+    // Un port fermé met deux secondes à se dire fermé sous Windows ; un port
+    // ouvert répond aussitôt.
+    match std::net::TcpStream::connect_timeout(&ici, std::time::Duration::from_millis(300)) {
+        Ok(_) => Err(port_pris(addr.port(), "un programme y répond")),
+        Err(_) => Ok(()),
+    }
+}
+
+/// La preuve que lisent l'application et le terminal de cette machine, écrite
+/// une fois le port tenu (voir [`hote::initialiser`]).
+fn ecrire_le_secret(data_dir: &std::path::Path) {
+    if let Err(e) = hote::initialiser(data_dir) {
+        tracing::warn!(error = %e, "secret de l'hôte impossible à écrire : l'application et \
+             `locaryn` devront se connecter avec un compte");
+    }
 }
 
 fn init_tracing(cfg: &locaryn_config::Config) {
@@ -958,15 +999,20 @@ async fn seed_default_provider(storage: &Storage) {
 /// pas installé. Copiée depuis les réglages et collée dans un navigateur,
 /// elle donnait « HTTP ERROR 404 » : on aurait dit un serveur en panne. La
 /// page dit qu'il marche, et à quoi sert l'adresse.
-async fn page_accueil(headers: axum::http::HeaderMap) -> axum::response::Html<String> {
+async fn page_accueil(
+    uri: axum::http::Uri,
+    headers: axum::http::HeaderMap,
+) -> axum::response::Html<String> {
     let machine = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .ok()
         .filter(|h| !h.trim().is_empty())
         .unwrap_or_else(|| "ce PC".to_string());
+    // En HTTP/2 (TLS), l'hôte arrive dans l'adresse de la requête, pas en en-tête.
     let adresse = headers
         .get(axum::http::header::HOST)
         .and_then(|h| h.to_str().ok())
+        .or_else(|| uri.authority().map(|a| a.as_str()))
         .map(|h| format!("https://{h}"))
         .unwrap_or_else(|| "l'adresse de ce serveur".to_string());
     let echapper = |t: &str| {
@@ -1081,8 +1127,22 @@ async fn list_projects(State(s): State<Arc<DaemonState>>) -> Response {
 
 async fn create_project(
     State(s): State<Arc<DaemonState>>,
+    user: Option<axum::extract::Extension<locaryn_storage::users::User>>,
     Json(body): Json<CreateProjectBody>,
 ) -> Response {
+    let user = user.map(|u| u.0);
+    if let Some(refus) = confiance_refusee(user.as_ref(), body.trust_level) {
+        return refus;
+    }
+    // Un projet ouvre son dossier au modèle : un membre range ses
+    // conversations (« mobile-projets/… »), il ne choisit pas un dossier du
+    // disque de l'hôte.
+    if !auth::est_admin(user.as_ref()) && !est_un_rangement(&body.path) {
+        return auth::interdit(
+            "admin_required",
+            "Seul un administrateur peut ouvrir un dossier de ce serveur comme projet.",
+        );
+    }
     match s
         .storage
         .projects
@@ -1104,6 +1164,31 @@ async fn create_project(
                 .into_response()
         }
     }
+}
+
+/// Un chemin de rangement (relatif, sans remontée), et non un dossier désigné.
+fn est_un_rangement(chemin: &str) -> bool {
+    use std::path::Component;
+    !chemin.contains(':')
+        && std::path::Path::new(chemin)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+}
+
+/// Le refus d'un niveau de confiance que ce compte ne peut pas poser.
+fn confiance_refusee(
+    user: Option<&locaryn_storage::users::User>,
+    demande: locaryn_shared_types::TrustLevel,
+) -> Option<Response> {
+    let par_defaut = locaryn_config::load(None)
+        .map(|c| c.assistance.default_trust)
+        .unwrap_or_default();
+    (!auth::confiance_permise(user, demande, par_defaut)).then(|| {
+        auth::interdit(
+            "admin_required",
+            "Seul un administrateur peut laisser agir le modèle sans demander sur ce serveur.",
+        )
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -1495,6 +1580,15 @@ async fn send_message(
         }
     };
 
+    // Le drapeau de POST /v1/sessions/{id}/cancel se pose avant d'attendre le
+    // moteur : un Stop pendant le chargement du modèle était perdu. La tâche de
+    // fond le retire.
+    let cancelled = Arc::new(AtomicBool::new(false));
+    s.cancel_map
+        .lock()
+        .unwrap()
+        .insert(session_uuid, cancelled.clone());
+
     // 3. Determine which agent to use based on the active provider.
     let active_provider = s.storage.providers.active().await.ok().flatten();
 
@@ -1742,7 +1836,7 @@ async fn send_message(
                 // veut rien dire pour un noyau : OpenClaw le refusait en 400
                 // (« Use `openclaw` … »). Le noyau annonce lui-même le sien.
                 input.model = None;
-                match agent.run(input.clone()).await {
+                match arret::ou_arret(&cancelled, agent.run(input.clone())).await {
                     Ok(stream) => stream,
                     Err(e) => {
                         tracing::warn!(core = %core_id, error = %e, "noyau alternatif injoignable");
@@ -1761,7 +1855,7 @@ async fn send_message(
                 tracing::info!(endpoint = %p.endpoint, model = ?model, "using OpenAiCompatAgent");
                 input.host_tools = sous_agents::pour(&input, &p.endpoint);
                 let agent = OpenAiCompatAgent::with_defaults(Some(&p.endpoint), model.as_deref());
-                match agent.run(input.clone()).await {
+                match arret::ou_arret(&cancelled, agent.run(input.clone())).await {
                     Ok(stream) => stream,
                     // Le moteur a lu la requête et l'a refusée : sa raison
                     // suffit, « aucun modèle disponible » mentait.
@@ -1788,14 +1882,6 @@ async fn send_message(
             }
         }
     };
-
-    // 5. Register a cancellation flag so POST /v1/sessions/{id}/cancel can
-    //    terminate this stream. Cleaned up when the background task exits.
-    let cancelled = Arc::new(AtomicBool::new(false));
-    s.cancel_map
-        .lock()
-        .unwrap()
-        .insert(session_uuid, cancelled.clone());
 
     // 6. Background task: collect tokens, persist on stream end, and clean
     //    up the cancellation entry.
@@ -2007,9 +2093,8 @@ struct SendMessageBody {
 fn no_model_stream(reason: &str) -> EventStream {
     texte_stream(format!(
         "Aucun modèle de conversation n'est disponible : {reason}.\n\n\
-         Vérifiez dans Réglages → Moteur que le moteur local est installé et \
-         qu'un modèle de discussion est sélectionné (les modèles d'image ou de \
-         voix ne savent pas répondre à une conversation).",
+         Choisissez ou téléchargez un modèle de conversation, puis renvoyez votre \
+         message (les modèles d'image ou de voix ne savent pas répondre).",
     ))
 }
 
@@ -2604,9 +2689,16 @@ struct SetTrustBody {
 /// POST /v1/sessions/{id}/trust — changer les permissions d'une conversation.
 async fn set_session_trust(
     State(s): State<Arc<DaemonState>>,
+    user: Option<axum::extract::Extension<locaryn_storage::users::User>>,
     Path(id): Path<String>,
     Json(body): Json<SetTrustBody>,
 ) -> Response {
+    let refus = body
+        .trust
+        .and_then(|t| confiance_refusee(user.as_ref().map(|u| &u.0), t));
+    if let Some(refus) = refus {
+        return refus;
+    }
     let Ok(uid) = Uuid::parse_str(&id) else {
         return (
             StatusCode::BAD_REQUEST,

@@ -70,15 +70,14 @@ pub fn record(server_url: &str, username: &str, password_saved: bool) -> Result<
         },
     );
     entries.truncate(20);
-    let path = history_path();
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("dossier de données : {e}"))?;
-    }
-    let json =
-        serde_json::to_string_pretty(&entries).map_err(|e| format!("sérialisation : {e}"))?;
-    std::fs::write(&path, json).map_err(|e| format!("écriture de l'historique : {e}"))?;
-    super::client_cert::restrict(&path);
-    Ok(())
+    enregistrer(&entries)
+}
+
+/// Écrire l'historique. Il nomme des serveurs et des comptes : à soi seul.
+fn enregistrer(entries: &[ServerEntry]) -> Result<(), String> {
+    let json = serde_json::to_string_pretty(entries).map_err(|e| format!("sérialisation : {e}"))?;
+    locaryn_config::fichier_prive::ecrire(&history_path(), json)
+        .map_err(|e| format!("écriture de l'historique : {e}"))
 }
 
 /// Oublier une entrée — et son secret au trousseau s'il y en avait un.
@@ -90,10 +89,7 @@ pub fn forget(core: &super::Core, server_url: &str, username: &str) -> Result<()
         .into_iter()
         .filter(|e| !(e.server_url == url && e.username == username))
         .collect();
-    let json =
-        serde_json::to_string_pretty(&entries).map_err(|e| format!("sérialisation : {e}"))?;
-    std::fs::write(history_path(), json).map_err(|e| format!("écriture : {e}"))?;
-    Ok(())
+    enregistrer(&entries)
 }
 
 /// Le secret mémorisé pour cette entrée, s'il y en a un.
@@ -141,10 +137,7 @@ pub fn store_password(
             e
         })
         .collect();
-    if let Ok(json) = serde_json::to_string_pretty(&entries) {
-        let _ = std::fs::write(history_path(), json);
-    }
-    Ok(())
+    enregistrer(&entries)
 }
 
 // ── Commandes Tauri ─────────────────────────────────────────────────────────

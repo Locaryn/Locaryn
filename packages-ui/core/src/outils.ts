@@ -241,6 +241,13 @@ const VERBES: Record<string, [string, string]> = {
   web_fetch: ["Consulte", "Consulté"],
   image_download: ["Récupère", "Récupéré"],
   ask_user: ["Demande", "Demandé"],
+  browser_open: ["Ouvre", "Ouvert"],
+  browser_read: ["Relit", "Relu"],
+  browser_click: ["Clique", "Cliqué"],
+  browser_type: ["Remplit", "Rempli"],
+  browser_scroll: ["Défile", "Défilé"],
+  browser_back: ["Revient", "Revenu"],
+  lancer_sous_agent: ["Confie", "Confié"],
   lancer_sous_agents: ["Confie", "Confié"],
 };
 
@@ -285,12 +292,20 @@ function cibleEquipe(args: unknown): string {
   return taches.map((t: unknown) => champTexte(t, ["nom", "tache"]) ?? "").join(", ");
 }
 
+/** Dans la page ouverte, un élément n'a qu'un numéro : ce qu'on y tape, ou la
+ *  page, dit mieux ce qui se passe. */
+function ciblePage(args: unknown): string {
+  return champTexte(args, ["text"]) ?? "dans la page";
+}
+
 function cibleOutil(tool: string, args: unknown): string {
   const court = tool.replace(/^.*__/, "");
   const commande = lireCommande(tool, args);
   if (commande) return commande.commande;
   if (estOutilWeb(tool)) return resumeWeb(args) ?? resumeArgs(args);
   if (court === "lancer_sous_agents") return cibleEquipe(args);
+  if (court === "lancer_sous_agent") return cibleEquipe({ taches: [args] });
+  if (court.startsWith("browser_") && court !== "browser_open") return ciblePage(args);
   const objet = champTexte(args, CLES_CIBLE);
   // Un outil dont on n'a pas le verbe se nomme : « Utilisé  mon_outil  … ».
   if (objet && FABRIQUE.test(court)) return objet;
@@ -311,10 +326,14 @@ function pluriel(n: number, mot: string): string {
 /** La dernière ligne d'un appel que l'arrêt de la réponse a coupé. */
 export const INTERROMPU = "Interrompu avant la fin";
 
+/** Le compte rendu, adressé au modèle, d'un appel que la personne a refusé. */
+const REFUS = /^Tool '.+' was denied by the user/;
+
 /** Ce qu'un appel a donné, en deux mots ; vide quand il n'y a rien à dire. */
 function resultatOutil(tool: string, args: unknown, status: EtatOutil, output: string): string {
   if (status === "running") return "";
   if (status === "error" && output.endsWith(INTERROMPU)) return "interrompu";
+  if (status === "error" && REFUS.test(output)) return "refusé";
   const court = tool.replace(/^.*__/, "");
   if (lireCommande(tool, args)) {
     const r = lireResultat(output);
@@ -351,7 +370,8 @@ export function decrireOutil(
   output: string,
 ): { verbe: string; cible: string; resultat: string } {
   return {
-    verbe: verbeOutil(tool, args, status === "running"),
+    // Au passé seulement si c'est fait : « Rédigé … refusé » disait l'inverse.
+    verbe: verbeOutil(tool, args, status !== "ok"),
     cible: cibleOutil(tool, args),
     resultat: resultatOutil(tool, args, status, output),
   };

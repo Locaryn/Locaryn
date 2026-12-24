@@ -79,6 +79,18 @@ function Puce({ valeur, nature }: { valeur: string; nature: string }) {
   );
 }
 
+/** Le même texte, masqué une fois pour toutes : là où une puce ne se clique
+ *  pas (l'aperçu d'un raisonnement, déjà dans un bouton). */
+export function texteMasque(texte: string): string {
+  let sortie = "";
+  let pos = 0;
+  for (const s of trouverSecrets(texte)) {
+    sortie += texte.slice(pos, s.debut) + masque(valeurDe(texte, s));
+    pos = s.fin;
+  }
+  return sortie + texte.slice(pos);
+}
+
 /** Un texte brut dont les secrets sont masqués. */
 export function TexteMasque({ texte }: { texte: string }) {
   const secrets = trouverSecrets(texte);
@@ -99,7 +111,6 @@ export function TexteMasque({ texte }: { texte: string }) {
  *  qu'aucune lecture de la page (sélection, outil, extension) ne les trouve. */
 const valeurs = new WeakMap<HTMLElement, string>();
 
-/** Masquer les secrets d'un contenu HTML déjà rendu (réponses en markdown). */
 /** Le texte d'un élément tel qu'il était avant `masquerDom` : les puces
  *  rendent leur valeur. Pour copier ou exécuter un bloc de code masqué. */
 export function texteClair(el: Node | null): string {
@@ -113,38 +124,86 @@ export function texteClair(el: Node | null): string {
   return texte;
 }
 
-export function masquerDom(racine: HTMLElement) {
-  const marcheur = document.createTreeWalker(racine, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) =>
-      n.parentElement?.closest(".secret-masque")
+/** Un texte lu d'un seul tenant, et les nœuds dont il vient. */
+type Passage = { texte: string; dansBloc: boolean; morceaux: { noeud: Text; debut: number }[] };
+
+/** Ce qui se lit d'un trait : un paragraphe, une cellule, un bloc de code. */
+const PASSAGE = "pre code, p, li, td, th, h1, h2, h3, h4, h5, h6, blockquote";
+
+/** Les passages d'un contenu. La coloration du code et le gras découpent une
+ *  phrase en plusieurs nœuds : lus un par un, `mot de passe : **Soleil2024**`
+ *  et `DB_PASSWORD=Xy12zz` ne montraient plus rien à reconnaître. */
+function passages(racine: HTMLElement): Passage[] {
+  const trouves = new Map<Element, Passage>();
+  const marcheur = document.createTreeWalker(
+    racine,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+    (n) =>
+      n instanceof HTMLElement && n.matches(".secret-masque, .md-code-bar")
         ? NodeFilter.FILTER_REJECT
         : NodeFilter.FILTER_ACCEPT,
-  });
-  const noeuds: Text[] = [];
-  while (marcheur.nextNode()) noeuds.push(marcheur.currentNode as Text);
-  for (const noeud of noeuds) {
-    const texte = noeud.data;
-    // Dans du code, `a || b` est un opérateur, pas un spoiler.
-    const dansCode = !!noeud.parentElement?.closest("code, pre");
-    const secrets = trouverSecrets(texte, !dansCode);
-    if (secrets.length === 0) continue;
-    const frag = document.createDocumentFragment();
-    let pos = 0;
-    for (const s of secrets) {
-      if (s.debut > pos) frag.append(texte.slice(pos, s.debut));
-      const valeur = valeurDe(texte, s);
-      const puce = document.createElement("button");
-      puce.type = "button";
-      puce.className = "secret-masque";
-      puce.textContent = masque(valeur);
-      puce.title = etiquette(s.nature);
-      valeurs.set(puce, valeur);
-      puce.addEventListener("click", () => void basculerDom(puce));
-      frag.append(puce);
-      pos = s.fin;
+  );
+  while (marcheur.nextNode()) {
+    const n = marcheur.currentNode;
+    const lieu = n.parentElement?.closest(PASSAGE) ?? racine;
+    if (n instanceof HTMLBRElement) {
+      const p = trouves.get(lieu);
+      if (p) p.texte += "\n";
     }
-    if (pos < texte.length) frag.append(texte.slice(pos));
-    noeud.replaceWith(frag);
+    if (!(n instanceof Text)) continue;
+    const p = trouves.get(lieu) ?? { texte: "", dansBloc: lieu.matches("pre code"), morceaux: [] };
+    p.morceaux.push({ noeud: n, debut: p.texte.length });
+    p.texte += n.data;
+    trouves.set(lieu, p);
+  }
+  return [...trouves.values()];
+}
+
+/** Où tombe une position du passage : le nœud, et la place dans ce nœud.
+ *  `fin` : la position qui suit le dernier caractère, donc dans son nœud. */
+function situer(p: Passage, position: number, fin: boolean): [Text, number] | null {
+  const cherche = fin ? position - 1 : position;
+  const m = p.morceaux.find((x) => cherche >= x.debut && cherche < x.debut + x.noeud.length);
+  return m ? [m.noeud, position - m.debut] : null;
+}
+
+function creerPuce(valeur: string, nature: string): HTMLButtonElement {
+  const puce = document.createElement("button");
+  puce.type = "button";
+  puce.className = "secret-masque";
+  puce.textContent = masque(valeur);
+  puce.title = etiquette(nature);
+  valeurs.set(puce, valeur);
+  puce.addEventListener("click", () => void basculerDom(puce));
+  return puce;
+}
+
+/** Le contenu déjà relu de chaque bloc : une réponse en cours ne fait relire
+ *  que celui qui s'écrit, pas toute la réponse à chaque image. */
+const relus = new WeakMap<Element, string>();
+
+/** Masquer les secrets d'un contenu HTML déjà rendu (réponses en markdown). */
+export function masquerDom(racine: HTMLElement) {
+  for (const bloc of racine.children) {
+    if (!(bloc instanceof HTMLElement) || relus.get(bloc) === bloc.textContent) continue;
+    for (const passage of passages(bloc)) masquerPassage(passage);
+    relus.set(bloc, bloc.textContent ?? "");
+  }
+}
+
+function masquerPassage(p: Passage) {
+  // Dans un bloc de code, `a ||b|| c` est un opérateur, pas un spoiler. Du
+  // dernier au premier : les positions qui précèdent restent justes.
+  for (const s of trouverSecrets(p.texte, !p.dansBloc).reverse()) {
+    const debut = situer(p, s.debut, false);
+    const fin = situer(p, s.fin, true);
+    if (!debut || !fin) continue;
+    if (s.nature === "Masqué" && debut[0].parentElement?.closest("code")) continue;
+    const zone = document.createRange();
+    zone.setStart(...debut);
+    zone.setEnd(...fin);
+    zone.deleteContents();
+    zone.insertNode(creerPuce(valeurDe(p.texte, s), s.nature));
   }
 }
 

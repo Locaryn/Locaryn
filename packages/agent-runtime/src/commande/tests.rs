@@ -140,7 +140,8 @@ async fn une_commande_longue_se_lit_puis_s_arrete() {
         "for i in $(seq 60); do echo $i; sleep 1; done"
     };
     let lancement = lancement::preparer(longue, &ctx.project_path).expect("lancement");
-    let session = registre::ouvrir(ctx.session_id, longue, &lancement).expect("session");
+    let session =
+        registre::ouvrir(ctx.session_id, longue, &ctx.project_path, &lancement).expect("session");
     let args = serde_json::json!({ "session": session.id, "wait": 2 });
     let lu = appeler(&ctx, SUIVRE, args).await;
     assert!(lu.output.starts_with("[running, session"), "{}", lu.output);
@@ -219,6 +220,50 @@ async fn l_avancement_d_une_extension_part_en_direct() {
     assert!(rx.try_recv().is_err(), "rien d'annoncé, rien d'envoyé");
 }
 
+/// Ce qu'on tape dans un shell ouvert écrit aussi des fichiers : la garde « hors
+/// du projet » y vaut comme au lancement, et suit les `cd`.
+#[tokio::test]
+async fn la_garde_hors_du_projet_vaut_pour_une_commande_ouverte() {
+    let projet = std::env::temp_dir().join(format!("locaryn-garde-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(projet.join("sous")).expect("dossier");
+    let ctx = ToolContext {
+        project_path: projet.clone(),
+        ..contexte()
+    };
+    let shell = if cfg!(windows) { "cmd /q /k" } else { "sh" };
+    let lu = appeler(
+        &ctx,
+        LANCER,
+        serde_json::json!({ "command": format!("cd sous && {shell}") }),
+    )
+    .await;
+    let session = nom(&lu.output);
+    let envoi = |texte: &str| serde_json::json!({ "session": session, "text": texte });
+    let dehors = |texte: &str| crate::tools::hors_du_projet(SUIVRE, &envoi(texte), &projet);
+    // Le shell est dans `sous` : remonter d'un cran reste dans le projet.
+    assert_eq!(dehors("echo x > ../dedans.txt"), None);
+    assert_eq!(dehors(&format!("cd {}", projet.display())), None);
+    assert!(dehors("rm ../../voisin").is_some());
+    // Une fois sorti, avec l'accord de la personne, tout écrit y est encore soumis.
+    appeler(&ctx, SUIVRE, envoi("cd ../..")).await;
+    assert!(dehors("mkdir ici").is_some());
+    let spec = outil_suivre();
+    let args = envoi("mkdir ici");
+    let decision = crate::tools::approval_decision(&crate::tools::ApprovalInput {
+        spec: &spec,
+        args: &args,
+        ctx: &ToolContext {
+            trust: locaryn_shared_types::TrustLevel::Autonomous,
+            ..ctx.clone()
+        },
+        agent_reason: None,
+    });
+    assert!(decision.needs_user_consent && decision.reason.contains("hors du projet"));
+    fermer_conversation(ctx.session_id);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    std::fs::remove_dir_all(&projet).expect("ménage");
+}
+
 /// « Stop » : la réponse n'est plus écoutée, la commande qu'elle attendait
 /// s'arrête au lieu de tourner pour personne.
 #[tokio::test]
@@ -254,4 +299,196 @@ async fn arreter_la_reponse_arrete_la_commande_suivie() {
         .expect("tâche")
         .output
         .starts_with("[exit"));
+}
+
+/// Un nombre qui n'est à personne d'autre, pour retrouver un programme d'essai.
+#[cfg(any(windows, target_os = "linux"))]
+fn duree_unique() -> String {
+    (10_000 + uuid::Uuid::new_v4().as_u128() % 50_000).to_string()
+}
+
+/// Les programmes `nom` dont un argument contient `marque`.
+#[cfg(any(windows, target_os = "linux"))]
+fn trouver_programmes(nom: &str, marque: &str) -> Vec<locaryn_mcp::arbre::Repere> {
+    locaryn_mcp::arbre::programmes_nommes(nom)
+        .into_iter()
+        .filter(|p| p.arguments.iter().any(|a| a.contains(marque)))
+        .map(|p| p.repere)
+        .collect()
+}
+
+/// Attendre que `nom` soit dans l'état voulu ; faux après dix secondes.
+#[cfg(any(windows, target_os = "linux"))]
+fn devient(nom: &str, marque: &str, vivant: bool) -> bool {
+    (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        trouver_programmes(nom, marque).is_empty() != vivant
+    })
+}
+
+/// Une application déclarée comme telle, mais sans fenêtre à l'écran, et un
+/// programme de console : tous deux laissés en arrière-plan par la commande.
+#[cfg(windows)]
+struct EnArrierePlan {
+    dossier: std::path::PathBuf,
+    duree: String,
+}
+
+#[cfg(windows)]
+impl EnArrierePlan {
+    fn nouveau() -> Self {
+        let duree = duree_unique();
+        let dossier = std::env::temp_dir().join(format!("locaryn-appli-{duree}"));
+        std::fs::create_dir_all(&dossier).expect("dossier");
+        std::fs::write(dossier.join("dormir.js"), "WScript.Sleep(60000);").expect("script");
+        Self { dossier, duree }
+    }
+
+    fn commande(&self) -> String {
+        format!(
+            "start \"\" wscript.exe //B \"{}\" & start /b ping -n {} 127.0.0.1 >nul",
+            self.dossier.join("dormir.js").display(),
+            self.duree
+        )
+    }
+
+    fn application(&self, vivante: bool) -> bool {
+        devient("wscript.exe", &self.duree, vivante)
+    }
+
+    fn console(&self, vivante: bool) -> bool {
+        devient("ping.exe", &self.duree, vivante)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for EnArrierePlan {
+    fn drop(&mut self) {
+        let mut restes = trouver_programmes("wscript.exe", &self.duree);
+        restes.extend(trouver_programmes("ping.exe", &self.duree));
+        locaryn_mcp::arbre::tuer(&restes);
+        std::thread::sleep(Duration::from_millis(300));
+        if let Err(e) = std::fs::remove_dir_all(&self.dossier) {
+            eprintln!("dossier d'essai non retiré : {e}");
+        }
+    }
+}
+
+/// Le document ouvert par une commande reste ouvert quand la conversation est
+/// supprimée ; le serveur laissé en arrière-plan, non.
+#[cfg(windows)]
+#[tokio::test]
+async fn une_application_survit_a_la_conversation_pas_un_serveur() {
+    let ctx = contexte();
+    let essai = EnArrierePlan::nouveau();
+    let args = serde_json::json!({ "command": essai.commande() });
+    let lu = appeler(&ctx, LANCER, args).await;
+    assert!(lu.output.contains("still running"), "{}", lu.output);
+    assert!(essai.application(true) && essai.console(true));
+    fermer_conversation(ctx.session_id);
+    assert!(essai.console(false), "le serveur tourne encore");
+    assert!(essai.application(true), "l'application a été fermée");
+}
+
+/// Un navigateur piloté sans fenêtre n'est l'application de personne.
+#[cfg(windows)]
+#[tokio::test]
+async fn un_navigateur_sans_fenetre_s_arrete_avec_la_conversation() {
+    let ctx = contexte();
+    let essai = EnArrierePlan::nouveau();
+    let commande = essai
+        .commande()
+        .replacen(".js\"", ".js\" --headless=new", 1);
+    let args = serde_json::json!({ "command": commande });
+    appeler(&ctx, LANCER, args).await;
+    assert!(essai.application(true));
+    fermer_conversation(ctx.session_id);
+    assert!(essai.application(false), "le navigateur tourne encore");
+}
+
+/// Un arrêt demandé, lui, arrête tout.
+#[cfg(windows)]
+#[tokio::test]
+async fn un_arret_demande_ferme_aussi_l_application() {
+    let ctx = contexte();
+    let essai = EnArrierePlan::nouveau();
+    let args = serde_json::json!({ "command": essai.commande() });
+    let lu = appeler(&ctx, LANCER, args).await;
+    assert!(essai.application(true));
+    let suite = lu.output.split("\"session\":\"").nth(1);
+    let session = suite.and_then(|s| s.split('"').next()).expect("session");
+    let args = serde_json::json!({ "session": session, "stop": true });
+    appeler(&ctx, SUIVRE, args).await;
+    assert!(essai.application(false) && essai.console(false));
+}
+
+/// Un plantage ferme toutes les poignées : c'est ce que fait l'abandon ici.
+#[cfg(windows)]
+#[test]
+fn une_application_survit_a_un_plantage_pas_un_serveur() {
+    let essai = EnArrierePlan::nouveau();
+    let dossier = std::env::temp_dir();
+    let lancement = lancement::preparer(&essai.commande(), &dossier).expect("lancement");
+    let lance = processus::lancer(&lancement).expect("commande");
+    lance.processus.attendre();
+    assert!(essai.application(true) && essai.console(true));
+    assert!(lance.processus.descendance());
+    drop(lance);
+    assert!(essai.console(false), "le serveur tourne encore");
+    assert!(essai.application(true), "l'application a été fermée");
+}
+
+/// La fin du terminal n'emporte pas ce que `xdg-open` a ouvert.
+#[cfg(target_os = "linux")]
+#[test]
+fn ce_qu_ouvre_xdg_open_survit_a_la_commande() {
+    use std::os::unix::fs::PermissionsExt;
+    let duree = duree_unique();
+    let dossier = std::env::temp_dir().join(format!("locaryn-xdg-{duree}"));
+    std::fs::create_dir_all(&dossier).expect("dossier");
+    let faux = dossier.join("xdg-open");
+    std::fs::write(&faux, format!("#!/bin/sh\nsleep {duree} &\n")).expect("script");
+    std::fs::set_permissions(&faux, std::fs::Permissions::from_mode(0o755)).expect("droits");
+    let mut lancement = lancement::preparer("cd / && xdg-open a.odt", &dossier).expect("lancement");
+    let chemin = std::env::var("PATH").expect("PATH");
+    let chemin = format!("{}:{chemin}", dossier.display());
+    lancement.environnement.push(("PATH".into(), chemin));
+    let lance = processus::lancer(&lancement).expect("commande");
+    assert_eq!(lance.processus.attendre(), Some(0));
+    lance.processus.quitter();
+    std::thread::sleep(Duration::from_millis(300));
+    let restes = trouver_programmes("sleep", &duree);
+    locaryn_mcp::arbre::tuer(&restes);
+    std::fs::remove_dir_all(&dossier).expect("ménage");
+    assert_eq!(restes.len(), 1);
+}
+
+/// Une application encore rattachée à la commande se reconnaît à la
+/// bibliothèque d'affichage qu'elle a chargée.
+#[cfg(target_os = "linux")]
+#[test]
+fn une_application_linux_est_epargnee_pas_un_serveur() {
+    let duree = duree_unique();
+    let dossier = std::env::temp_dir().join(format!("locaryn-x11-{duree}"));
+    std::fs::create_dir_all(&dossier).expect("dossier");
+    std::fs::write(dossier.join("libX11.so.6"), "x").expect("bibliothèque");
+    std::fs::write(
+        dossier.join("appli.py"),
+        "import mmap,time\nf=open('libX11.so.6','rb')\nm=mmap.mmap(f.fileno(),0,access=mmap.ACCESS_READ)\ntime.sleep(60)\n",
+    )
+    .expect("application");
+    let commande = format!(
+        "setsid python3 appli.py {duree} & setsid python3 appli.py --headless {duree} & \
+         nohup sleep {duree} & wait"
+    );
+    let lancement = lancement::preparer(&commande, &dossier).expect("lancement");
+    let lance = processus::lancer(&lancement).expect("commande");
+    assert!(devient("sleep", &duree, true));
+    std::thread::sleep(Duration::from_secs(1));
+    lance.processus.quitter();
+    assert!(devient("sleep", &duree, false));
+    let restes = trouver_programmes("python3", &duree);
+    locaryn_mcp::arbre::tuer(&restes);
+    std::fs::remove_dir_all(&dossier).expect("ménage");
+    assert_eq!(restes.len(), 1);
 }

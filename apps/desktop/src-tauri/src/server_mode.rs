@@ -117,13 +117,17 @@ fn daemon_binary() -> Option<std::path::PathBuf> {
     candidates.into_iter().find(|candidate| candidate.is_file())
 }
 
+fn chemin_du_journal() -> std::path::PathBuf {
+    locaryn_config::global_dir().join("logs").join("daemon.log")
+}
+
 /// Le journal du service, partagé avec `locaryn daemon logs`.
 ///
 /// La sortie était jetée : quand le service refusait de démarrer — port déjà
 /// pris, base illisible — l'écran affichait « arrêté » sans jamais dire
 /// pourquoi, et il ne restait rien à lire pour le comprendre.
 fn daemon_log() -> Option<std::process::Stdio> {
-    let path = locaryn_config::global_dir().join("logs").join("daemon.log");
+    let path = chemin_du_journal();
     std::fs::create_dir_all(path.parent()?).ok()?;
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -181,6 +185,10 @@ async fn account_count() -> u32 {
 
 #[tauri::command]
 pub async fn server_status() -> Result<ServerStatus, String> {
+    etat_du_service(account_count().await)
+}
+
+fn etat_du_service(accounts: u32) -> Result<ServerStatus, String> {
     let running = {
         let mut guard = CHILD.lock().map_err(|_| "état du serveur illisible")?;
         let r = match guard.as_mut() {
@@ -198,7 +206,6 @@ pub async fn server_status() -> Result<ServerStatus, String> {
         r
     };
 
-    let accounts = account_count().await;
     let port = locaryn_config::load(None)
         .map(|c| c.daemon.port)
         .unwrap_or(7474);
@@ -331,6 +338,7 @@ pub async fn set_server_mode(args: SetServerArgs) -> Result<ServerStatus, String
         command.creation_flags(CREATE_NO_WINDOW);
     }
 
+    let deja_ecrit = std::fs::metadata(chemin_du_journal()).map_or(0, |m| m.len() as usize);
     let child = command
         .spawn()
         .map_err(|e| format!("démarrage du service : {e}"))?;
@@ -344,7 +352,28 @@ pub async fn set_server_mode(args: SetServerArgs) -> Result<ServerStatus, String
     }
     // Give it a moment to bind, so the first status reflects reality.
     tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
-    server_status().await
+    let etat = server_status().await?;
+    if etat.running {
+        return Ok(etat);
+    }
+    Err(raison_de_l_arret(deja_ecrit)
+        .unwrap_or_else(|| "Le service s'est arrêté aussitôt lancé. Voyez son journal.".into()))
+}
+
+/// L'erreur que le service a écrite avant de s'arrêter, au-delà de ce que son
+/// journal contenait déjà. Sans elle, l'interrupteur retombait sans un mot.
+fn raison_de_l_arret(deja_ecrit: usize) -> Option<String> {
+    let journal = std::fs::read(chemin_du_journal()).ok()?;
+    derniere_erreur(&String::from_utf8_lossy(journal.get(deja_ecrit..)?))
+}
+
+fn derniere_erreur(journal: &str) -> Option<String> {
+    let debut = journal.rfind("\nError: ").map(|i| i + 1).or_else(|| {
+        // Un journal d'une seule erreur, sans ligne avant elle.
+        journal.starts_with("Error: ").then_some(0)
+    })?;
+    let message = journal[debut + "Error: ".len()..].trim();
+    (!message.is_empty()).then(|| message.to_string())
 }
 
 /// Restarts the daemon server. If stopped, starts it up.
@@ -440,6 +469,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn le_service_dit_pourquoi_il_s_est_arrete() {
+        let journal = "12:00 INFO ouvert\nError: ancien refus\n12:01 INFO démarrage\n\
+                       Error: Le port 7474 est déjà pris.\nArrêtez l'autre.\n";
+        assert_eq!(
+            derniere_erreur(journal).as_deref(),
+            Some("Le port 7474 est déjà pris.\nArrêtez l'autre.")
+        );
+        assert_eq!(derniere_erreur("Error: seule").as_deref(), Some("seule"));
+        assert_eq!(derniere_erreur("12:00 INFO tout va bien\n"), None);
+    }
+
+    #[test]
     fn a_local_address_is_always_produced() {
         let ip = local_address();
         assert!(!ip.is_empty());
@@ -450,9 +491,11 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn status_reports_a_blocker_rather_than_pretending_it_can_serve() {
-        let s = server_status().await.expect("status");
+    #[test]
+    fn status_reports_a_blocker_rather_than_pretending_it_can_serve() {
+        // Le nombre de comptes est donné : le lire ouvrait, et migrait, la base
+        // de la personne qui lance les tests.
+        let s = etat_du_service(0).expect("status");
         assert!(!s.running, "aucun serveur ne doit tourner au repos");
         // Either it is ready, or it says precisely what is missing — never
         // silently unavailable.
@@ -463,16 +506,14 @@ mod tests {
         // partout où le second arrive d'abord — un poste de développement dont
         // le démon n'est pas encore construit, par exemple. Ce qui compte est
         // l'engagement réel : jamais indisponible sans le dire.
-        if s.accounts == 0 {
-            let b = s.blocker.expect("un blocage doit être signalé");
-            assert!(
-                b.contains("compte") || b.contains("service"),
-                "le blocage doit nommer ce qui manque, or: {b}"
-            );
-            assert!(
-                b.len() > 20,
-                "message trop court pour être actionnable: {b}"
-            );
-        }
+        let b = s.blocker.expect("un blocage doit être signalé");
+        assert!(
+            b.contains("compte") || b.contains("service"),
+            "le blocage doit nommer ce qui manque, or: {b}"
+        );
+        assert!(
+            b.len() > 20,
+            "message trop court pour être actionnable: {b}"
+        );
     }
 }

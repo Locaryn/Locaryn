@@ -47,29 +47,58 @@
 ; L'application elle-même aussi : une mise à jour lancée pendant qu'elle se
 ; ferme (elle arrête ses moteurs en sortant), une seconde instance ou un
 ; processus resté en arrière-plan gardaient locaryn-desktop.exe verrouillé.
-!macro LOCARYN_ARRETER_COMPAGNONS
+;
+; Seuls les programmes de ce dossier sont arrêtés, d'après leur chemin : par
+; leur nom, `taskkill` emportait aussi le service d'une autre installation
+; (paquet serveur, version portable). OUTIL est une copie de locaryn.exe hors
+; du dossier, pour qu'il puisse arrêter celui qui s'y trouve.
+!macro LOCARYN_ARRETER_COMPAGNONS OUTIL
   DetailPrint "Arret de Locaryn, de son service et de ses commandes"
-  nsExec::Exec 'taskkill /F /T /IM locaryn-daemon.exe'
+  nsExec::Exec '"${OUTIL}" __arreter "$INSTDIR"'
   Pop $0
-  nsExec::Exec 'taskkill /F /T /IM locaryn-server.exe'
-  Pop $0
-  nsExec::Exec 'taskkill /F /T /IM locaryn.exe'
-  Pop $0
-  ; Sans /T : lancé par la mise à jour automatique, l'installeur est un enfant
-  ; de l'application et serait tué avec elle.
-  nsExec::Exec 'taskkill /F /IM locaryn-desktop.exe'
-  Pop $0
-  !insertmacro LOCARYN_ATTENDRE_LIBRE "$INSTDIR\locaryn-desktop.exe"
+  ${If} $0 != 0
+    ; Outil bloqué (antivirus, copie impossible) : à défaut, par les noms.
+    nsExec::Exec 'taskkill /F /T /IM locaryn-daemon.exe'
+    Pop $0
+    nsExec::Exec 'taskkill /F /T /IM locaryn-server.exe'
+    Pop $0
+    nsExec::Exec 'taskkill /F /T /IM locaryn.exe'
+    Pop $0
+    ; Sans /T : lancé par la mise à jour automatique, l'installeur est un
+    ; enfant de l'application et serait tué avec elle.
+    nsExec::Exec 'taskkill /F /IM ${MAINBINARYNAME}.exe'
+    Pop $0
+  ${EndIf}
+  !insertmacro LOCARYN_ATTENDRE_LIBRE "$INSTDIR\${MAINBINARYNAME}.exe"
   !insertmacro LOCARYN_ATTENDRE_LIBRE "$INSTDIR\locaryn-daemon.exe"
   !insertmacro LOCARYN_ATTENDRE_LIBRE "$INSTDIR\locaryn-server.exe"
   !insertmacro LOCARYN_ATTENDRE_LIBRE "$INSTDIR\locaryn.exe"
 !macroend
 
+; Retenu ici : dans une macro, __FILEDIR__ désigne le dossier de l'installeur.
+!define LOCARYN_COMPAGNONS "${__FILEDIR__}\..\binaries"
+
 !macro NSIS_HOOK_PREINSTALL
-  !insertmacro LOCARYN_ARRETER_COMPAGNONS
+  InitPluginsDir
+  ; Le même fichier est posé plus bas dans $INSTDIR : NSIS ne le range qu'une
+  ; fois dans l'installeur. Le choix se fait dans la macro : le modèle de Tauri
+  ; ne définit ARCH qu'après avoir inclus ces crochets.
+  !if "${ARCH}" == "arm64"
+    File "/oname=$PLUGINSDIR\locaryn-outil.exe" "${LOCARYN_COMPAGNONS}\locaryn-aarch64-pc-windows-msvc.exe"
+  !else
+    File "/oname=$PLUGINSDIR\locaryn-outil.exe" "${LOCARYN_COMPAGNONS}\locaryn-x86_64-pc-windows-msvc.exe"
+  !endif
+  !insertmacro LOCARYN_ARRETER_COMPAGNONS "$PLUGINSDIR\locaryn-outil.exe"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  ; La langue n'est retenue que par la page d'installation : après une
+  ; installation silencieuse, le désinstalleur la demandait dans une fenêtre
+  ; en anglais, et restait bloqué dessus avec /P.
+  ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" "Installer Language"
+  ${If} $0 == ""
+    WriteRegStr SHCTX "${MANUPRODUCTKEY}" "Installer Language" $LANGUAGE
+  ${EndIf}
   DetailPrint "Ajout de la commande locaryn au PATH de l'utilisateur"
   nsExec::Exec '"$INSTDIR\locaryn.exe" __path-add'
   Pop $0
@@ -154,6 +183,12 @@ Function un.LocarynChoix
 
   InitPluginsDir
   ${IfNot} ${FileExists} "$PLUGINSDIR\donnees.ini"
+    ; Avec la page, /DELETEAPPDATA coche seulement la première case.
+    ClearErrors
+    ${un.GetOptions} $R0 "/DELETEAPPDATA" $R1
+    ${IfNot} ${Errors}
+      StrCpy $LocEffReglages 1
+    ${EndIf}
     nsExec::Exec '"$INSTDIR\locaryn.exe" __donnees-inventaire "$PLUGINSDIR\donnees.ini"'
     Pop $R0
   ${EndIf}
@@ -200,10 +235,23 @@ Function un.LocarynChoixFait
 FunctionEnd
 
 !macro NSIS_HOOK_PREUNINSTALL
-  !insertmacro LOCARYN_ARRETER_COMPAGNONS
+  InitPluginsDir
+  CopyFiles /SILENT "$INSTDIR\locaryn.exe" "$PLUGINSDIR\locaryn-outil.exe"
+  !insertmacro LOCARYN_ARRETER_COMPAGNONS "$PLUGINSDIR\locaryn-outil.exe"
   ${If} $UpdateMode <> 1
-    ; La case du modèle Tauri et le drapeau /DELETEAPPDATA veulent dire la
-    ; même chose que notre première case : ils s'accordent dans les deux sens.
+    ; Sans page (/S ou /P), le drapeau /DELETEAPPDATA est le seul moyen de
+    ; demander l'effacement ; le modèle de Tauri ne le lit pas lui-même.
+    ${If} ${Silent}
+    ${OrIf} $PassiveMode = 1
+      ${un.GetParameters} $R0
+      ClearErrors
+      ${un.GetOptions} $R0 "/DELETEAPPDATA" $R1
+      ${IfNot} ${Errors}
+        StrCpy $DeleteAppDataCheckboxState 1
+      ${EndIf}
+    ${EndIf}
+    ; La case du modèle Tauri veut dire la même chose que notre première case :
+    ; elles s'accordent dans les deux sens.
     ${If} $LocEffReglages == 1
       StrCpy $DeleteAppDataCheckboxState 1
     ${ElseIf} $DeleteAppDataCheckboxState = 1
@@ -215,7 +263,11 @@ FunctionEnd
       Pop $0
       ${If} $0 != 0
       ${AndIfNot} ${Silent}
-        MessageBox MB_OK|MB_ICONEXCLAMATION "Certains fichiers n'ont pas pu être effacés. La liste est dans :$\r$\n$TEMP\locaryn-effacement.log"
+        ${If} $LANGUAGE == 1036
+          MessageBox MB_OK|MB_ICONEXCLAMATION "Certains fichiers n'ont pas pu être effacés. La liste est dans :$\r$\n$TEMP\locaryn-effacement.log"
+        ${Else}
+          MessageBox MB_OK|MB_ICONEXCLAMATION "Some files could not be erased. They are listed in:$\r$\n$TEMP\locaryn-effacement.log"
+        ${EndIf}
       ${EndIf}
     ${EndIf}
   ${EndIf}

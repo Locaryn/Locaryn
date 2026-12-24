@@ -6,7 +6,8 @@
 use super::direct::{fin_de, Direct};
 use super::style::{accent, alerte, doux, erreur, simple, style_accent, style_doux, style_erreur};
 use super::texte::{
-    couper_ligne, duree, envelopper, largeur, pluriel, propre, tronquer, tronquer_chemin,
+    couper_ligne, duree, envelopper, largeur, paragraphe, pluriel, propre, tronquer,
+    tronquer_chemin,
 };
 use ratatui::text::{Line, Span};
 use serde_json::Value;
@@ -28,6 +29,8 @@ pub enum Etat {
     EnCours,
     Fait,
     Rate,
+    /// La personne n'a pas donné son accord : rien n'a tourné.
+    Refuse,
 }
 
 /// Une commande que le modèle a laissée ouverte : elle attend ou tourne encore.
@@ -254,7 +257,11 @@ impl Outil {
     }
 
     pub fn finir(&mut self, ok: bool, sortie: String) {
-        self.etat = if ok { Etat::Fait } else { Etat::Rate };
+        self.etat = match ok {
+            true => Etat::Fait,
+            false if est_un_refus(&sortie) => Etat::Refuse,
+            false => Etat::Rate,
+        };
         self.duree = Some(self.debut.elapsed());
         self.sortie = sortie;
     }
@@ -288,6 +295,7 @@ impl Outil {
         match self.etat {
             Etat::EnCours => return String::new(),
             Etat::Rate => return "échec".into(),
+            Etat::Refuse => return "refusé".into(),
             Etat::Fait => {}
         }
         match nom_court(&self.nom) {
@@ -304,7 +312,11 @@ impl Outil {
             _ => {
                 let t = propre(self.sortie.trim());
                 let court = largeur(&t) <= 40 && !t.contains(['\n', '{', '[']);
-                court.then_some(t).unwrap_or_default()
+                if court {
+                    t
+                } else {
+                    String::new()
+                }
             }
         }
     }
@@ -313,18 +325,19 @@ impl Outil {
     pub fn titre(&self, colonnes: usize, point: &'static str) -> Line<'static> {
         let point = match self.etat {
             Etat::Rate => erreur("× "),
+            Etat::Refuse => alerte("× "),
             Etat::Fait => accent("• "),
             Etat::EnCours => accent(format!("{point} ")),
         };
-        let verbe = verbe(&self.nom, self.etat != Etat::EnCours);
+        let fini = matches!(self.etat, Etat::Fait | Etat::Rate);
+        let verbe = verbe(&self.nom, fini);
         let blanc = " ".repeat(COLONNE_CIBLE.saturating_sub(2 + largeur(verbe)));
         let mut suite = Vec::new();
         let resultat = self.resultat();
         if !resultat.is_empty() {
-            let style = if self.etat == Etat::Rate {
-                style_erreur()
-            } else {
-                style_doux()
+            let style = match self.etat {
+                Etat::Rate => style_erreur(),
+                _ => style_doux(),
             };
             suite.push(doux("  "));
             suite.push(Span::styled(resultat, style));
@@ -380,6 +393,12 @@ impl Outil {
             _ => 0,
         };
         let (fin, avant) = fin_de(&self.texte(), garder);
+        if self.etat == Etat::Rate && self.commande().is_none() {
+            // Une explication se lit en entier, une sortie de programme non.
+            let replier = |l: &String| paragraphe(l, colonnes, RETRAIT, style_doux());
+            lignes.extend(fin.iter().flat_map(replier));
+            return lignes;
+        }
         lignes.extend(extrait(&fin, avant, colonnes, garder > 0));
         lignes
     }
@@ -401,6 +420,12 @@ impl Outil {
         let champ = |cle: &str| propre(self.args[cle].as_str().unwrap_or(""));
         differences(&champ("old_string"), &champ("new_string"))
     }
+}
+
+/// Le service rend au modèle un appel refusé avec cette phrase.
+fn est_un_refus(sortie: &str) -> bool {
+    let premiere = sortie.lines().next().unwrap_or("");
+    premiere.starts_with("Tool '") && premiere.contains("' was denied")
 }
 
 /// La fin d'une sortie, grisée, avec ce qui n'est pas montré.
@@ -590,6 +615,13 @@ mod tests {
                 "    error: raté"
             ]
         );
+    }
+
+    #[test]
+    fn un_appel_refuse_ne_passe_pas_pour_un_echec() {
+        let refus = "Tool 'run_command' was denied by the user. vous avez refusé cet appel.";
+        let l = fini("run_command", json!({"command":"rm -rf x"}), false, refus);
+        assert_eq!(l, ["× Exécute   rm -rf x  refusé"]);
     }
 
     #[test]

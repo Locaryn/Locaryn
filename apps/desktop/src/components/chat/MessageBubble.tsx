@@ -1,6 +1,6 @@
 import type { MediaForge } from "@locaryn/ui-chat";
 import { Icon, renderMarkdownBlocs } from "@locaryn/ui-core";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ouvrirLien } from "../../lib/apercuPage";
 import { langueDesDates } from "../../lib/dates";
 import { t } from "../../lib/i18n";
@@ -12,7 +12,14 @@ import { patcherBlocs, useTexteFluide } from "../../lib/texteFluide";
 import { ImagesDuMessage, SuiviDeForge } from "./ImagesDuMessage";
 import { PiedReponse } from "./PiedReponse";
 import { ReasoningBlock } from "./ReasoningBlock";
-import { TexteMasque, copiePermise, copierProtege, masquerDom, texteClair } from "./SecretMasque";
+import {
+  TexteMasque,
+  copiePermise,
+  copierProtege,
+  masquerDom,
+  texteClair,
+  texteMasque,
+} from "./SecretMasque";
 
 export type { MediaForge };
 
@@ -96,12 +103,19 @@ function horodatage(at?: string): { court: string; complet: string } | null {
   };
 }
 
+/** Ce que dit le service quand on arrête un sous-agent (voir `sous_agents.rs`). */
+const ARRETE_PAR_LA_PERSONNE = "arrêté par la personne";
+
 function echapper(t: string): string {
   return t.replace(
     /[&<>"]/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string,
   );
 }
+
+/** Un raisonnement répète volontiers le jeton qu'on vient de lui coller. */
+const montrerMasque = (texte: string, cliquable: boolean) =>
+  cliquable ? <TexteMasque texte={texte} /> : texteMasque(texte);
 
 /** Languages we can actually execute on the user's machine. */
 const RUNNABLE: Record<string, string> = {
@@ -157,7 +171,8 @@ export function MessageBubble({
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [copiedTout, setCopiedTout] = useState(false);
-  const heure = horodatage(at);
+  // Formater une date coûte : une fois par message, pas à chaque image du flux.
+  const heure = useMemo(() => horodatage(at), [at]);
   const mdRef = useRef<HTMLDivElement | null>(null);
   // Le bouton « Exécuter » est posé une fois par bloc : il appelle toujours la
   // version courante, pas celle du rendu où il est né (dossier, cible WSL).
@@ -300,17 +315,23 @@ export function MessageBubble({
   if (rapport) {
     const nom = rapport[1] ?? rapport[2];
     const echec = rapport[2] !== undefined;
-    const corps = echec
-      ? (text ?? "").replace(/^\[/, "").replace(/\]\s*$/, "")
-      : (text ?? "").slice(rapport[0].length).trim();
+    // Arrêté d'un clic : ce n'est pas une panne, et il n'y a rien à lire.
+    const arrete = echec && (text ?? "").includes(ARRETE_PAR_LA_PERSONNE);
+    const corps = arrete
+      ? ""
+      : echec
+        ? (text ?? "").replace(/^\[/, "").replace(/\]\s*$/, "")
+        : (text ?? "").slice(rapport[0].length).trim();
     return (
       <div className="locaryn-rapport">
         <div className="locaryn-rapport-tete">
           <Icon name="users-three" size={14} />
           <span>
-            {echec
-              ? `Le sous-agent « ${nom} » a échoué, le modèle en est informé`
-              : `Compte rendu du sous-agent « ${nom} », envoyé au modèle`}
+            {arrete
+              ? `Sous-agent « ${nom} » arrêté, le modèle en est informé`
+              : echec
+                ? `Le sous-agent « ${nom} » a échoué, le modèle en est informé`
+                : `Compte rendu du sous-agent « ${nom} », envoyé au modèle`}
           </span>
         </div>
         {corps && (
@@ -409,7 +430,11 @@ export function MessageBubble({
 
   return (
     <div className="locaryn-msg-reponse">
-      <ReasoningBlock reasoning={reasoning} inProgress={reasoningInProgress} />
+      <ReasoningBlock
+        reasoning={reasoning}
+        inProgress={reasoningInProgress}
+        montrer={montrerMasque}
+      />
       <div
         ref={mdRef}
         className="locaryn-msg-row locaryn-msg-md"

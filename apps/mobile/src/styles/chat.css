@@ -387,10 +387,19 @@
   .locaryn-accueil h1 {
     margin-bottom: var(--space-3);
   }
+  /* Actions et vignettes sur une ligne : la hauteur revient à l'image. */
+  .locaryn-vision-scene {
+    padding-block: var(--space-3) var(--space-2);
+  }
   .locaryn-vision-bas {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
     min-height: 0;
   }
   .locaryn-vision-image {
-    width: min(100%, var(--large, 100%), calc((100dvh - 130px) * var(--ratio, 1)));
+    width: min(100%, var(--large, 100%), calc((100dvh - 100px) * var(--ratio, 1)));
   }
 }

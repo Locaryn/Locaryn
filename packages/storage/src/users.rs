@@ -545,11 +545,15 @@ impl UserRepo {
                     .ok()
                     .flatten();
                     if let Some(t) = &t {
-                        let _ = sqlx::query("UPDATE auth_tokens SET token_digest = ? WHERE id = ?")
-                            .bind(&digest)
-                            .bind(&t.id)
-                            .execute(&self.pool)
-                            .await;
+                        if let Err(e) =
+                            sqlx::query("UPDATE auth_tokens SET token_digest = ? WHERE id = ?")
+                                .bind(&digest)
+                                .bind(&t.id)
+                                .execute(&self.pool)
+                                .await
+                        {
+                            tracing::warn!(erreur = %e, "empreinte du jeton non enregistrée : la prochaine vérification sera lente");
+                        }
                     }
                     t
                 }
@@ -559,11 +563,14 @@ impl UserRepo {
             return Ok(None);
         };
         // Best effort: a failed touch must not deny a valid request.
-        let _ = sqlx::query("UPDATE auth_tokens SET last_used_at = ? WHERE id = ?")
+        if let Err(e) = sqlx::query("UPDATE auth_tokens SET last_used_at = ? WHERE id = ?")
             .bind(&now)
             .bind(&t.id)
             .execute(&self.pool)
-            .await;
+            .await
+        {
+            tracing::warn!(erreur = %e, "date de dernière utilisation du jeton non enregistrée");
+        }
 
         let user = sqlx::query_as::<_, UserRow>(
             "SELECT id, username, password_hash, role, disabled_at FROM users WHERE id = ?",
