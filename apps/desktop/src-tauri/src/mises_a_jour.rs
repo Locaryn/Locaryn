@@ -76,12 +76,12 @@ impl UpdatePrefs {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_update_prefs(core: State<'_, Core>) -> UpdatePrefs {
     UpdatePrefs::load(&core.data_dir)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_update_prefs(core: State<'_, Core>, prefs: UpdatePrefs) -> Result<(), String> {
     prefs.save(&core.data_dir).map_err(|e| e.to_string())
 }

@@ -223,6 +223,12 @@ pub struct CloudProviderManifest {
     /// les modèles se choisissent comme ceux déjà installés.
     #[serde(default, rename = "inline_models", alias = "inlineModels")]
     pub inline_models: bool,
+    /// Des fichiers de modèle de la machine que ce moteur sait accélérer en
+    /// plus de son propre catalogue (des GGUF dont une partie des calculs
+    /// passe sur un NPU, par exemple). Sert à étiqueter les cartes de
+    /// modèles ; vide : seul le catalogue publié compte.
+    #[serde(default, rename = "accelerated_files", alias = "acceleratedFiles")]
+    pub accelerated_files: Vec<AcceleratedFiles>,
     /// Où lire les limites d'utilisation du compte (quotas sur 5 h, à la
     /// semaine, crédits). URL complète ; la réponse suit le format décrit dans
     /// `docs/writing-an-extension.md` (« Jauge de limites »). Absent : pas de
@@ -295,10 +301,36 @@ pub struct CloudAvailableModels {
     /// Un champ booléen qui, à `false`, écarte l'entrée (`available`).
     #[serde(default, rename = "flag_field", alias = "flagField")]
     pub flag_field: Option<String>,
+    /// La commande essaie-t-elle elle-même les modèles ? L'hôte ne les sonde
+    /// alors pas : deux séries d'essais sur le même compte dépassaient sa
+    /// limite de requêtes par minute.
+    #[serde(default)]
+    pub checked: bool,
 }
 
 fn champ_id() -> String {
     "id".into()
+}
+
+/// Une famille de fichiers de modèle qu'un moteur accélère sur un appareil.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct AcceleratedFiles {
+    /// Extensions de fichier concernées, sans point (`gguf`).
+    #[serde(default)]
+    pub formats: Vec<String>,
+    /// L'appareil (`npu`, `gpu`).
+    #[serde(default)]
+    pub device: String,
+    /// `full` ou `partial` : tout le modèle sur l'appareil, ou une partie des
+    /// calculs seulement.
+    #[serde(default)]
+    pub offload: String,
+    /// Au-delà de cette taille (milliards de paramètres), pas d'étiquette.
+    #[serde(default, rename = "max_params_b", alias = "maxParamsB")]
+    pub max_params_b: Option<f64>,
+    /// Ce qu'il faut savoir avant d'y compter (une condition, un réglage).
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 /// La partie d'un fournisseur qui tourne sur la machine de l'utilisateur.
@@ -415,6 +447,12 @@ pub struct CloudLocalInstall {
     /// premier mot de la commande de démarrage.
     #[serde(default, rename = "probe_bin", alias = "probeBin")]
     pub probe_bin: Option<String>,
+    /// Les versions de Node acceptées, dans la forme d'npm
+    /// (`>=22.22.2 <23 || >=24`). La première alternative est la préférée : c'est elle que
+    /// l'hôte installe, pour la passerelle seule, quand la machine n'a pas de
+    /// Node qui convienne. Absent : ce que déclare le paquet installé.
+    #[serde(default)]
+    pub node: Option<String>,
     /// Commande explicite, quand aucun gestionnaire de paquets ne convient.
     /// Exécutée sans shell.
     #[serde(default)]
@@ -1004,7 +1042,12 @@ pub struct UiEntry {
 
 /// Permissions can be `false` (explicit no), `true` (request with defaults),
 /// or an object with reason/scope/requireApproval.
-pub type PermissionsMap = std::collections::HashMap<String, PermissionValue>;
+///
+/// Ordonnée : une table de hachage rendait les permissions dans un ordre
+/// différent à chaque lecture du manifeste. L'application relit la liste
+/// toutes les vingt secondes, la croyait changée et rechargeait le catalogue
+/// de modèles sous les yeux de la personne, filtres perdus (#229).
+pub type PermissionsMap = std::collections::BTreeMap<String, PermissionValue>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -1257,6 +1300,27 @@ pub fn requested_permissions(m: &PluginManifest) -> Vec<(Permission, PermissionR
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Deux lectures du même manifeste rendent les permissions dans le même
+    /// ordre : l'interface compare les listes pour savoir si rien n'a changé.
+    #[test]
+    fn les_permissions_gardent_leur_ordre_d_une_lecture_a_l_autre() {
+        let brut = r#"{"apiVersion":"0.1","name":"essai","version":"1.0.0","permissions":{
+            "shell":true,"network":true,"mcp":true,"files.read":true,"files.write":true,
+            "preview":true,"lsp":true,"extensions":true}}"#;
+        let lire = || {
+            let m: PluginManifest = serde_json::from_str(brut).unwrap();
+            requested_permissions(&m)
+                .into_iter()
+                .map(|(p, _)| p)
+                .collect::<Vec<_>>()
+        };
+        let premiere = lire();
+        assert_eq!(premiere.len(), 8);
+        for _ in 0..20 {
+            assert_eq!(lire(), premiere);
+        }
+    }
 
     #[test]
     fn valid_manifest_parses() {

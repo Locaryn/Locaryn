@@ -38,10 +38,17 @@ const ATTRS = ["title", "placeholder", "aria-label", "alt"] as const;
 const EXCLUS =
   ".locaryn-msg-row, .locaryn-msg, .locaryn-msg-text, .md-code, pre, code, textarea, input, [contenteditable='true'], [data-no-translate], .xterm, .monaco-editor, script, style";
 
-/** Les gabarits compilés : « Téléchargement de {} » → /^Téléchargement de (.+?)$/. */
+/** Les gabarits compilés : « Téléchargement de {} » → /^Téléchargement de (.+?)$/.
+ *  `{n}` n'accepte qu'un nombre, entier ou décimal : « {n} sur {n} » ne prend pas « Voir sur GitHub ». */
 const MOTIFS: { re: RegExp; en: string }[] = Object.entries(EN_PATTERNS).map(([fr, en]) => {
-  const parts = fr.split("{}").map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  return { re: new RegExp(`^${parts.join("([\\s\\S]+?)")}$`), en };
+  const re = fr
+    .split(/(\{n?\})/)
+    .map((p) => {
+      if (p === "{}") return "([\\s\\S]+?)";
+      return p === "{n}" ? "(\\d+(?:[.,]\\d+)?)" : p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    })
+    .join("");
+  return { re: new RegExp(`^${re}$`), en };
 });
 
 /** Les textes déjà traduits : le texte affiché → l'original. */
@@ -67,10 +74,11 @@ export function traduire(brut: string): string | null {
       const r = m.re.exec(cle);
       if (!r) continue;
       let i = 1;
-      en = m.en.replace(/\{\}/g, () => {
+      en = localiser(m.en).replace(/\{n?\}/g, () => {
         const val = r[i++] ?? "";
         // Une valeur peut être elle-même un texte connu (« Chargement de … »).
-        return EN_EXACT[normaliser(val)] ?? val;
+        const connu = EN_EXACT[normaliser(val)];
+        return connu === undefined ? val : localiser(connu);
       });
       break;
     }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type MicroModel, core } from "../lib/core";
+import { LigneReglage } from "./reglages/Reglage";
 
 /** Ce qu'on enregistre pour dire « celui de la conversation », côté socle
  *  `locaryn_config::MICRO_MODEL_ACTIF`. */
@@ -39,39 +40,34 @@ export function MicroModelSetting() {
   }
 
   return (
-    <div className="locaryn-field locaryn-micro-model-setting">
-      <div className="locaryn-field-label">Modèle des petites tâches</div>
-      <p className="locaryn-field-hint">
-        Il nomme les conversations d'après leur sujet, pour qu'une liste se lise. Par défaut, c'est
-        le modèle déjà chargé. Avec « Aucun », le titre reste la première phrase.
-      </p>
-
-      <select
-        className="locaryn-select"
-        value={state?.model ?? (state ? "" : MODELE_ACTIF)}
-        disabled={busy || !state}
-        onChange={(e) => void choose(e.target.value || null)}
+    <>
+      <LigneReglage
+        nom="Modèle des petites tâches"
+        pour="reglage-petites-taches"
+        aide="Il donne leur titre aux conversations. Un titre écrit par vous n'est jamais remplacé."
+        plus={
+          state?.model === MODELE_ACTIF
+            ? "Rien n'est chargé ni déchargé : la petite tâche passe par le modèle déjà en mémoire. C'est le choix le plus rapide, et le seul qui ne prenne pas de VRAM."
+            : "Un modèle dédié — un Qwen 1,5 à 3 milliards, un Gemma compact — répond mieux à ces questions courtes, mais le moteur n'en tient qu'un à la fois : chaque titre sort le modèle de conversation de la mémoire, charge celui-ci, puis recharge l'autre."
+        }
       >
-        <option value="">Aucun — ne rien nommer automatiquement</option>
-        <option value={MODELE_ACTIF}>Celui déjà chargé — le modèle de la conversation</option>
-        {state?.available.map((m) => (
-          <option key={m} value={m}>
-            {m}
-          </option>
-        ))}
-      </select>
-
-      <p className="locaryn-field-hint">
-        {state?.model === MODELE_ACTIF
-          ? "Rien n'est chargé ni déchargé : la petite tâche passe par le modèle déjà en mémoire. C'est le choix le plus rapide, et le seul qui ne prenne pas de VRAM."
-          : "Un modèle dédié — un Qwen 1,5 à 3 milliards, un Gemma compact — répond mieux à ces questions courtes, mais le moteur n'en tient qu'un à la fois : chaque titre sort le modèle de conversation de la mémoire, charge celui-ci, puis recharge l'autre."}
-      </p>
-
-      <p className="locaryn-field-hint">
-        Un titre que vous écrivez vous-même n'est jamais remplacé.
-      </p>
-
+        <select
+          id="reglage-petites-taches"
+          className="locaryn-select"
+          value={state?.model ?? (state ? "" : MODELE_ACTIF)}
+          disabled={busy || !state}
+          onChange={(e) => void choose(e.target.value || null)}
+        >
+          <option value={MODELE_ACTIF}>Celui de la conversation</option>
+          <option value="">Aucun</option>
+          {state?.available.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
+        </select>
+      </LigneReglage>
       {error && <div className="locaryn-vp-error">{error}</div>}
-    </div>
+    </>
   );
 }

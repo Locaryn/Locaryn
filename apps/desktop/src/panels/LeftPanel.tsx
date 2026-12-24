@@ -1,14 +1,13 @@
 import { Icon } from "@locaryn/ui-core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { visibleNavItems } from "../components/NavDrawer";
-import { type EtatSession, SessionRow } from "../components/SessionRow";
-import { type InstalledExtension, type Project, type Session, core } from "../lib/core";
-import { confirmer, demanderTexte, informer, pickFolder } from "../lib/dialog";
-import { focusPremiereEntree, navigationMenu, useMenuUnique } from "../lib/menuUnique";
-import { echecVisible } from "../lib/messages";
-import { ecrirePressePapiers } from "../lib/pressePapiers";
-import { useSimpleUi } from "../lib/profile";
+import { ModelResidency } from "../components/ModelResidency";
+import { type EtatSession, SessionRow, titreSession } from "../components/SessionRow";
+import { Destinations } from "../components/coque/Destinations";
+import { ProjetsDuRail } from "../components/coque/ProjetsDuRail";
+import { TeteDuRail } from "../components/coque/TeteDuRail";
+import type { InstalledExtension, Project, Session } from "../lib/core";
+import { confirmer } from "../lib/dialog";
 import {
   type CibleDepot,
   SESSION_DRAG_CANCEL,
@@ -50,7 +49,6 @@ type Props = {
   onNewStandaloneChat: () => void;
   onAddProject: (path: string, name: string) => void;
   onOpenProjectSettings?: (p: Project) => void;
-  onDeleteSession?: (s: Session) => void;
   /** Rangée aux archives — la liste doit la retirer. */
   onSessionArchived?: (s: Session) => void;
   /** Déplacée dans un projet — les deux listes bougent. */
@@ -59,12 +57,12 @@ type Props = {
   onSessionRenamed?: (s: Session, title: string) => void;
   /** Renommer avec le modèle chargé, d'après le contenu de la conversation. */
   onSessionRenamedByAi?: (s: Session) => Promise<void>;
-  /** Ouvrir une conversation dont rien ne sera gardé. */
-  onNewEphemeralChat?: () => void;
   /** Called after a project is archived so the app can refresh its list. */
   onProjectArchived?: (p: Project) => void;
   /** Une conversation a été déposée sur une autre : les réunir. */
   onSessionsMerged?: (accueil: Session, sourceId: string) => void;
+  /** Replier la colonne. */
+  onReplier: () => void;
   /** L'écran affiché, pour marquer la destination courante en pied de rail. */
   activeView?: string;
   /** Aller à une destination depuis le pied du rail. */
@@ -72,41 +70,6 @@ type Props = {
   /** Ce que les extensions actives apportent, pour les destinations du pied. */
   activeCapabilities?: string[];
   installedExtensions?: InstalledExtension[];
-};
-
-/**
- * Les libellés du pied de rail.
- *
- * Le rail est étroit : « Catalogue de modèles » y tient mal, « Marketplace »
- * dit la même chose. Ce qui n'est pas ici garde le libellé de sa destination.
- */
-const RAIL_LABELS: Record<string, string> = {
-  chat: "Chat",
-  studio: "Studio",
-  installed: "Modèles",
-  models: "Marketplace",
-  extensions: "Extensions & Skills",
-  connectors: "Connecteurs",
-  settings: "Réglages",
-};
-
-/**
- * Les destinations que le rail ne montre pas.
- *
- * Le compte vit dans les réglages. Le chat, lui, est l'écran de fond : le
- * marketplace, les modèles, les extensions et les réglages s'ouvrent
- * par-dessus, et le refermer y ramène. Un bouton « Chat » faisait doublon avec
- * cette fermeture et prenait la place du marketplace des extensions.
- */
-const RAIL_HIDDEN = new Set(["account", "chat"]);
-
-/** En interface simplifiée, les catalogues passent dans les paramètres avancés. */
-const RAIL_HIDDEN_SIMPLE = new Set(["models", "installed", "extensions", "connectors"]);
-
-/** Ce que dit la pastille du rail, selon ce qui attend. */
-const PASTILLE_TITRE: Record<"attente" | "erreur", string> = {
-  attente: "Une conversation attend votre réponse",
-  erreur: "Quelque chose est cassé dans une conversation",
 };
 
 /** L'état d'une conversation : l'erreur, puis l'attente, puis le travail. */
@@ -124,59 +87,12 @@ function etatDe(
   return null;
 }
 
-const SEEN_KEY = "locaryn.rail.seen.v1";
-const POP_MS = 1800;
-
-function readSeen(): Set<string> | null {
-  try {
-    const raw = localStorage.getItem(SEEN_KEY);
-    return raw ? new Set(JSON.parse(raw) as string[]) : null;
-  } catch (e) {
-    console.warn("[Rail] destinations déjà vues illisibles :", e);
-    return null;
-  }
-}
-
-function writeSeen(ids: Set<string>) {
-  try {
-    localStorage.setItem(SEEN_KEY, JSON.stringify([...ids]));
-  } catch (e) {
-    console.warn("[Rail] destinations vues non enregistrées :", e);
-  }
-}
-
-/**
- * Les destinations qui viennent d'apparaître dans le rail.
- *
- * Une extension installée depuis une conversation ajoute un écran sans que la
- * personne regarde le rail : la nouvelle entrée éclate une fois pour se faire
- * remarquer. Au tout premier lancement, rien n'éclate — tout serait nouveau.
- */
-function useNewDestinations(ids: string[]): ReadonlySet<string> {
-  const [popping, setPopping] = useState<ReadonlySet<string>>(new Set());
-  const key = ids.join("|");
-  useEffect(() => {
-    const current = key ? key.split("|") : [];
-    const seen = readSeen();
-    if (!seen) {
-      writeSeen(new Set(current));
-      return;
-    }
-    const fresh = current.filter((id) => !seen.has(id));
-    if (fresh.length === 0) return;
-    for (const id of fresh) seen.add(id);
-    writeSeen(seen);
-    setPopping(new Set(fresh));
-    const t = window.setTimeout(() => setPopping(new Set()), POP_MS);
-    return () => window.clearTimeout(t);
-  }, [key]);
-  return popping;
-}
-
-function sessionLabel(s: Session) {
-  if (s.title) return s.title;
-  const d = new Date(s.created_at);
-  return `Conversation du ${d.toLocaleDateString()} à ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+/** Sans accents ni majuscules : « ecole » trouve « École ». */
+function aplati(texte: string): string {
+  return texte
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
 }
 
 /**
@@ -195,16 +111,18 @@ function SelectionBar({
   onNone,
   onArchive,
   onMove,
+  onFinir,
 }: {
   count: number;
   total: number;
   projects: { id: string; name: string }[];
   moveMenu: boolean;
   onToggleMoveMenu: () => void;
-  onSelectAll: (() => void) | undefined;
+  onSelectAll: () => void;
   onNone: () => void;
   onArchive: () => void;
   onMove: (projectId: string) => void;
+  onFinir: () => void;
 }) {
   const none = count === 0;
   return (
@@ -213,15 +131,13 @@ function SelectionBar({
         {count === 0 ? "Cochez des conversations" : `${count} sélectionnée${count > 1 ? "s" : ""}`}
       </span>
       <div className="locaryn-selection-actions">
-        {onSelectAll && (
-          <button
-            type="button"
-            className="locaryn-selection-btn"
-            onClick={count === total && total > 0 ? onNone : onSelectAll}
-          >
-            {count === total && total > 0 ? "Aucune" : "Toutes"}
-          </button>
-        )}
+        <button
+          type="button"
+          className="locaryn-selection-btn"
+          onClick={count === total && total > 0 ? onNone : onSelectAll}
+        >
+          {count === total && total > 0 ? "Aucune" : "Toutes"}
+        </button>
         {projects.length > 0 && (
           <span className="locaryn-selection-move">
             <button
@@ -232,7 +148,7 @@ function SelectionBar({
               aria-expanded={moveMenu}
               onClick={onToggleMoveMenu}
             >
-              Ranger dans ▾
+              Ranger dans
             </button>
             {moveMenu && !none && (
               <div className="locaryn-selection-menu" role="menu">
@@ -260,6 +176,9 @@ function SelectionBar({
         >
           Archiver
         </button>
+        <button type="button" className="locaryn-selection-btn" onClick={onFinir}>
+          Terminer
+        </button>
       </div>
     </div>
   );
@@ -283,7 +202,6 @@ export function LeftPanel({
   onNewStandaloneChat,
   onAddProject,
   onOpenProjectSettings,
-  onDeleteSession: _onDeleteSession,
   onProjectArchived,
   onSessionsMerged,
   onSessionArchived,
@@ -292,30 +210,28 @@ export function LeftPanel({
   onSessionRenamedByAi,
   activeView,
   onSelectView,
+  onReplier,
   activeCapabilities = [],
   installedExtensions = [],
-  onNewEphemeralChat,
 }: Props) {
-  const simple = useSimpleUi();
-  /** Conversations en vrac, ou classées par espace de travail — la rail
-   *  montrait toujours les deux empilés, ce qui pousse la liste des projets
-   *  loin en bas dès qu'il y a beaucoup de conversations. Un bascule courte,
-   *  mémorisée d'une session à l'autre. */
-  const [historyMode, setHistoryMode] = useState<"chats" | "projects">(() => {
+  /** Les projets sont-ils dépliés ? Retenu d'une session à l'autre. */
+  const [projetsOuverts, setProjetsOuverts] = useState(() => {
     try {
-      return localStorage.getItem("locaryn-history-mode") === "projects" ? "projects" : "chats";
-    } catch {
-      return "chats";
+      return localStorage.getItem("locaryn-history-mode") === "projects";
+    } catch (e) {
+      console.warn("[Colonne] projets dépliés non retrouvés :", e);
+      return false;
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem("locaryn-history-mode", historyMode);
-    } catch {
-      // Stockage indisponible (fenêtre privée, quota) : le choix ne survit
-      // simplement pas au redémarrage, rien de plus grave.
+      localStorage.setItem("locaryn-history-mode", projetsOuverts ? "projects" : "chats");
+    } catch (e) {
+      console.warn("[Colonne] projets dépliés non retenus :", e);
     }
-  }, [historyMode]);
+  }, [projetsOuverts]);
+  /** Ce qu'on cherche dans les titres ; `null` quand la recherche est fermée. */
+  const [recherche, setRecherche] = useState<string | null>(null);
 
   /**
    * La conversation qui s'en va, le temps de l'animation.
@@ -436,10 +352,12 @@ export function LeftPanel({
   useEffect(() => {
     if (!selecting) return;
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") exitSelection();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      exitSelection();
     };
-    window.addEventListener("keydown", onEsc);
-    return () => window.removeEventListener("keydown", onEsc);
+    document.addEventListener("keydown", onEsc);
+    return () => document.removeEventListener("keydown", onEsc);
   }, [selecting, exitSelection]);
 
   function selectedSessions(): Session[] {
@@ -501,505 +419,121 @@ export function LeftPanel({
     ).values(),
   );
 
-  /** Project whose quick-actions menu is open (the settings button), plus the anchor
-   *  position. The menu renders `position: fixed` so the sidebar's own
-   *  `overflow: auto` cannot clip it (it used to cut off the last action). */
-  const {
-    menu: menuFor,
-    ouvrir: ouvrirMenuProjet,
-    fermer: fermerMenuProjet,
-  } = useMenuUnique<string>();
-  const setMenuFor = (valeur: null) => {
-    if (valeur === null) fermerMenuProjet();
-  };
-  const [menuPos, setMenuPos] = useState<{ top: number; right: number }>({ top: 0, right: 0 });
-
-  function openMenu(e: React.MouseEvent, projectId: string) {
-    e.stopPropagation();
-    if (menuFor === projectId) {
-      fermerMenuProjet();
-      return;
-    }
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    const MENU_H = 200; // approx; flip above the button when short on space
-    const openUp = window.innerHeight - r.bottom < MENU_H;
-    setMenuPos({
-      top: openUp ? Math.max(8, r.top - MENU_H - 4) : r.bottom + 4,
-      right: Math.max(8, window.innerWidth - r.right),
-    });
-    ouvrirMenuProjet(projectId);
-  }
-
-  async function archive(p: Project) {
-    setMenuFor(null);
-    const ok = await confirmer(
-      `Archiver « ${p.name} » ?\n\nLe projet disparaît de la liste. Ses conversations restent sur le disque.`,
+  const libres = standaloneSessions.filter((s) => !s.ephemeral);
+  const sessionsDe = (p: Project): Session[] =>
+    (sessionsByProject?.[p.id] ?? (p.id === activeProject?.id ? sessions : [])).filter(
+      (s) => !s.ephemeral,
     );
-    if (!ok) return;
-    try {
-      await core.archiveProject(p.id);
-      onProjectArchived?.(p);
-    } catch (e) {
-      void informer(String(e).replace(/^Error:\s*/, ""), "Archivage impossible");
-    }
-  }
+  const cherche = aplati(recherche?.trim() ?? "");
+  // Une recherche regarde partout : la conversation peut être dans un projet replié.
+  const trouvees = cherche
+    ? allKnownSessions.filter((s) => aplati(titreSession(s)).includes(cherche))
+    : libres;
+  const nomDuProjet = new Map(projects.map((p) => [p.id, p.name]));
+  const rangements = projects.map((p) => ({ id: p.id, name: p.name }));
 
-  async function promptAddProject() {
-    const path = await pickFolder();
-    if (!path) return;
-    const dossier =
-      path
-        .replace(/[\\/]+$/, "")
-        .split(/[\\/]/)
-        .pop() ?? "projet";
-    // Annuler n'ajoute rien : `?? "projet"` créait le projet quand même.
-    const saisi = await demanderTexte("Nom du projet", dossier);
-    if (saisi === null) return;
-    onAddProject(path, saisi.trim() || dossier);
-  }
-
-  // Les destinations du pied : natives filtrées par capacité, plus celles
-  // qu'une extension déclare. Mémorisées : la liste ne change qu'avec les
-  // extensions actives, pas à chaque frappe dans la liste des conversations.
-  const destinations = useMemo(
-    () => visibleNavItems(activeCapabilities, installedExtensions),
-    [activeCapabilities, installedExtensions],
+  const ligne = (s: Session, ordre: string[]) => (
+    <SessionRow
+      key={s.id}
+      session={s}
+      label={titreSession(s)}
+      projet={cherche ? nomDuProjet.get(s.project_id) : undefined}
+      active={activeView === "chat" && activeSession?.id === s.id}
+      etat={etatDe(s.id, sessionsEnAttente, sessionsEnErreur, sessionsTerminees, sessionsEnCours)}
+      nommageEnFond={sessionsEnNommage?.has(s.id) ?? false}
+      leaving={leaving === s.id}
+      projects={rangements}
+      onSelect={() => onSelectSession(s)}
+      onRename={(t) => onSessionRenamed?.(s, t)}
+      onRenameAi={onSessionRenamedByAi ? () => onSessionRenamedByAi(s) : undefined}
+      onArchive={() => partirPuis(s, () => onSessionArchived?.(s))}
+      onMove={(pid) => partirPuis(s, () => onSessionMoved?.(s, pid))}
+      acceptsMerge={Boolean(onSessionsMerged)}
+      dragging={drag?.id === s.id}
+      dropHot={target?.kind === "merge" && target.id === s.id}
+      selecting={selecting}
+      selected={selected.has(s.id)}
+      onToggleSelect={(range) => toggleSelect(s.id, ordre, range)}
+    />
   );
-  const popping = useNewDestinations(destinations.map((d) => d.id));
-
-  // Le bloc de navigation, rendu a l'identique dans toutes les vues.
-  //
-  // Il etait ecrit deux fois — une fois pour le chat, une fois pour le reste —
-  // et les deux copies avaient diverge : le titre de section manquait d'un
-  // cote, et une regle poussait la nav en haut du rail de l'autre. Le menu
-  // changeait donc de tete d'un ecran a l'autre. Une seule source, une seule
-  // apparence.
-  // Ce que le rail doit montrer : n'importe quelle conversation en attente ou
-  // cassée suffit, puisque la destination « Chat » les couvre toutes.
-  const etatDuChat: "attente" | "erreur" | null =
-    sessionsEnErreur && sessionsEnErreur.size > 0
-      ? "erreur"
-      : sessionsEnAttente && sessionsEnAttente.size > 0
-        ? "attente"
-        : null;
-
-  const navigation =
-    onSelectView === undefined ? null : (
-      <nav className="locaryn-rail-nav" aria-label="Destinations">
-        <span className="locaryn-section-title">Bibliothèque</span>
-        {destinations
-          .filter((d) => !RAIL_HIDDEN.has(d.id) && !(simple && RAIL_HIDDEN_SIMPLE.has(d.id)))
-          .map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              className={`locaryn-rail-link${activeView === d.id ? " locaryn-active" : ""}${
-                popping.has(d.id) ? " locaryn-rail-pop" : ""
-              }`}
-              aria-current={activeView === d.id ? "page" : undefined}
-              title={d.id === "chat" && etatDuChat ? PASTILLE_TITRE[etatDuChat] : d.desc}
-              onClick={() => onSelectView(d.id)}
-            >
-              <Icon name={d.icon} size={16} />
-              {RAIL_LABELS[d.id] ?? d.label}
-              {/* Une conversation en pause ou cassée se voit depuis n'importe
-                  quel écran : c'est justement quand on regarde ailleurs que le
-                  rappel sert. */}
-              {d.id === "chat" && etatDuChat && (
-                <span
-                  className={`locaryn-rail-pastille${
-                    etatDuChat === "erreur" ? " locaryn-rail-pastille-erreur" : ""
-                  }`}
-                  aria-hidden="true"
-                />
-              )}
-            </button>
-          ))}
-      </nav>
-    );
+  const ordre = trouvees.map((s) => s.id);
 
   return (
-    <aside className="locaryn-left">
-      {/* ── Bouton Nouveau / Zone de dépôt pour archiver en cas de glisser/maintien ── */}
+    <aside className="lc-rail">
+      <TeteDuRail
+        recherche={recherche}
+        onRecherche={setRecherche}
+        onAccueil={() => onSelectView?.("chat")}
+        onReplier={onReplier}
+      />
+
+      {/* Une conversation en main : la première ligne devient la corbeille. */}
       {isDraggingSession ? (
-        <div
-          className={`locaryn-newchat-full locaryn-bin${overBin ? " locaryn-bin-hot" : ""}`}
-          data-drop="archive"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "6px",
-            background: overBin ? "rgba(239, 68, 68, 0.25)" : "rgba(239, 68, 68, 0.12)",
-            borderColor: overBin ? "var(--danger)" : "rgba(239, 68, 68, 0.4)",
-            color: "var(--danger)",
-            transition: "all 0.15s ease",
-          }}
-        >
-          <Icon name="archive" size={15} />
-          <span style={{ pointerEvents: "none" }}>Déposer ici pour archiver</span>
+        <div className={`lc-ligne lc-corbeille${overBin ? " is-cible" : ""}`} data-drop="archive">
+          <Icon name="archive" size={18} />
+          <span className="lc-ligne-nom">Déposer ici pour archiver</span>
         </div>
       ) : (
-        <button
-          type="button"
-          className="locaryn-newchat-full"
-          onClick={onNewStandaloneChat}
-          style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
-        >
-          <Icon name="chat" size={15} />
-          <span>+ Nouveau</span>
+        <button type="button" className="lc-ligne lc-nouvelle" onClick={onNewStandaloneChat}>
+          <Icon name="plus" size={18} />
+          <span className="lc-ligne-nom">Nouvelle conversation</span>
         </button>
       )}
 
-      {/* ── Bascule : conversations en vrac, ou classées par projet ── */}
-      <div
-        className="locaryn-segmented locaryn-history-switch"
-        role="tablist"
-        aria-label="Vue de l'historique"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={historyMode === "chats"}
-          className={`locaryn-segment locaryn-segment-icon${historyMode === "chats" ? " locaryn-segment-on" : ""}`}
-          title="Historique des conversations"
-          onClick={() => setHistoryMode("chats")}
-        >
-          <Icon name="chat" size={15} />
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={historyMode === "projects"}
-          className={`locaryn-segment locaryn-segment-icon${historyMode === "projects" ? " locaryn-segment-on" : ""}`}
-          title="Espaces de travail"
-          onClick={() => setHistoryMode("projects")}
-        >
-          <Icon name="project" size={15} />
-        </button>
+      {selecting && (
+        <SelectionBar
+          count={selected.size}
+          total={trouvees.length}
+          projects={rangements}
+          moveMenu={moveMenu}
+          onToggleMoveMenu={() => setMoveMenu((v) => !v)}
+          onSelectAll={() => setSelected(new Set(ordre))}
+          onNone={() => setSelected(new Set())}
+          onArchive={archiveSelected}
+          onMove={moveSelected}
+          onFinir={exitSelection}
+        />
+      )}
+
+      <div className="lc-defile">
+        {!cherche && (
+          <ProjetsDuRail
+            ouvert={projetsOuverts || isDraggingSession}
+            onOuvrir={setProjetsOuverts}
+            projets={projects}
+            actif={activeProject}
+            sessionsDe={sessionsDe}
+            ligne={ligne}
+            cible={overProject}
+            onSelect={onSelectProject}
+            onNewSession={onNewSession}
+            onAdd={onAddProject}
+            onOpenSettings={onOpenProjectSettings}
+            onArchived={onProjectArchived}
+          />
+        )}
+        <ul className="lc-liste" aria-label="Conversations">
+          {trouvees.map((s) => ligne(s, ordre))}
+        </ul>
+        {trouvees.length === 0 && (
+          <p className="lc-vide">
+            {cherche ? "Aucun titre ne correspond." : "Aucune conversation"}
+          </p>
+        )}
       </div>
 
-      {historyMode === "chats" && (
-        <>
-          {/* ── Conversations : ce qu'on rouvre le plus, donc en premier ── */}
-          <div className="locaryn-history-title locaryn-history-title-row">
-            <span>Conversations ({standaloneSessions.filter((s) => !s.ephemeral).length})</span>
-            <button
-              type="button"
-              className={`locaryn-select-toggle${selecting ? " locaryn-select-toggle-on" : ""}`}
-              aria-pressed={selecting}
-              title={selecting ? "Quitter la sélection" : "Sélectionner plusieurs conversations"}
-              onClick={() => (selecting ? exitSelection() : setSelecting(true))}
-            >
-              {selecting ? "Terminer" : "Sélectionner"}
-            </button>
-          </div>
-          {selecting && (
-            <SelectionBar
-              count={selected.size}
-              total={standaloneSessions.filter((s) => !s.ephemeral).length}
-              projects={projects.map((p) => ({ id: p.id, name: p.name }))}
-              moveMenu={moveMenu}
-              onToggleMoveMenu={() => setMoveMenu((v) => !v)}
-              onSelectAll={() =>
-                setSelected(
-                  new Set(standaloneSessions.filter((s) => !s.ephemeral).map((s) => s.id)),
-                )
-              }
-              onNone={() => setSelected(new Set())}
-              onArchive={archiveSelected}
-              onMove={moveSelected}
-            />
-          )}
-
-          <div
-            className="locaryn-history-standalone"
-            style={{ display: "flex", flexDirection: "column", gap: "2px", marginBottom: "16px" }}
-          >
-            {standaloneSessions.filter((s) => !s.ephemeral).length === 0 ? (
-              <div
-                style={{
-                  fontSize: "11px",
-                  color: "var(--text-faint)",
-                  fontStyle: "italic",
-                  padding: "4px 8px",
-                }}
-              >
-                Aucune conversation
-              </div>
-            ) : (
-              <ul className="locaryn-tree" style={{ margin: 0, padding: 0 }}>
-                {standaloneSessions
-                  .filter((s) => !s.ephemeral)
-                  .map((s, idx) => (
-                    <SessionRow
-                      key={s.id}
-                      session={s}
-                      label={sessionLabel(s)}
-                      bullet="chat"
-                      active={activeSession?.id === s.id}
-                      etat={etatDe(
-                        s.id,
-                        sessionsEnAttente,
-                        sessionsEnErreur,
-                        sessionsTerminees,
-                        sessionsEnCours,
-                      )}
-                      nommageEnFond={sessionsEnNommage?.has(s.id) ?? false}
-                      leaving={leaving === s.id}
-                      projects={projects.map((p) => ({ id: p.id, name: p.name }))}
-                      onSelect={() => onSelectSession(s)}
-                      onRename={(t) => onSessionRenamed?.(s, t)}
-                      onRenameAi={onSessionRenamedByAi ? () => onSessionRenamedByAi(s) : undefined}
-                      onArchive={() => partirPuis(s, () => onSessionArchived?.(s))}
-                      onMove={(pid) => partirPuis(s, () => onSessionMoved?.(s, pid))}
-                      acceptsMerge={Boolean(onSessionsMerged)}
-                      dragging={drag?.id === s.id}
-                      dropHot={target?.kind === "merge" && target.id === s.id}
-                      selecting={selecting}
-                      selected={selected.has(s.id)}
-                      onToggleSelect={(range) =>
-                        toggleSelect(
-                          s.id,
-                          standaloneSessions.filter((x) => !x.ephemeral).map((x) => x.id),
-                          range,
-                        )
-                      }
-                    />
-                  ))}
-              </ul>
-            )}
-          </div>
-        </>
+      {onSelectView && (
+        <Destinations
+          activeView={activeView}
+          onSelectView={onSelectView}
+          activeCapabilities={activeCapabilities}
+          extensions={installedExtensions}
+        />
       )}
-
-      {historyMode === "projects" && (
-        <>
-          {/* ── Espaces de travail (Projets) ── */}
-          <div className="locaryn-history-title locaryn-history-title-row">
-            <span>Espaces de travail</span>
-            <button
-              type="button"
-              className={`locaryn-select-toggle${selecting ? " locaryn-select-toggle-on" : ""}`}
-              aria-pressed={selecting}
-              title={selecting ? "Quitter la sélection" : "Sélectionner plusieurs conversations"}
-              onClick={() => (selecting ? exitSelection() : setSelecting(true))}
-            >
-              {selecting ? "Terminer" : "Sélectionner"}
-            </button>
-          </div>
-          {selecting && (
-            <SelectionBar
-              count={selected.size}
-              total={selected.size}
-              projects={projects.map((p) => ({ id: p.id, name: p.name }))}
-              moveMenu={moveMenu}
-              onToggleMoveMenu={() => setMoveMenu((v) => !v)}
-              onSelectAll={undefined}
-              onNone={() => setSelected(new Set())}
-              onArchive={archiveSelected}
-              onMove={moveSelected}
-            />
-          )}
-
-          {/* Chaque projet est un groupe avec accès rapide pour démarrer une conversation */}
-          <div className="locaryn-history-groups">
-            {projects.map((p) => {
-              const isActive = p.id === activeProject?.id;
-              const projectSessions = (
-                sessionsByProject?.[p.id] ?? (isActive ? sessions : [])
-              ).filter((s) => !s.ephemeral);
-              return (
-                <section
-                  key={p.id}
-                  className="locaryn-history-group"
-                  style={{ marginBottom: "4px" }}
-                >
-                  <div className="locaryn-history-group-head">
-                    <button
-                      type="button"
-                      className={`locaryn-history-group-button${isActive ? " locaryn-active" : ""}${
-                        overProject === p.id ? " locaryn-drop-target" : ""
-                      }`}
-                      onClick={() => onSelectProject(p)}
-                      title={p.path}
-                      data-drop="project"
-                      data-drop-id={p.id}
-                    >
-                      <Icon name="project" size={14} />
-                      <span className="locaryn-history-group-label">{p.name}</span>
-                      {projectSessions.length > 0 && (
-                        <span
-                          style={{
-                            fontSize: "10px",
-                            padding: "1px 5px",
-                            borderRadius: "8px",
-                            background: "rgba(255,255,255,0.06)",
-                            color: "var(--text-faint)",
-                            marginLeft: "auto",
-                            marginRight: "4px",
-                          }}
-                        >
-                          {projectSessions.length}
-                        </span>
-                      )}
-                    </button>
-                    <div className="locaryn-proj-menu-wrap">
-                      <button
-                        type="button"
-                        className="locaryn-icon-btn"
-                        style={{ padding: "2px 6px", fontSize: "12px" }}
-                        title={`Actions sur ${p.name}`}
-                        aria-haspopup="menu"
-                        data-menu-trigger=""
-                        aria-expanded={menuFor === p.id}
-                        onClick={(e) => openMenu(e, p.id)}
-                      >
-                        <Icon name="settings" size={14} />
-                      </button>
-
-                      {menuFor === p.id && (
-                        <div
-                          ref={focusPremiereEntree}
-                          onKeyDown={navigationMenu}
-                          className="locaryn-proj-menu"
-                          role="menu"
-                          style={{ top: menuPos.top, right: menuPos.right }}
-                        >
-                          <div className="locaryn-proj-menu-head" title={p.path}>
-                            {p.path}
-                          </div>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setMenuFor(null);
-                              onNewSession(p);
-                            }}
-                          >
-                            <Icon name="chat" size={15} /> Nouvelle conversation
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setMenuFor(null);
-                              core
-                                .openModelsFolder(p.path)
-                                .catch(echecVisible("Ouverture du dossier"));
-                            }}
-                          >
-                            <Icon name="project" size={15} /> Ouvrir le dossier
-                          </button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              setMenuFor(null);
-                              ecrirePressePapiers(p.path).catch(echecVisible("Copie du chemin"));
-                            }}
-                          >
-                            <Icon name="check" size={15} /> Copier le chemin
-                          </button>
-                          {onOpenProjectSettings && (
-                            <button
-                              type="button"
-                              role="menuitem"
-                              onClick={() => {
-                                setMenuFor(null);
-                                onOpenProjectSettings(p);
-                              }}
-                            >
-                              <Icon name="settings" size={15} /> Paramètres du projet
-                            </button>
-                          )}
-                          <div className="locaryn-proj-menu-sep" />
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className="danger"
-                            onClick={() => archive(p)}
-                          >
-                            <Icon name="archive" size={15} /> Archiver le projet
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {isActive && (
-                    <div style={{ paddingLeft: "12px", marginTop: "2px" }}>
-                      <button
-                        type="button"
-                        className="locaryn-tree-item locaryn-tree-new"
-                        style={{ fontSize: "11px", marginBottom: "3px" }}
-                        onClick={() => onNewSession(p)}
-                      >
-                        + Nouvelle session projet
-                      </button>
-                      {projectSessions.length > 0 && (
-                        <ul className="locaryn-tree" style={{ margin: 0, padding: 0 }}>
-                          {projectSessions.map((s, idx) => (
-                            <SessionRow
-                              key={s.id}
-                              session={s}
-                              label={sessionLabel(s)}
-                              bullet="dot"
-                              active={activeSession?.id === s.id}
-                              etat={etatDe(
-                                s.id,
-                                sessionsEnAttente,
-                                sessionsEnErreur,
-                                sessionsTerminees,
-                                sessionsEnCours,
-                              )}
-                              nommageEnFond={sessionsEnNommage?.has(s.id) ?? false}
-                              leaving={leaving === s.id}
-                              projects={projects.map((proj) => ({ id: proj.id, name: proj.name }))}
-                              onSelect={() => onSelectSession(s)}
-                              onRename={(t) => onSessionRenamed?.(s, t)}
-                              onRenameAi={
-                                onSessionRenamedByAi ? () => onSessionRenamedByAi(s) : undefined
-                              }
-                              onArchive={() => partirPuis(s, () => onSessionArchived?.(s))}
-                              onMove={(pid) => partirPuis(s, () => onSessionMoved?.(s, pid))}
-                              acceptsMerge={Boolean(onSessionsMerged)}
-                              dragging={drag?.id === s.id}
-                              dropHot={target?.kind === "merge" && target.id === s.id}
-                              selecting={selecting}
-                              selected={selected.has(s.id)}
-                              onToggleSelect={(range) =>
-                                toggleSelect(
-                                  s.id,
-                                  projectSessions.map((x) => x.id),
-                                  range,
-                                )
-                              }
-                            />
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-
-          <button type="button" className="locaryn-add-btn" onClick={promptAddProject}>
-            + Ajouter un projet
-          </button>
-        </>
-      )}
-
-      {/* ── Destinations, en pied de rail ──
-          Toute la navigation tient ici : il n'y a plus de tiroir par-dessus.
-          La liste vient de `NavDrawer`, qui décrit les destinations natives et
-          y ajoute celles qu'une extension déclare. */}
-      {navigation}
+      <ModelResidency />
 
       {/* Le fantôme de la conversation en main, sous le curseur. Rendu dans
-          <body> : la barre latérale coupe ce qui dépasse d'elle. */}
+          <body> : la colonne coupe ce qui dépasse d'elle. */}
       {drag &&
         createPortal(
           <div
@@ -1007,7 +541,6 @@ export function LeftPanel({
             className={`locaryn-drag-ghost${target ? " locaryn-drag-ghost-hot" : ""}`}
             aria-hidden="true"
           >
-            <Icon name={target?.kind === "archive" ? "archive" : "chat"} size={14} />
             <span className="locaryn-drag-ghost-label">{drag.label}</span>
           </div>,
           document.body,

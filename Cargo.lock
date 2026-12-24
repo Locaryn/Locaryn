@@ -3604,6 +3604,7 @@ dependencies = [
  "locaryn-media",
  "locaryn-shared-types",
  "pdf-extract",
+ "portable-pty",
  "regex",
  "reqwest 0.12.28",
  "serde",
@@ -3613,6 +3614,7 @@ dependencies = [
  "tokio-stream",
  "tracing",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3635,6 +3637,7 @@ name = "locaryn-cli"
 version = "0.4.74"
 dependencies = [
  "anyhow",
+ "chrono",
  "clap",
  "crossterm",
  "futures",
@@ -3651,7 +3654,9 @@ dependencies = [
  "ratatui",
  "serde_json",
  "tokio",
+ "tracing",
  "tracing-subscriber",
+ "unicode-segmentation",
  "unicode-width 0.2.0",
  "windows-sys 0.61.2",
 ]
@@ -3661,6 +3666,7 @@ name = "locaryn-cloud-providers"
 version = "0.4.74"
 dependencies = [
  "chrono",
+ "flate2",
  "locaryn-auth",
  "locaryn-config",
  "locaryn-extensions",
@@ -3668,11 +3674,15 @@ dependencies = [
  "locaryn-shared-types",
  "locaryn-storage",
  "reqwest 0.12.28",
+ "semver",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "tar",
  "tokio",
  "tracing",
  "uuid",
+ "zip 9.1.1",
 ]
 
 [[package]]
@@ -3976,6 +3986,7 @@ dependencies = [
  "locaryn-config",
  "locaryn-extensions",
  "locaryn-llmfit",
+ "locaryn-mcp",
  "locaryn-shared-types",
  "locaryn-storage",
  "reqwest 0.12.28",

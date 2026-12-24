@@ -7,31 +7,29 @@ import { clicApresGlisser, suivreAppui } from "../lib/sessionDrag";
 /** La pastille d'une conversation dans la liste. */
 export type EtatSession = "attente" | "erreur" | "en_cours" | "terminee" | null;
 
-const PASTILLES: Record<Exclude<EtatSession, null>, { classe: string; titre: string }> = {
-  attente: {
-    classe: "locaryn-etat-attente",
-    titre: "En pause : le modèle attend votre réponse",
-  },
-  erreur: {
-    classe: "locaryn-etat-erreur",
-    titre: "Quelque chose est cassé dans cette conversation",
-  },
-  en_cours: {
-    classe: "locaryn-etat-en-cours",
-    titre: "Le modèle travaille dans cette conversation",
-  },
-  terminee: {
-    classe: "locaryn-etat-terminee",
-    titre: "Une réponse est arrivée pendant que vous étiez ailleurs",
-  },
+const PASTILLES: Record<Exclude<EtatSession, null>, string> = {
+  attente: "En pause : le modèle attend votre réponse",
+  erreur: "Quelque chose est cassé dans cette conversation",
+  en_cours: "Le modèle travaille dans cette conversation",
+  terminee: "Une réponse est arrivée pendant que vous étiez ailleurs",
 };
+
+/** Le menu garde cette marge avec le bord bas de la fenêtre. */
+const MENU_HAUTEUR = 230;
+
+/** Le titre d'une conversation ; sans titre, le moment où elle a commencé. */
+export function titreSession(s: Session): string {
+  if (s.title) return s.title;
+  const d = new Date(s.created_at);
+  return `Conversation du ${d.toLocaleDateString()} à ${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`;
+}
 
 type Props = {
   session: Session;
   label: string;
   active: boolean;
-  /** Marqueur de tête : icône pour une conversation libre, point pour l'historique groupé. */
-  bullet: "chat" | "dot" | "";
+  /** Le projet où elle est rangée, quand la liste mélange les projets. */
+  projet?: string;
   /**
    * Ce que cette conversation attend, s'il y a quelque chose.
    *
@@ -75,15 +73,16 @@ type Props = {
  * Une conversation dans la barre latérale.
  *
  * Elle se prend et se dépose (voir `lib/sessionDrag`) : dans un projet pour la
- * ranger, sur la corbeille pour l'archiver, sur une autre pour les réunir. Le clic droit ouvre les mêmes choix pour qui préfère un
- * menu, et le renommage se fait sur place — un titre écrit ici est définitif,
- * aucun modèle n'y revient.
+ * ranger, sur la corbeille pour l'archiver, sur une autre pour les réunir. Le
+ * bouton du survol et le clic droit ouvrent les mêmes choix pour qui préfère
+ * un menu, et le renommage se fait sur place — un titre écrit ici est
+ * définitif, aucun modèle n'y revient.
  */
 export function SessionRow({
   session,
   label,
   active,
-  bullet,
+  projet,
   etat = null,
   onSelect,
   onRename,
@@ -118,6 +117,10 @@ export function SessionRow({
     if (!menu) setShowSubmenu(false);
   }, [menu]);
 
+  function ouvrirMenu(x: number, y: number) {
+    ouvrir({ x, y: Math.max(8, Math.min(y, window.innerHeight - MENU_HAUTEUR)) });
+  }
+
   function commitRename() {
     const t = draft.trim();
     setEditing(false);
@@ -127,7 +130,7 @@ export function SessionRow({
 
   return (
     <li
-      className={`locaryn-session-row locaryn-drag-item${leaving ? " locaryn-leaving" : ""}${
+      className={`lc-session locaryn-drag-item${leaving ? " locaryn-leaving" : ""}${
         dragging ? " locaryn-drag-out" : ""
       }${dropHot ? " locaryn-session-merge" : ""}`}
       // Déposer une conversation sur une autre les réunit : on met l'une dans
@@ -142,7 +145,7 @@ export function SessionRow({
       onContextMenu={(e) => {
         e.preventDefault();
         if (selecting) return;
-        ouvrir({ x: e.clientX, y: e.clientY });
+        ouvrirMenu(e.clientX, e.clientY);
       }}
     >
       {selecting && (
@@ -170,6 +173,7 @@ export function SessionRow({
           onKeyDown={(e) => {
             if (e.key === "Enter") commitRename();
             if (e.key === "Escape") {
+              e.preventDefault();
               setDraft(label);
               setEditing(false);
             }
@@ -178,10 +182,8 @@ export function SessionRow({
       ) : (
         <button
           type="button"
-          className={`locaryn-tree-item${active ? " locaryn-active" : ""}${
-            selected ? " locaryn-session-selected" : ""
-          }`}
-          style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          className={`lc-ligne${active || selected ? " is-actif" : ""}`}
+          aria-current={active ? "page" : undefined}
           onClick={(e) => {
             // Le clic qui termine un glisser n'ouvre rien.
             if (clicApresGlisser()) return;
@@ -197,23 +199,42 @@ export function SessionRow({
           onDoubleClick={() => setEditing(true)}
           title={label}
         >
-          {/* Une conversation a la même icône partout, qu'elle vive seule ou
-              dans un projet, sur ce poste ou lancée depuis le téléphone : deux
-              dessins pour la même chose se lisaient comme deux sortes. */}
-          {bullet !== "" && <Icon name="chat" size={14} />}{" "}
-          <span
-            className={`locaryn-session-label${nommage ? " locaryn-session-label-nommage" : ""}`}
-            title={label}
-          >
+          <span className={`lc-ligne-nom${nommage ? " lo-lum" : ""}`}>
             {nommage ? "Nommage…" : label}
           </span>
-          {session.ephemeral && <span className="locaryn-ephemeral-dot" title="Éphémère" />}
+          {projet && (
+            <span className="lc-ligne-projet" data-no-translate>
+              {projet}
+            </span>
+          )}
           {etat && (
             <span
-              className={`locaryn-etat-pastille ${PASTILLES[etat].classe}`}
-              title={PASTILLES[etat].titre}
+              className="lc-etat"
+              data-etat={etat}
+              role="img"
+              aria-label={PASTILLES[etat]}
+              title={PASTILLES[etat]}
             />
           )}
+        </button>
+      )}
+      {!editing && !selecting && (
+        <button
+          type="button"
+          className="lc-ligne-plus"
+          aria-label={`Actions sur « ${label} »`}
+          title="Renommer, ranger, archiver"
+          aria-haspopup="menu"
+          aria-expanded={menu !== null}
+          data-menu-trigger=""
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            if (menu) return fermer();
+            const r = e.currentTarget.getBoundingClientRect();
+            ouvrirMenu(r.left, r.bottom + 4);
+          }}
+        >
+          <Icon name="dots-three" size={18} />
         </button>
       )}
 
@@ -230,20 +251,21 @@ export function SessionRow({
           <button
             type="button"
             role="menuitem"
-            className="locaryn-ctx-item"
+            className="locaryn-ctx-item lc-menu-item"
             onClick={() => {
               fermer();
               setDraft(label);
               setEditing(true);
             }}
           >
+            <Icon name="pencil-simple" size={16} />
             Renommer
           </button>
           {onRenameAi && (
             <button
               type="button"
               role="menuitem"
-              className="locaryn-ctx-item"
+              className="locaryn-ctx-item lc-menu-item"
               disabled={nommage}
               onClick={() => {
                 fermer();
@@ -251,10 +273,8 @@ export function SessionRow({
                 void onRenameAi().finally(() => setRenommageIa(false));
               }}
             >
-              <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                <Icon name="sparkle" size={14} />
-                <span>Renommer avec l'IA</span>
-              </span>
+              <Icon name="sparkle" size={16} />
+              Renommer avec l'IA
             </button>
           )}
           {projects.length > 0 && (
@@ -268,17 +288,15 @@ export function SessionRow({
                 role="menuitem"
                 aria-haspopup="menu"
                 aria-expanded={showSubmenu}
-                className={`locaryn-ctx-item locaryn-ctx-item-has-sub${showSubmenu ? " locaryn-active" : ""}`}
+                className={`locaryn-ctx-item lc-menu-item${showSubmenu ? " locaryn-active" : ""}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   setShowSubmenu((prev) => !prev);
                 }}
               >
-                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                  <Icon name="project" size={14} />
-                  <span>Ranger dans</span>
-                </span>
-                <span className="locaryn-ctx-arrow">▸</span>
+                <Icon name="project" size={16} />
+                <span className="lc-ligne-nom">Ranger dans</span>
+                <Icon name="caret-right" size={14} />
               </button>
               {showSubmenu && (
                 <div
@@ -293,24 +311,16 @@ export function SessionRow({
                       key={p.id}
                       type="button"
                       role="menuitem"
-                      className="locaryn-ctx-item"
+                      className="locaryn-ctx-item lc-menu-item"
                       onClick={(e) => {
                         e.stopPropagation();
                         fermer();
                         onMove(p.id);
                       }}
                     >
-                      <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                        <Icon name="project" size={13} />
-                        <span
-                          style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {p.name}
-                        </span>
+                      <Icon name="project" size={16} />
+                      <span className="lc-ligne-nom" data-no-translate>
+                        {p.name}
                       </span>
                     </button>
                   ))}
@@ -318,15 +328,30 @@ export function SessionRow({
               )}
             </div>
           )}
+          {onToggleSelect && (
+            <button
+              type="button"
+              role="menuitem"
+              className="locaryn-ctx-item lc-menu-item"
+              onClick={() => {
+                fermer();
+                onToggleSelect(false);
+              }}
+            >
+              <Icon name="check" size={16} />
+              Sélectionner
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"
-            className="locaryn-ctx-item"
+            className="locaryn-ctx-item lc-menu-item"
             onClick={() => {
               fermer();
               onArchive();
             }}
           >
+            <Icon name="archive" size={16} />
             Archiver
           </button>
         </div>

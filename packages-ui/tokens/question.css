@@ -1,0 +1,221 @@
+/* ═══════════════════════════════════════════════════════════
+   L'ÎLOT DE QUESTION : le modèle demande, on répond d'un geste
+   ═══════════════════════════════════════════════════════════ */
+
+/* En flux, dans la colonne du composeur : pas de voile ni de position fixe. La
+   personne doit pouvoir continuer à cliquer partout ailleurs, c'est toute la
+   différence avec une fenêtre modale. */
+.locaryn-ilot {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  /* La même largeur que le composeur : l'îlot le prolonge vers le haut. */
+  max-width: var(--measure);
+  margin: 0 auto var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  animation: locaryn-ilot-entree 420ms var(--ease-out) both;
+  transition: opacity var(--dur-med) var(--ease-in), transform var(--dur-med) var(--ease-in);
+}
+.locaryn-ilot[data-urgence="erreur"] {
+  border-color: var(--danger);
+}
+/* Une fois répondu, l'îlot se replie vers le champ qui l'a fait naître. */
+.locaryn-ilot[data-repondu="true"] {
+  opacity: 0;
+  transform: translateY(10px) scale(0.985);
+  transition-delay: 90ms;
+  pointer-events: none;
+}
+@keyframes locaryn-ilot-entree {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+
+.locaryn-ilot-tete {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+}
+.locaryn-ilot-alerte {
+  display: inline-flex;
+  flex: none;
+  margin-top: 10px;
+  color: var(--danger);
+}
+.locaryn-ilot-titre {
+  text-wrap: pretty;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 0 4px;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.locaryn-ilot-quand {
+  flex: none;
+  padding-top: 11px;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.locaryn-ilot-passer {
+  flex: none;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.locaryn-ilot-passer:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-ilot-detail {
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-2);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+/* Une ligne par réponse, pleine largeur : on vise sans chercher. */
+.locaryn-ilot-choix,
+.locaryn-ilot-libre {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  transition: background-color var(--dur-fast) var(--ease), opacity var(--dur-med) var(--ease);
+  animation: locaryn-ilot-ligne 360ms var(--ease-out) backwards;
+}
+.locaryn-ilot-choix {
+  cursor: pointer;
+}
+.locaryn-ilot-choix:nth-of-type(2),
+.locaryn-ilot-choix + .locaryn-ilot-choix {
+  animation-delay: 45ms;
+}
+.locaryn-ilot-choix + .locaryn-ilot-choix + .locaryn-ilot-choix {
+  animation-delay: 90ms;
+}
+.locaryn-ilot-choix + .locaryn-ilot-choix + .locaryn-ilot-choix + .locaryn-ilot-choix,
+.locaryn-ilot-libre {
+  animation-delay: 135ms;
+}
+@keyframes locaryn-ilot-ligne {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.locaryn-ilot-choix:hover,
+.locaryn-ilot-libre:focus-within {
+  background: var(--surface-2);
+}
+.locaryn-ilot-choix:active {
+  background: var(--surface-3);
+}
+.locaryn-ilot-choix:focus-visible,
+.locaryn-ilot-passer:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.locaryn-ilot-rang {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.locaryn-ilot-choix:hover .locaryn-ilot-rang,
+.locaryn-ilot-libre:focus-within .locaryn-ilot-rang {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.locaryn-ilot-choix[data-retenu="true"] .locaryn-ilot-rang {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.locaryn-ilot[data-repondu="true"] .locaryn-ilot-choix[data-retenu="false"] {
+  opacity: 0.35;
+}
+.locaryn-ilot-texte {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.locaryn-ilot-label {
+  font-size: var(--text-base);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.locaryn-ilot-precision {
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+}
+
+.locaryn-ilot-libre input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+}
+.locaryn-ilot-libre input::placeholder {
+  color: var(--text-faint);
+}
+.locaryn-ilot-libre:focus-within {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.locaryn-ilot-envoi {
+  flex: none;
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .locaryn-ilot,
+  .locaryn-ilot-choix,
+  .locaryn-ilot-libre {
+    animation: none;
+    transition: none;
+  }
+}

@@ -1,0 +1,290 @@
+/* ═══════════════════════════════════════════════════════════
+   LA COQUE : l'écran, sa barre, l'historique en tiroir
+   ═══════════════════════════════════════════════════════════ */
+.lm-app,
+.lm-contenu,
+.lm-scene,
+.lm-ecran,
+.lm-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.lm-app {
+  position: relative;
+  height: 100%;
+}
+.lm-contenu,
+.lm-scene,
+.lm-ecran,
+.lm-chat {
+  flex: 1;
+}
+.lm-scene[hidden] {
+  display: none;
+}
+html.lo-scanning .lm-contenu {
+  visibility: hidden;
+}
+/* Un écran arrive de sa droite, à peine : le regard sait d'où il vient. */
+.lm-scene > .lm-ecran {
+  animation: lm-arrive var(--dur-med) var(--ease-out) both;
+}
+@keyframes lm-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+.lm-demarrage {
+  width: min(180px, 50%);
+  margin: auto;
+}
+
+/* ── La barre du haut ── */
+.lm-tete {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 0 var(--space-2);
+}
+.lm-tete-textes {
+  flex: 1;
+  min-width: 0;
+  padding: 0 var(--space-2);
+}
+.lm-tete-textes p {
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-tete-titre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lm-tete > .lm-tete-titre {
+  padding: 0 var(--space-2);
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+}
+
+/* ── Le serveur ne répond plus ── */
+.lm-bandeau {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-2) 0 var(--marge);
+  border-bottom: 1px solid var(--border);
+  color: var(--warn);
+  font-size: var(--text-sm);
+  animation: lo-fade-in var(--dur-med) var(--ease) both;
+}
+
+/* ── Une action de texte, sans cadre ── */
+.lm-lien {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--cible);
+  min-width: var(--cible);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.lm-lien:active:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.lm-lien:disabled {
+  opacity: 0.5;
+}
+
+/* ── L'historique : un tiroir, ou une colonne sur une tablette ── */
+.lm-tiroir {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  visibility: hidden;
+  transition: visibility 0s linear var(--dur-slow);
+}
+.lm-tiroir[data-ouvert="true"] {
+  visibility: visible;
+  transition-delay: 0s;
+}
+.lm-tiroir-voile {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: rgba(9, 10, 11, 0.55);
+  opacity: 0;
+  transition: opacity var(--dur-slow) var(--ease);
+}
+.lm-tiroir[data-ouvert="true"] .lm-tiroir-voile {
+  opacity: 1;
+}
+.lm-historique {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(330px, 86vw);
+  height: 100%;
+  padding: var(--space-2) var(--space-3) 0;
+  background: var(--bg);
+  transform: translateX(-100%);
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+.lm-tiroir[data-ouvert="true"] .lm-historique {
+  transform: none;
+}
+.lm-chat[data-large="true"] {
+  flex-direction: row;
+}
+.lm-chat[data-large="true"] > .lm-tiroir {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: none;
+}
+.lm-chat[data-large="true"] .lm-tiroir-voile {
+  display: none;
+}
+.lm-chat[data-large="true"] .lm-historique {
+  width: 284px;
+  border-right: 1px solid var(--border);
+  transition: none;
+}
+.lm-historique-tete {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 48px;
+  padding-left: var(--space-3);
+}
+.lm-historique-tete h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+}
+.lc-ligne {
+  min-height: 48px;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+/* Sans survol, le bouton d'actions reste en place, en retrait. */
+.lc-session > .lc-ligne,
+.lc-session:hover > .lc-ligne,
+.lc-session:focus-within > .lc-ligne {
+  padding-right: calc(var(--cible) + var(--space-1));
+}
+.lc-ligne-plus {
+  right: 0;
+  width: var(--cible);
+  height: var(--cible);
+  background: none;
+  color: var(--text-faint);
+  opacity: 1;
+}
+.lc-ligne:hover:not(.is-actif),
+.lc-session:hover > .lc-ligne:not(.is-actif) {
+  background: none;
+}
+.lc-defile > .lc-liste:last-child {
+  padding-bottom: var(--space-4);
+}
+.lm-coche {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  color: var(--on-accent);
+}
+.lm-coche[data-cochee="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* ── Au pied de l'historique : les autres écrans, ou la sélection ── */
+.lm-destinations,
+.lm-selection {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  padding: var(--space-1) 0;
+  border-top: 1px solid var(--border);
+}
+.lm-destinations button,
+.lm-selection button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1 0 auto;
+  gap: var(--space-1);
+  min-width: 52px;
+  min-height: 56px;
+  padding: var(--space-1) 2px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-xs);
+}
+.lm-destinations span {
+  white-space: nowrap;
+}
+.lm-selection button:disabled {
+  opacity: 0.4;
+}
+.lm-selection button[data-ton="danger"]:not(:disabled) {
+  color: var(--danger);
+}
+
+/* ── Les messages passagers, sous la barre ── */
+.locaryn-messages {
+  top: 60px;
+}
+
+/* En paysage la hauteur manque : tout ce qui n'est pas le fil se serre. */
+@media (max-height: 480px) {
+  .lm-tete {
+    min-height: 48px;
+  }
+  .lm-historique-tete {
+    min-height: var(--cible);
+  }
+  .lm-destinations button {
+    min-height: 48px;
+    gap: 0;
+  }
+}

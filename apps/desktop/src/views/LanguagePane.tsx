@@ -1,49 +1,39 @@
-import { Icon } from "@locaryn/ui-core";
-import { DO_NOT_TRANSLATE, LANGUAGES, useI18n } from "../lib/i18n";
+import { LigneReglage } from "../components/reglages/Reglage";
+import { DO_NOT_TRANSLATE, LANGUAGES, type Langue, useI18n } from "../lib/i18n";
 
-/**
- * Langue de l'interface.
- *
- * Vivait dans la section « Langue » des réglages ; rejoint le compte, à côté
- * de l'apparence — la langue est une préférence de profil, pas un réglage
- * d'infrastructure.
- */
+function estLangue(valeur: string): valeur is Langue {
+  return LANGUAGES.some((l) => l.id === valeur);
+}
+
+/** Langue de l'interface : une préférence de la personne, à côté du thème. */
 export function LanguagePane() {
-  const { langue: lang, setLang } = useI18n();
+  const { langue, setLang } = useI18n();
   return (
-    <div className="locaryn-field">
-      <div className="locaryn-field-label">Langue de l'interface</div>
-      <p className="locaryn-field-hint">
-        Change la langue des textes de l'application. Les noms de modèles, de marques et les termes
-        techniques restent inchangés.
-      </p>
-      <div className="locaryn-lang-grid" style={{ marginTop: 12 }}>
+    <LigneReglage
+      nom="Langue"
+      pour="reglage-langue"
+      plus={
+        <>
+          Les noms de modèles, de marques et les termes techniques restent inchangés :{" "}
+          <span data-no-translate>{DO_NOT_TRANSLATE.join(", ")}</span>.
+        </>
+      }
+    >
+      <select
+        id="reglage-langue"
+        className="locaryn-select"
+        value={langue}
+        data-no-translate
+        onChange={(e) => {
+          if (estLangue(e.target.value)) setLang(e.target.value);
+        }}
+      >
         {LANGUAGES.map((l) => (
-          <button
-            key={l.id}
-            type="button"
-            className={`locaryn-lang-item${lang === l.id ? " locaryn-active" : ""}`}
-            onClick={() => setLang(l.id)}
-          >
-            <span className="locaryn-lang-flag">{l.flag}</span>
-            <span>{l.label}</span>
-            {lang === l.id && (
-              <span className="locaryn-lang-check">
-                <Icon name="check" size={14} />
-              </span>
-            )}
-          </button>
+          <option key={l.id} value={l.id}>
+            {l.label}
+          </option>
         ))}
-      </div>
-      <p className="locaryn-field-hint" style={{ marginTop: 16 }}>
-        <strong>Jamais traduits</strong> — noms de produits et termes techniques :
-      </p>
-      <div className="locaryn-lang-terms">
-        {DO_NOT_TRANSLATE.slice(0, 14).map((w) => (
-          <code key={w}>{w}</code>
-        ))}
-        <span className="locaryn-field-hint">+{DO_NOT_TRANSLATE.length - 14} autres</span>
-      </div>
-    </div>
+      </select>
+    </LigneReglage>
   );
 }

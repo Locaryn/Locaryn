@@ -5,6 +5,7 @@
 //! sur disque le temps déclaré par le manifeste, et resservi tel quel quand la
 //! lecture échoue : une liste d'hier vaut mieux qu'un écran vide.
 
+use crate::gateway::{Compte, Disponibles};
 use crate::{stored_key, DeclaredProvider, Host};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -54,6 +55,96 @@ pub struct CloudModel {
     /// le catalogue : le verdict a sa propre durée de vie.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable_reason: Option<String>,
+    /// Pour un moteur de la machine : l'appareil pour lequel cette variante
+    /// est faite (`npu`, `gpu`, `cpu`), tel que le catalogue du moteur le
+    /// déclare. `None` : la passerelle ne le dit pas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    /// `full` : le modèle tourne entièrement sur `device` ; `partial` : une
+    /// partie des calculs seulement, le reste ailleurs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offload: Option<String>,
+    /// Le moteur qui le sert, en clair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
+    /// Le fournisseur d'exécution du moteur (ONNX Runtime…), quand il le dit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_provider: Option<String>,
+    /// Les autres noms sous lesquels ce modèle est connu (nom long de la
+    /// variante…) : c'est ce qui le fait reconnaître sur les cartes d'autres
+    /// catalogues.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub aliases: Vec<String>,
+    /// Le moteur l'a-t-il en mémoire en ce moment ?
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loaded: Option<bool>,
+    /// Où il tourne vraiment, d'après le moteur : posé seulement sur le
+    /// modèle chargé.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime: Option<ModelRuntime>,
+    /// Pour un moteur de la machine : la taille de ses poids sur le disque,
+    /// en octets, quand il la publie.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+}
+
+/// Ce que le moteur rapporte du modèle qu'il fait tourner.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+pub struct ModelRuntime {
+    #[serde(default)]
+    pub engine: String,
+    /// `npu`, `gpu`, `cpu`.
+    #[serde(default)]
+    pub device: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_provider: Option<String>,
+    /// La variante exacte chargée.
+    #[serde(default)]
+    pub variant: String,
+    /// `engine` : déclaré par le moteur ; `served_variant` : la variante que
+    /// la passerelle lui a fait servir.
+    #[serde(default)]
+    pub source: String,
+}
+
+/// Un champ texte non vide d'une entrée de catalogue.
+fn texte_non_vide(m: &serde_json::Value, champ: &str) -> Option<String> {
+    m.get(champ)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+/// Les champs d'exécution qu'un moteur de la machine publie avec ses modèles.
+fn lire_execution(m: &serde_json::Value, modele: &mut CloudModel) {
+    modele.device = texte_non_vide(m, "device").map(|d| d.to_ascii_lowercase());
+    modele.offload = texte_non_vide(m, "offload").map(|d| d.to_ascii_lowercase());
+    modele.engine = texte_non_vide(m, "engine");
+    modele.execution_provider = texte_non_vide(m, "execution_provider");
+    modele.aliases = m
+        .get("aliases")
+        .and_then(serde_json::Value::as_array)
+        .map(|l| {
+            l.iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    modele.loaded = m.get("loaded").and_then(serde_json::Value::as_bool);
+    modele.size_bytes = m
+        .get("size_bytes")
+        .and_then(serde_json::Value::as_u64)
+        .filter(|t| *t > 0);
+    modele.runtime = m
+        .get("runtime")
+        .filter(|r| r.is_object())
+        .and_then(|r| serde_json::from_value::<ModelRuntime>(r.clone()).ok())
+        .map(|mut r| {
+            r.device = r.device.to_ascii_lowercase();
+            r
+        });
 }
 
 fn genre_conversation() -> String {
@@ -88,7 +179,16 @@ pub struct CachedCatalog {
     pub models: Vec<CloudModel>,
     #[serde(default)]
     pub format: u32,
+    /// Les comptes branchés sur la passerelle, quand elle en parle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comptes: Option<Vec<Compte>>,
+    /// Les modèles que le morph essaie encore : la liste va bouger.
+    #[serde(default)]
+    pub en_attente: u64,
 }
+
+/// Tant que des essais sont en cours, le catalogue se relit à ce rythme.
+const RELECTURE_PENDANT_ESSAIS: i64 = 30;
 
 impl CachedCatalog {
     pub fn path(data_dir: &Path, provider_id: &str) -> PathBuf {
@@ -126,6 +226,15 @@ impl CachedCatalog {
             .collect()
     }
 
+    /// Les modèles gratuits.
+    pub fn gratuits(&self) -> std::collections::HashSet<String> {
+        self.models
+            .iter()
+            .filter(|m| m.prompt_price_per_m == Some(0.0) && m.completion_price_per_m == Some(0.0))
+            .map(|m| m.id.clone())
+            .collect()
+    }
+
     /// Combien de modèles sont utilisables, si le catalogue a été marqué.
     pub fn nombre_utilisables(&self) -> Option<usize> {
         self.models.iter().any(|m| m.available.is_some()).then(|| {
@@ -144,7 +253,12 @@ impl CachedCatalog {
         chrono::DateTime::parse_from_rfc3339(&self.updated_at)
             .map(|t| {
                 let age = chrono::Utc::now().signed_duration_since(t.with_timezone(&chrono::Utc));
-                age < chrono::Duration::hours(i64::from(refresh_hours))
+                let duree = if self.en_attente > 0 {
+                    chrono::Duration::seconds(RELECTURE_PENDANT_ESSAIS)
+                } else {
+                    chrono::Duration::hours(i64::from(refresh_hours))
+                };
+                age < duree
             })
             .unwrap_or(false)
     }
@@ -190,66 +304,143 @@ async fn lire_et_garder(
     p: &DeclaredProvider,
     cache: Option<CachedCatalog>,
 ) -> Result<Vec<CloudModel>, String> {
-    match fetch(host, p).await {
+    let lecture = match fetch(host, p).await {
+        // La passerelle locale refuse la clé gardée : elle en redonne une.
+        Err(Echec::Refus(_)) if crate::gateway::renouveler_cle(host, p).await => {
+            fetch(host, p).await
+        }
+        autre => autre,
+    };
+    match lecture {
         Ok(models) => {
-            let models = marquer_disponibles(host, p, models, cache.as_ref()).await;
-            let catalog = CachedCatalog {
-                updated_at: chrono::Utc::now().to_rfc3339(),
-                models,
-                format: FORMAT_CATALOGUE,
-            };
-            if let Err(e) = catalog.save(host.data_dir, &p.id) {
-                tracing::warn!(erreur = %e, "catalogue non enregistré");
-            }
-            Ok(catalog.models)
+            let disponibles = crate::gateway::modeles_disponibles(host, p).await;
+            Ok(garder(host, p, models, disponibles, cache.as_ref()))
         }
         Err(e) => match cache {
             Some(c) if !c.models.is_empty() => {
-                tracing::warn!(fournisseur = %p.id, erreur = %e, "liste illisible, catalogue gardé");
+                tracing::warn!(fournisseur = %p.id, erreur = %e.texte(), "liste illisible, catalogue gardé");
                 Ok(c.models)
             }
-            _ => Err(e),
+            _ => Err(e.texte()),
         },
     }
+}
+
+/// Marquer les modèles, puis écrire le catalogue sur le disque.
+fn garder(
+    host: &Host<'_>,
+    p: &DeclaredProvider,
+    models: Vec<CloudModel>,
+    disponibles: Option<Disponibles>,
+    precedent: Option<&CachedCatalog>,
+) -> Vec<CloudModel> {
+    let (comptes, en_attente) = disponibles
+        .as_ref()
+        .map_or((None, 0), |d| (d.comptes.clone(), d.en_attente));
+    let catalog = CachedCatalog {
+        updated_at: chrono::Utc::now().to_rfc3339(),
+        models: marquer_disponibles(p, models, disponibles, precedent),
+        format: FORMAT_CATALOGUE,
+        comptes,
+        en_attente,
+    };
+    if let Err(e) = catalog.save(host.data_dir, &p.id) {
+        tracing::warn!(erreur = %e, "catalogue non enregistré");
+    }
+    catalog.models
+}
+
+/// Relire où en sont les comptes de la passerelle, et la liste s'ils ont
+/// changé : un compte connecté, une clé remplacée ou un essai terminé
+/// n'apparaissaient qu'à l'expiration du catalogue, une heure plus tard.
+///
+/// `None` : la passerelle ne dit rien de ses comptes.
+pub async fn suivre_les_comptes(host: &Host<'_>, p: &DeclaredProvider) -> Option<CachedCatalog> {
+    let disponibles = crate::gateway::modeles_disponibles(host, p).await?;
+    let cache = CachedCatalog::load(host.data_dir, &p.id);
+    let inchange = cache.as_ref().is_some_and(|c| {
+        c.comptes == disponibles.comptes
+            && c.en_attente == disponibles.en_attente
+            && !c.models.is_empty()
+    });
+    if inchange {
+        return cache;
+    }
+    match fetch(host, p).await {
+        Ok(models) => {
+            garder(host, p, models, Some(disponibles), cache.as_ref());
+        }
+        // Les comptes se lisent, pas la liste : la clé, le plus souvent. La
+        // prochaine lecture du catalogue la renouvelle.
+        Err(e) => {
+            tracing::warn!(fournisseur = %p.id, erreur = %e.texte(), "liste non relue après un changement de compte");
+            let mut c = cache.unwrap_or_default();
+            c.comptes = disponibles.comptes;
+            c.en_attente = disponibles.en_attente;
+            return Some(c);
+        }
+    }
+    CachedCatalog::load(host.data_dir, &p.id)
 }
 
 /// Marquer chaque modèle d'après la liste de ceux que la passerelle sert
 /// vraiment, et mettre ceux-là en tête.
 ///
-/// Si la commande échoue — passerelle encore au démarrage, le plus souvent —
+/// Si la commande a échoué — passerelle encore au démarrage, le plus souvent —
 /// le marquage du catalogue précédent est repris : le perdre faisait
 /// réapparaître des centaines de modèles inutilisables (Locaryn/Locaryn#90).
 /// Sans liste déclarée ni marquage connu, rien ne change : mieux vaut tout
 /// montrer que tout cacher.
-async fn marquer_disponibles(
-    host: &Host<'_>,
+fn marquer_disponibles(
     p: &DeclaredProvider,
     mut models: Vec<CloudModel>,
+    disponibles: Option<Disponibles>,
     precedent: Option<&CachedCatalog>,
 ) -> Vec<CloudModel> {
-    let utilisables = match crate::gateway::modeles_disponibles(host, p).await {
-        Some(liste) => liste,
+    let (utilisables, gratuits) = match disponibles {
+        Some(d) => (d.ids, d.gratuits),
         None => match precedent
-            .map(CachedCatalog::utilisables)
-            .filter(|l| !l.is_empty())
+            .map(|c| (c.utilisables(), c.gratuits()))
+            .filter(|(l, _)| !l.is_empty())
         {
-            Some(liste) => {
+            Some(listes) => {
                 tracing::info!(fournisseur = %p.id, "liste des modèles utilisables illisible : marquage précédent repris");
-                liste
+                listes
             }
             None => return models,
         },
     };
     for m in &mut models {
         m.available = Some(utilisables.contains(&m.id));
+        // Un modèle gratuit sans prix publié : l'interface lisait « prix
+        // inconnu », et le filtre « Gratuits » restait vide.
+        if gratuits.contains(&m.id) {
+            m.prompt_price_per_m = Some(0.0);
+            m.completion_price_per_m = Some(0.0);
+        }
     }
     // Tri stable : l'ordre du fournisseur reste, les utilisables d'abord.
     models.sort_by_key(|m| m.available != Some(true));
     models
 }
 
+/// Pourquoi la liste n'a pas été lue.
+enum Echec {
+    /// La clé est refusée, ou manque.
+    Refus(String),
+    Autre(String),
+}
+
+impl Echec {
+    fn texte(&self) -> String {
+        match self {
+            Self::Refus(t) | Self::Autre(t) => t.clone(),
+        }
+    }
+}
+
 /// Lire la liste chez le fournisseur.
-async fn fetch(host: &Host<'_>, p: &DeclaredProvider) -> Result<Vec<CloudModel>, String> {
+async fn fetch(host: &Host<'_>, p: &DeclaredProvider) -> Result<Vec<CloudModel>, Echec> {
     let url = p.manifest.effective_models_url();
     let mut req = crate::http_for(host, p).get(&url);
     // La clé n'est pas toujours nécessaire pour lire un catalogue ; quand elle
@@ -265,31 +456,31 @@ async fn fetch(host: &Host<'_>, p: &DeclaredProvider) -> Result<Vec<CloudModel>,
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("{} est injoignable : {e}", p.label()))?;
+        .map_err(|e| Echec::Autre(format!("{} est injoignable : {e}", p.label())))?;
     if !resp.status().is_success() {
         let code = resp.status();
         return Err(match code.as_u16() {
             // Pas de clé du tout : il n'y a rien à « vérifier », elle manque.
-            401 | 403 if cle.is_none() && p.manifest.local.is_some() => format!(
+            401 | 403 if cle.is_none() && p.manifest.local.is_some() => Echec::Refus(format!(
                 "{} attend sa clé d'accès. Locaryn la demande à la passerelle dès qu'elle est \
-                 prête ; « Vérifier » relance la demande.",
+                 prête.",
                 p.label()
-            ),
-            401 | 403 if cle.is_none() => format!(
+            )),
+            401 | 403 if cle.is_none() => Echec::Refus(format!(
                 "{} demande une clé d'accès : collez-la dans ce dossier.",
                 p.label()
-            ),
-            401 | 403 => format!(
+            )),
+            401 | 403 => Echec::Refus(format!(
                 "{} a refusé la clé ({code}). Vérifiez-la dans le panneau du fournisseur.",
                 p.label()
-            ),
-            _ => format!("{} a répondu {code}.", p.label()),
+            )),
+            _ => Echec::Autre(format!("{} a répondu {code}.", p.label())),
         });
     }
     let body: serde_json::Value = resp
         .json()
         .await
-        .map_err(|e| format!("Réponse illisible de {} : {e}", p.label()))?;
+        .map_err(|e| Echec::Autre(format!("Réponse illisible de {} : {e}", p.label())))?;
     Ok(parse_models(&body))
 }
 
@@ -331,7 +522,7 @@ pub fn parse_models(body: &serde_json::Value) -> Vec<CloudModel> {
                     .map(|prix| prix * 1_000_000.0)
             };
             let architecture = m.get("architecture");
-            Some(CloudModel {
+            let mut modele = CloudModel {
                 name: m
                     .get("name")
                     .and_then(|v| v.as_str())
@@ -377,7 +568,10 @@ pub fn parse_models(body: &serde_json::Value) -> Vec<CloudModel> {
                 kind: genre(m, &id),
                 unavailable_reason: None,
                 id,
-            })
+                ..Default::default()
+            };
+            lire_execution(m, &mut modele);
+            Some(modele)
         })
         .filter(|m| vus.insert(m.id.to_ascii_lowercase()))
         .collect()
@@ -570,6 +764,7 @@ mod tests {
             updated_at: String::new(),
             models: models.clone(),
             format: FORMAT_CATALOGUE,
+            ..Default::default()
         };
         assert_eq!(
             brut.nombre_utilisables(),
@@ -585,6 +780,7 @@ mod tests {
             updated_at: String::new(),
             models,
             format: FORMAT_CATALOGUE,
+            ..Default::default()
         };
         assert_eq!(marque.nombre_utilisables(), Some(1));
         assert_eq!(
@@ -630,6 +826,7 @@ mod tests {
             updated_at: chrono::Utc::now().to_rfc3339(),
             models: vec![CloudModel::default()],
             format: FORMAT_CATALOGUE,
+            ..Default::default()
         };
         assert!(frais.is_fresh(12));
         assert!(
@@ -641,6 +838,7 @@ mod tests {
             updated_at: (chrono::Utc::now() - chrono::Duration::hours(30)).to_rfc3339(),
             models: vec![CloudModel::default()],
             format: FORMAT_CATALOGUE,
+            ..Default::default()
         };
         assert!(!vieux.is_fresh(12));
 
@@ -648,6 +846,7 @@ mod tests {
             updated_at: chrono::Utc::now().to_rfc3339(),
             models: Vec::new(),
             format: FORMAT_CATALOGUE,
+            ..Default::default()
         };
         assert!(!vide.is_fresh(12));
 
@@ -655,6 +854,7 @@ mod tests {
             updated_at: chrono::Utc::now().to_rfc3339(),
             models: vec![CloudModel::default()],
             format: 0,
+            ..Default::default()
         };
         assert!(!ancien.is_fresh(12), "un catalogue sans genres est relu");
     }
@@ -691,6 +891,37 @@ mod tests {
             "realtime"
         );
         assert_eq!(g(serde_json::json!({ "id": "meta/llama-4" })), "chat");
+    }
+
+    /// Un moteur de la machine publie, avec chaque modèle, l'appareil de sa
+    /// variante, ses autres noms et, pour celui qui tourne, où il tourne
+    /// vraiment. Un catalogue distant ne publie rien de tout ça.
+    #[test]
+    fn l_appareil_et_l_execution_d_un_moteur_local_sont_lus() {
+        let corps = serde_json::json!({"data": [
+            {"id": "variante-npu:1", "name": "petit-modele", "device": "Npu", "offload": "full",
+             "engine": "Moteur local", "execution_provider": "QNNExecutionProvider",
+             "aliases": ["Petit-Modele-Instruct-7B"], "loaded": true, "size_bytes": 2048,
+             "runtime": {"engine": "Moteur local", "device": "CPU", "variant": "variante-cpu:1",
+                         "execution_provider": "CPUExecutionProvider", "source": "engine"}},
+            {"id": "distant/modele"}
+        ]});
+        let l = parse_models(&corps);
+        assert_eq!(l[0].device.as_deref(), Some("npu"));
+        assert_eq!(l[0].offload.as_deref(), Some("full"));
+        assert_eq!(l[0].aliases, ["Petit-Modele-Instruct-7B"]);
+        assert_eq!(l[0].loaded, Some(true));
+        assert_eq!(l[0].size_bytes, Some(2048));
+        assert_eq!(l[1].size_bytes, None);
+        let r = l[0].runtime.as_ref().unwrap();
+        // Le moteur dit CPU : c'est ce qui s'affiche, pas l'appareil annoncé.
+        assert_eq!(r.device, "cpu");
+        assert_eq!(r.variant, "variante-cpu:1");
+        assert_eq!(l[1].device, None);
+        assert!(l[1].aliases.is_empty());
+        assert_eq!(l[1].runtime, None);
+        let json = serde_json::to_value(&l[1]).unwrap();
+        assert!(json.get("device").is_none() && json.get("aliases").is_none());
     }
 
     /// Un modèle refusé par le compte n'est jamais proposé ; un modèle

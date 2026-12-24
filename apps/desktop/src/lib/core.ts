@@ -5,7 +5,11 @@
 // implementation with canned data takes over so the UI can be designed and
 // tested without the Rust shell. The active mode is exposed as `coreMode`.
 
+import type { AttentionItem, EtatCommandeOuverte } from "@locaryn/ui-chat";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { ExecutionRapportee, FichiersAcceleres } from "./etiquettesMateriel";
+
+export type { AttentionItem };
 
 export type TrustLevel = "trusted" | "autonomous" | "unrestricted" | "untrusted" | "sandbox";
 export type ConnectionMode = "auto" | "remote" | "local";
@@ -133,6 +137,8 @@ export interface CloudProvider {
   gateway_dir: string | null;
   /** Un mot de passe de tableau de bord a été généré — jamais sa valeur. */
   has_dashboard_password: boolean;
+  /** Les fichiers de modèle de la machine que ce moteur sait accélérer. */
+  accelerated_files?: FichiersAcceleres[];
 }
 
 /** L'état d'une passerelle locale. */
@@ -146,6 +152,48 @@ export interface CloudProviderStatus {
   /** Un démarrage est en cours (lancement de l'application, un clic, une
    *  mise à jour), quel que soit l'écran qui l'a demandé. */
   starting?: boolean;
+}
+
+/** Le geste qui débloque une étape d'une passerelle. */
+export type GestePasserelle =
+  | "autoriser"
+  | "demarrer"
+  | "reparer"
+  | "redemarrer"
+  | "tableau_de_bord";
+
+/** Une étape de la mise en route d'une passerelle. */
+export interface EtapePasserelle {
+  id: string;
+  titre: string;
+  etat: "ok" | "en_cours" | "attente" | "erreur";
+  detail: string;
+  /** Présent sur la seule étape qui bloque. */
+  geste?: GestePasserelle;
+}
+
+/** Un compte branché sur la passerelle, tel que son extension le rapporte. */
+export interface ComptePasserelle {
+  id: string;
+  label: string;
+  state: "ok" | "pending" | "error";
+  detail: string;
+  models: number;
+}
+
+/** Où en est une passerelle locale, étape par étape. */
+export interface DiagnosticPasserelle {
+  running: boolean;
+  /** L'application installe ou démarre en ce moment. */
+  busy: boolean;
+  etapes: EtapePasserelle[];
+  comptes: ComptePasserelle[];
+  modeles: number;
+  gratuits: number;
+  /** L'obstacle a disparu : l'écran relance seul. */
+  reprise: boolean;
+  /** Le texte à copier pour demander de l'aide, sans aucune clé. */
+  rapport: string;
 }
 
 /** Un modèle du catalogue distant. */
@@ -194,6 +242,21 @@ export interface CloudModel {
   /** Pourquoi le modèle ne répond pas (sonde ou échec en cours d'usage).
    *  Présent seulement quand les modèles masqués sont demandés. */
   unavailable_reason?: string;
+  /** Moteur de la machine : l'appareil de cette variante (`npu`, `gpu`, `cpu`). */
+  device?: string;
+  /** `full` : entièrement sur `device` ; `partial` : une partie des calculs. */
+  offload?: string;
+  /** Le moteur qui le sert, en clair. */
+  engine?: string;
+  execution_provider?: string;
+  /** Les autres noms sous lesquels ce modèle est connu. */
+  aliases?: string[];
+  /** Le moteur l'a-t-il en mémoire ? */
+  loaded?: boolean;
+  /** Où il tourne vraiment, d'après le moteur (modèle chargé seulement). */
+  runtime?: ExecutionRapportee;
+  /** Taille des poids sur le disque, pour un moteur de la machine. */
+  size_bytes?: number;
 }
 
 export interface Health {
@@ -247,6 +310,17 @@ export interface DriveInfo {
   total_bytes: number;
   free_bytes: number;
   is_current: boolean;
+}
+
+/** Ce qu'on peut garder ou effacer séparément. */
+export type CategorieDonnees = "reglages" | "modeles" | "moteurs" | "creations";
+
+export interface DonneesLocaryn {
+  cle: CategorieDonnees;
+  octets: number;
+  /** Faux : la vraie taille est plus grande que `octets`. */
+  complet: boolean;
+  dossiers: string[];
 }
 
 export interface StorageInfo {
@@ -1995,39 +2069,6 @@ export interface ContextAvailability {
   blocker: string | null;
 }
 
-/** Une réponse proposée par le modèle, telle qu'elle s'affiche. */
-export interface AttentionChoice {
-  /** Ce que le modèle relira. */
-  id: string;
-  /** Ce que la personne lit. */
-  label: string;
-  /** Ce que ce choix implique, en une ligne. */
-  hint: string | null;
-}
-
-/**
- * Ce qui demande l'attention de l'utilisateur sans la lui prendre de force.
- *
- * Deux niveaux : `question` (orange) quand le modèle doute et attend, `erreur`
- * (rouge) quand quelque chose ne marche plus. La différence pratique est
- * `blocking` : une question a quelqu'un derrière, une alerte n'a qu'à être vue.
- */
-export interface AttentionItem {
-  id: string;
-  project_id: string | null;
-  session_id: string | null;
-  urgency: "question" | "erreur";
-  title: string;
-  detail: string | null;
-  choices: AttentionChoice[];
-  /** L'invite du champ libre. `null` : pas de champ. */
-  free_text: string | null;
-  asked_at: string;
-  blocking: boolean;
-  /** Un mot de passe est demandé : champ masqué, réponse remise au coffre. */
-  secret?: boolean;
-}
-
 /**
  * Ce que l'hôte doit montrer d'un appairage en cours.
  *
@@ -2191,6 +2232,15 @@ export interface CoreApi {
     id: string,
     answer: { choice?: string | null; text?: string | null },
   ): Promise<boolean>;
+  /** Une commande que le modèle a laissée ouverte ; `null` : elle est finie. */
+  commandeOuverte(conversation: string, session: string): Promise<EtatCommandeOuverte | null>;
+  /** Taper dans cette commande : un texte validé par Entrée, ou des touches. */
+  repondreCommande(
+    conversation: string,
+    session: string,
+    reponse: { text?: string; keys?: string[] },
+  ): Promise<void>;
+  arreterCommande(conversation: string, session: string): Promise<void>;
   /** Retire sans répondre : l'appelant continue avec ce qu'il sait. */
   dismissAttention(id: string): Promise<boolean>;
   /** Les portees utilisables ici, et ce qui manque pour les autres. */
@@ -2226,6 +2276,8 @@ export interface CoreApi {
   setTaskbarProgress(status: TaskbarStatus, progress?: number): Promise<void>;
   /** Arrete la generation en cours de la session (sans decharger le modele). */
   stopGeneration(sessionId: string): Promise<void>;
+  /** Arrête un seul sous-agent ; `false` s'il avait déjà fini. */
+  stopSubagent(sessionId: string, agentId: string): Promise<boolean>;
   /** « Envoyer maintenant » : remet un message au modèle qui travaille ; il
    *  le lit à sa prochaine étape (événement `chat-mail-read`). */
   chatMailDeposit(sessionId: string, id: string, text: string): Promise<void>;
@@ -2385,6 +2437,10 @@ export interface CoreApi {
   setStorageRoot(newRoot: string, moveData: boolean): Promise<StorageInfo>;
   /** Delete scratch files. Resolves with the number of bytes reclaimed. */
   cleanTemp(): Promise<number>;
+  /** Ce que Locaryn a posé sur le disque, par catégorie. */
+  donneesLocaryn(): Promise<DonneesLocaryn[]>;
+  /** Efface les catégories choisies, puis relance l'application. */
+  remettreAZero(categories: CategorieDonnees[]): Promise<void>;
 
   listConnectorTypes(): Promise<ConnectorType[]>;
 
@@ -2645,6 +2701,10 @@ export interface CoreApi {
   ): Promise<Record<string, unknown>>;
   /** La passerelle locale répond-elle ? */
   cloudProviderStatus(provider: string): Promise<CloudProviderStatus>;
+  /** Où en est la passerelle, étape par étape. `null` : service distant. */
+  cloudProviderDiagnostic(provider: string): Promise<DiagnosticPasserelle | null>;
+  /** Reposer son programme sans toucher à ses données, puis la démarrer. */
+  cloudProviderRepair(provider: string): Promise<CloudProviderStatus>;
   /** Démarrer la passerelle avec la commande déclarée par son manifeste. */
   cloudProviderStart(provider: string): Promise<CloudProviderStatus>;
   /** L'installer avec la commande déclarée par son manifeste. */
@@ -2863,6 +2923,17 @@ const tauriCore: CoreApi = {
   modelAbilities: () => invoke<ModelAbilities>("model_abilities"),
   pairingState: () => invoke<PairingState>("pairing_state"),
   rejectPairing: () => invoke<boolean>("reject_pairing"),
+  commandeOuverte: (conversation, session) =>
+    invoke<EtatCommandeOuverte | null>("commande_ouverte", { conversation, session }),
+  repondreCommande: (conversation, session, reponse) =>
+    invoke<void>("repondre_commande", {
+      conversation,
+      session,
+      text: reponse.text ?? null,
+      keys: reponse.keys ?? [],
+    }),
+  arreterCommande: (conversation, session) =>
+    invoke<void>("arreter_commande", { conversation, session }),
   pendingAttention: () => invoke<AttentionItem[]>("pending_attention"),
   answerAttention: (id, answer) => invoke<boolean>("answer_attention", { id, answer }),
   dismissAttention: (id) => invoke<boolean>("dismiss_attention", { id }),
@@ -2894,6 +2965,7 @@ const tauriCore: CoreApi = {
   stopGeneration(sessionId) {
     return invoke<void>("stop_generation", { sessionId });
   },
+  stopSubagent: (sessionId, agentId) => invoke<boolean>("stop_subagent", { sessionId, agentId }),
 
   chatMailDeposit: (sessionId, id, text) =>
     invoke<void>("chat_mail_deposit", { sessionId, id, text }),
@@ -3054,6 +3126,8 @@ const tauriCore: CoreApi = {
   setStorageRoot: (newRoot, moveData) =>
     invoke<StorageInfo>("set_storage_root", { args: { new_root: newRoot, move_data: moveData } }),
   cleanTemp: () => invoke<number>("clean_temp"),
+  donneesLocaryn: () => invoke<DonneesLocaryn[]>("donnees_locaryn"),
+  remettreAZero: (categories) => invoke<void>("remettre_a_zero", { categories }),
 
   listConnectorTypes: () => invoke<ConnectorType[]>("list_connector_types"),
 
@@ -3269,6 +3343,10 @@ const tauriCore: CoreApi = {
     invoke<CloudModel[]>("cloud_provider_models", { provider, refresh, includeHidden }),
   cloudProviderSelect: (provider, model) =>
     invoke<void>("cloud_provider_select", { provider, model }),
+  cloudProviderDiagnostic: (provider) =>
+    invoke<DiagnosticPasserelle | null>("cloud_provider_diagnostic", { provider }),
+  cloudProviderRepair: (provider) =>
+    invoke<CloudProviderStatus>("cloud_provider_repair", { provider }),
   cloudProviderStatus: (provider) =>
     invoke<CloudProviderStatus>("cloud_provider_status", { provider }),
   cloudProviderAccount: (provider, action, code) =>
@@ -4342,6 +4420,11 @@ async function demoInstallProgress(source: string): Promise<void> {
 }
 export const demoInstallEventName = DEMO_INSTALL_EVENT;
 
+/** `/equipe` dans l'aperçu : `demoSousAgents.ts` fait travailler des agents
+ *  scriptés, par les mêmes événements que le service. */
+export const DEMO_EQUIPE = "locaryn:demo-equipe";
+export const DEMO_ARRET_AGENT = "locaryn:demo-arret-agent";
+
 const demoCore: CoreApi = {
   health: async () => cloneHealth(),
   bootstrap: async () => ({
@@ -4548,9 +4631,12 @@ Contenu de démonstration, avec **du gras** et une liste :
     demoSessions.push(s);
     return s;
   },
-  generateSessionTitle: async (_sessionId, firstPrompt) => {
+  generateSessionTitle: async (sessionId, firstPrompt) => {
     const words = firstPrompt.trim().split(/\s+/).slice(0, 5);
-    return words.join(" ").replace(/[.!?\n]+$/, "");
+    const titre = words.join(" ").replace(/[.!?\n]+$/, "");
+    // Le natif range le titre : la liste relue ensuite doit le retrouver.
+    await demoCore.renameSession(sessionId, titre);
+    return titre;
   },
   deleteSession: async () => {},
   archiveSession: async () => {},
@@ -4580,7 +4666,10 @@ Contenu de démonstration, avec **du gras** et une liste :
   moveSession: async () => {},
   suggestProject: async () => ({ project_id: null }),
   mergeSessions: async () => {},
-  renameSession: async () => {},
+  renameSession: async (sessionId, title) => {
+    const s = demoSessions.find((x) => x.id === sessionId);
+    if (s) s.title = title;
+  },
   listFigures: async () => [],
   saveFigure: async (f) => ({
     id: "demo",
@@ -4626,6 +4715,11 @@ Contenu de démonstration, avec **du gras** et une liste :
     return avait;
   },
 
+  async commandeOuverte() {
+    return null;
+  },
+  async repondreCommande() {},
+  async arreterCommande() {},
   // La demo montre une question, pour que la bande soit visible sans modele
   // installe. Y repondre la retire, comme en vrai.
   async pendingAttention() {
@@ -4753,7 +4847,7 @@ Contenu de démonstration, avec **du gras** et une liste :
     };
   },
 
-  async sendMessage(_sessionId, content, onEvent, images, _responseFormat, _reasoning, documents) {
+  async sendMessage(sessionId, content, onEvent, images, _responseFormat, _reasoning, documents) {
     demoStreaming.current = true;
     onEvent({ type: "message_start", message_id: "demo", task_id: "demo" });
     // Reasoning models stream a scratchpad before the answer; emit one so the
@@ -4782,6 +4876,21 @@ Contenu de démonstration, avec **du gras** et une liste :
           documents.length === 1 ? "" : "s"
         } : ${documents.map((d) => d.name).join(", ")}. Le contenu arrive sous enveloppe, comme donnée à lire.\n\n`,
       });
+    }
+    // `/equipe` : des sous-agents scriptés se mettent au travail.
+    if (content.startsWith("[Équipe]")) {
+      window.dispatchEvent(
+        new CustomEvent(DEMO_EQUIPE, { detail: { parent: sessionId, demande: content } }),
+      );
+      onEvent({ type: "token", text: "Je répartis le travail entre plusieurs sous-agents." });
+      onEvent({
+        type: "message_end",
+        message_id: "demo",
+        tokens_in: 120,
+        tokens_out: 12,
+        duration_ms: 900,
+      });
+      return;
     }
     // Une demande d'image : la place réservée, les étapes, puis l'arrivée —
     // de quoi régler l'animation sans moteur de diffusion.
@@ -4908,6 +5017,10 @@ Contenu de démonstration, avec **du gras** et une liste :
   stopGeneration() {
     demoStreaming.current = false;
     return Promise.resolve();
+  },
+  async stopSubagent(_sessionId, agentId) {
+    window.dispatchEvent(new CustomEvent(DEMO_ARRET_AGENT, { detail: agentId }));
+    return true;
   },
 
   chatMailDeposit() {
@@ -5310,6 +5423,15 @@ Contenu de démonstration, avec **du gras** et une liste :
     cleanup_warnings: [],
   }),
   cleanTemp: async () => 8_589_934_592,
+  donneesLocaryn: async () => [
+    { cle: "reglages", octets: 709_000_000, complet: true, dossiers: ["C:/Users/you/.locaryn"] },
+    { cle: "modeles", octets: 41_284_378_624, complet: true, dossiers: ["D:/Locaryn/models"] },
+    { cle: "moteurs", octets: 7_322_961_408, complet: false, dossiers: ["D:/Locaryn/bin"] },
+    { cle: "creations", octets: 12_582_912, complet: true, dossiers: ["D:/Locaryn/free_chats"] },
+  ],
+  remettreAZero: async () => {
+    throw new Error("Mode aperçu navigateur : rien à effacer.");
+  },
 
   listConnectorTypes: async () => demoConnectorTypes,
 
@@ -5382,6 +5504,7 @@ Contenu de démonstration, avec **du gras** et une liste :
   forceMemorySort: async () => {
     throw new Error("Mode aperçu navigateur : le tri a besoin d'un modèle chargé.");
   },
+  memorySortReady: async () => false,
   memorySortStatus: async () => ({
     running: false,
     phase: "",
@@ -5398,7 +5521,6 @@ Contenu de démonstration, avec **du gras** et une liste :
     unloadInSecs: null,
   }),
   welcomeSuggestions: async () => ({ simple: [], expert: [] }),
-  memorySortReady: async () => false,
   runMemoryCommand: async () => ({
     summary: "Mode aperçu navigateur : la boîte de commande a besoin d'un moteur actif.",
     applied: 0,
@@ -5963,6 +6085,47 @@ Contenu de démonstration, avec **du gras** et une liste :
           : `${label} n'est pas installée. Locaryn peut l'installer dans ${p?.gateway_dir ?? "son dossier"} — plusieurs centaines de mégaoctets, et quelques minutes.`,
       dashboard_url: p?.dashboard_url ?? null,
     };
+  },
+  async cloudProviderDiagnostic(provider) {
+    const label = demoCloudProviders.find((x) => x.id === provider)?.label ?? provider;
+    const { running, installed } = demoCloudState;
+    const etape = (
+      id: string,
+      titre: string,
+      fait: boolean,
+      detail: string,
+      geste?: GestePasserelle,
+    ): EtapePasserelle => ({ id, titre, etat: fait ? "ok" : "attente", detail, geste });
+    return {
+      running,
+      busy: false,
+      etapes: [
+        etape("autorisation", "Autorisation", true, "Accordée."),
+        etape(
+          "installation",
+          "Installation",
+          installed,
+          installed ? `${label} est installée.` : "À faire une fois : quelques minutes.",
+          installed ? undefined : "demarrer",
+        ),
+        etape(
+          "demarrage",
+          "Démarrage",
+          running,
+          running ? "Elle répond." : installed ? "Elle est éteinte." : "Après l'étape précédente.",
+          installed && !running ? "demarrer" : undefined,
+        ),
+      ],
+      comptes: [],
+      modeles: running ? demoCloudModels.length : 0,
+      gratuits: 0,
+      reprise: false,
+      rapport: `${label} (démonstration)`,
+    };
+  },
+  async cloudProviderRepair(provider) {
+    demoCloudState.installed = false;
+    return demoCore.cloudProviderStart(provider);
   },
   async cloudProviderInstall(provider) {
     // Une installation par gestionnaire de paquets prend du temps : sans ce

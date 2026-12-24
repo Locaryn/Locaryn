@@ -26,11 +26,14 @@ tokio = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }
 futures = { workspace = true }
+chrono = { workspace = true }
+tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 anyhow = { workspace = true }
 ratatui = "0.29"
 crossterm = { version = "0.28", features = ["event-stream"] }
+unicode-segmentation = "1"
 unicode-width = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Credentials", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }

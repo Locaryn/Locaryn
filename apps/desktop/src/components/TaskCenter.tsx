@@ -1,10 +1,32 @@
 import { Icon, LoProgress, LoSpinner } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
+import { INSTALL_LABEL_PREFIX } from "../lib/extensionInstallProgress";
 import { ecrirePressePapiers } from "../lib/pressePapiers";
 import { type AppTask, TASK_META, taskCenter, useTasks } from "../lib/taskCenter";
 
+/** Le plan d'une tâche, étape par étape. */
+export function Plan({ t }: { t: AppTask }) {
+  const rang = t.stepIndex ?? 0;
+  return (
+    <ol className="lt-plan">
+      {t.steps?.map((etape, i) => {
+        const courante = i === rang && t.status === "running";
+        return (
+          // biome-ignore lint/suspicious/noArrayIndexKey: le plan est figé à la création de la tâche, et deux étapes peuvent porter le même texte
+          <li key={i} aria-current={courante ? "step" : undefined}>
+            <i className="la-pt" data-etat={i < rang ? "fini" : courante ? "cours" : "attente"} />
+            <span data-no-translate>{etape}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 type Props = {
-  onOpenResult?: (t: AppTask) => void;
+  ouvert: boolean;
+  onOuvrir: (ouvert: boolean) => void;
+  onAnnulerTelechargement: () => void;
 };
 
 async function copyText(text: string): Promise<boolean> {
@@ -31,51 +53,40 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 /**
- * Ce qui tourne, au centre de la barre d'état : une roue et un libellé en
- * mono, rien d'autre. Muet quand il n'y a rien — une barre qui annonce
- * « aucune tâche » occupe la place sans rien dire.
+ * Le centre d'activité, dans la barre du haut.
+ *
+ * La cloche n'existe que lorsqu'elle a quelque chose à dire : un travail en
+ * cours, ou une fin que personne n'a lue. Le reste du temps, le menu de la
+ * barre ouvre le panneau. Chaque entrée s'ignore seule ; « Tout effacer »
+ * vide la pile.
  */
-export function RunningTask() {
+export function TaskCenter({ ouvert, onOuvrir, onAnnulerTelechargement }: Props) {
   const tasks = useTasks();
-  const running = tasks.filter((t) => t.status === "running");
-  if (running.length === 0) return null;
-  const first = running[0];
-  const rest = running.length - 1;
-  return (
-    <span className="locaryn-status-task">
-      <LoSpinner size="sm" />
-      <span className="locaryn-status-task-label" title={first.label}>
-        {first.detail ? `${first.label} — ${first.detail}` : first.label}
-      </span>
-      {rest > 0 && <span className="locaryn-status-task-more">+{rest}</span>}
-    </span>
-  );
-}
-
-/**
- * Le centre de notifications, à droite de la barre d'état : une cloche qui
- * sonne tant qu'il reste quelque chose à lire, et un panneau translucide qui
- * s'ouvre au-dessus de la barre. Chaque entrée s'ignore seule ; « Tout
- * effacer » vide la pile.
- */
-export function TaskCenter({ onOpenResult }: Props) {
-  const tasks = useTasks();
-  const [open, setOpen] = useState(false);
   const [copyFeedback, setCopyFeedback] = useState<{ id: string; text: string } | null>(null);
   const panelRef = useRef<HTMLDialogElement | null>(null);
   const btnRef = useRef<HTMLButtonElement | null>(null);
 
-  // Close the panel when clicking anywhere outside it (and outside the toggle).
+  // Un clic dehors ou Échap ferme le panneau.
   useEffect(() => {
-    if (!open) return;
+    if (!ouvert) return;
+    taskCenter.markAllRead();
     function onDocDown(e: MouseEvent) {
       const t = e.target as Node;
       if (panelRef.current?.contains(t) || btnRef.current?.contains(t)) return;
-      setOpen(false);
+      onOuvrir(false);
     }
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      onOuvrir(false);
+    };
     document.addEventListener("mousedown", onDocDown);
-    return () => document.removeEventListener("mousedown", onDocDown);
-  }, [open]);
+    document.addEventListener("keydown", onEsc);
+    return () => {
+      document.removeEventListener("mousedown", onDocDown);
+      document.removeEventListener("keydown", onEsc);
+    };
+  }, [ouvert, onOuvrir]);
 
   const running = tasks.filter((t) => t.status === "running");
   const unread = tasks.filter((t) => !t.read).length;
@@ -85,40 +96,34 @@ export function TaskCenter({ onOpenResult }: Props) {
       : tasks.length > 0
         ? `${tasks.length} récente${tasks.length > 1 ? "s" : ""}`
         : "Aucune tâche";
+  const parts = running.map((t) => t.progress).filter((p): p is number => p !== undefined);
 
   return (
     <>
-      {/* Cloche du centre de notifications */}
-      <button
-        ref={btnRef}
-        type="button"
-        className={`locaryn-bell${unread > 0 ? " locaryn-bell-unread" : ""}`}
-        onClick={() => {
-          setOpen((v) => {
-            if (!v) taskCenter.markAllRead();
-            return !v;
-          });
-        }}
-        aria-expanded={open}
-        title={`Centre de notifications — ${summary}`}
-      >
-        <Icon name={unread > 0 ? "bell-ringing" : "bell"} size={16} />
-        {unread > 0 && <span className="locaryn-bell-count">{unread}</span>}
-      </button>
-
-      {/* Expandable notification panel (bottom-right) */}
-      {open && (
-        // `dialog open` : l'élément natif porte la sémantique sans réclamer le
-        // fond modal — ce panneau est ancré en bas à droite et laisse le reste
-        // de l'application utilisable.
-        <dialog
-          open
-          ref={panelRef}
-          className="locaryn-notif-panel"
-          aria-label="Centre de notifications"
+      {(running.length > 0 || unread > 0) && (
+        <button
+          ref={btnRef}
+          type="button"
+          className={`lc-cloche${unread > 0 ? " is-nouveau" : ""}`}
+          onClick={() => onOuvrir(!ouvert)}
+          aria-expanded={ouvert}
+          aria-label={`Activité : ${summary}`}
+          title={running[0]?.label ?? summary}
         >
+          {running.length > 0 ? <LoSpinner size="sm" /> : <Icon name="bell-ringing" size={18} />}
+          {parts.length > 0 && (
+            <span data-no-translate>{`${Math.round(Math.min(...parts))} %`}</span>
+          )}
+        </button>
+      )}
+
+      {ouvert && (
+        // `dialog open` : l'élément natif porte la sémantique sans réclamer le
+        // fond modal — ce panneau est ancré en haut à droite et laisse le reste
+        // de l'application utilisable.
+        <dialog open ref={panelRef} className="locaryn-notif-panel" aria-label="Activité">
           <div className="locaryn-notif-head">
-            <strong>Centre de notifications</strong>
+            <strong>Activité</strong>
             <div style={{ display: "flex", gap: 8 }}>
               {tasks.some((t) => t.status !== "running") && (
                 <button
@@ -131,8 +136,8 @@ export function TaskCenter({ onOpenResult }: Props) {
               )}
               <button
                 type="button"
-                className="locaryn-icon-btn"
-                onClick={() => setOpen(false)}
+                className="lw-icon-btn"
+                onClick={() => onOuvrir(false)}
                 aria-label="Fermer"
               >
                 <Icon name="close" size={16} />
@@ -146,56 +151,38 @@ export function TaskCenter({ onOpenResult }: Props) {
             ) : (
               tasks.map((t) => {
                 const m = TASK_META[t.type];
-                // Une erreur est une action de copie, pas une route vers un
-                // panneau de génération qui n'a plus de sens. Les autres
-                // notifications restent interactives uniquement si elles ont
-                // réellement une destination.
-                const isError = t.status === "error" && Boolean(t.error);
-                const actionable = isError || (t.status !== "error" && Boolean(t.resultImageUrl));
-                const activate = async () => {
-                  if (isError && t.error) {
-                    const copied = await copyText(t.error);
-                    setCopyFeedback({
-                      id: t.id,
-                      text: copied ? "Erreur copiée" : "Copie impossible",
-                    });
-                    window.setTimeout(() => {
-                      setCopyFeedback((current) => (current?.id === t.id ? null : current));
-                    }, 1800);
-                    return;
-                  }
-                  if (t.resultImageUrl) {
-                    onOpenResult?.(t);
-                  }
+                // Seule une erreur se clique : elle se copie. Une image finie
+                // se voit déjà dans sa vignette.
+                const erreur = t.status === "error" ? t.error : undefined;
+                const copier = async (texte: string) => {
+                  const copied = await copyText(texte);
+                  setCopyFeedback({
+                    id: t.id,
+                    text: copied ? "Erreur copiée" : "Copie impossible",
+                  });
+                  window.setTimeout(() => {
+                    setCopyFeedback((current) => (current?.id === t.id ? null : current));
+                  }, 1800);
                 };
                 return (
                   <div
                     key={t.id}
                     className="locaryn-notif-item"
-                    style={{
-                      borderLeft: `3px solid ${m.color}`,
-                      cursor: actionable ? "pointer" : "default",
-                    }}
-                    {...(actionable
+                    style={{ cursor: erreur ? "pointer" : "default" }}
+                    {...(erreur
                       ? {
                           role: "button",
                           tabIndex: 0,
-                          onClick: activate,
+                          onClick: () => void copier(erreur),
                           onKeyDown: (e: React.KeyboardEvent) => {
                             if (e.key === "Enter" || e.key === " ") {
                               e.preventDefault();
-                              activate();
+                              void copier(erreur);
                             }
                           },
                         }
                       : {})}
-                    title={
-                      isError
-                        ? "Copier le détail de l'erreur"
-                        : t.resultImageUrl
-                          ? "Ouvrir le résultat"
-                          : undefined
-                    }
+                    title={erreur && "Copier le détail de l'erreur"}
                   >
                     <div className="locaryn-notif-item-head">
                       <span style={{ color: m.color }} title={m.label}>
@@ -212,6 +199,17 @@ export function TaskCenter({ onOpenResult }: Props) {
                           essai {t.attempt}
                         </span>
                       )}
+                      {t.type === "download" &&
+                        t.status === "running" &&
+                        !t.label.startsWith(INSTALL_LABEL_PREFIX) && (
+                          <button
+                            type="button"
+                            className="locaryn-notif-clear"
+                            onClick={onAnnulerTelechargement}
+                          >
+                            Annuler
+                          </button>
+                        )}
                       <button
                         type="button"
                         className="locaryn-notif-dismiss"
@@ -238,34 +236,13 @@ export function TaskCenter({ onOpenResult }: Props) {
                     {/* Workflow: dynamic step list (plan generated by the LLM) */}
                     {t.type === "workflow" && t.steps && t.steps.length > 0 ? (
                       <>
-                        <LoProgress
-                          value={(t.stepIndex ?? 0) / t.steps.length}
-                          on="surface-2"
-                          label={t.label}
-                        />
-                        <ol className="locaryn-wf-steps">
-                          {t.steps.map((s, i) => {
-                            const done = i < (t.stepIndex ?? 0);
-                            const current = i === (t.stepIndex ?? 0) && t.status === "running";
-                            return (
-                              <li
-                                // biome-ignore lint/suspicious/noArrayIndexKey: le plan est figé à la création de la tâche — jamais réordonné ni filtré — et deux étapes peuvent porter le même texte, donc le contenu ne fournit pas de clé.
-                                key={i}
-                                className={`locaryn-wf-step${done ? " done" : ""}${current ? " current" : ""}`}
-                              >
-                                <span className="locaryn-wf-mark">
-                                  {done ? <Icon name="check" size={13} /> : current ? "▸" : "·"}
-                                </span>
-                                <span className="locaryn-wf-text">{s}</span>
-                              </li>
-                            );
-                          })}
-                        </ol>
+                        <LoProgress value={(t.stepIndex ?? 0) / t.steps.length} label={t.label} />
+                        <Plan t={t} />
                       </>
                     ) : (
                       t.status === "running" &&
                       typeof t.progress === "number" && (
-                        <LoProgress value={t.progress / 100} on="surface-2" label={t.label} />
+                        <LoProgress value={t.progress / 100} label={t.label} />
                       )
                     )}
 
@@ -285,12 +262,7 @@ export function TaskCenter({ onOpenResult }: Props) {
                       />
                     )}
                     {t.resultAudioUrl && (
-                      <audio
-                        className="locaryn-notif-audio"
-                        src={t.resultAudioUrl}
-                        controls
-                        style={{ width: "100%", marginTop: 8 }}
-                      />
+                      <audio className="locaryn-notif-audio" src={t.resultAudioUrl} controls />
                     )}
                     {t.error && <div className="locaryn-notif-error">{t.error}</div>}
                     {copyFeedback?.id === t.id && (

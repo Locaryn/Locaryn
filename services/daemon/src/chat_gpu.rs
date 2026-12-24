@@ -189,6 +189,7 @@ pub async fn supprimer(
         return conversation_inconnue();
     };
     verrou().remove(&sid);
+    locaryn_agent_runtime::commande::fermer_conversation(sid);
     match s.storage.sessions.delete(sid).await {
         Ok(()) => Json(serde_json::json!({ "deleted": true })).into_response(),
         Err(locaryn_storage::StorageError::NotFound(_)) => (

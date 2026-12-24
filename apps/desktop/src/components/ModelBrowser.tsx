@@ -1,6 +1,5 @@
-import { Icon, type IconName, LoSwitch, isIconName } from "@locaryn/ui-core";
+import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   type HfModelCandidate,
   type HfModelSelection,
@@ -13,8 +12,10 @@ import {
   formatBytes,
   getHfToken,
 } from "../lib/core";
+import { type ModeleDeCarte, appareilsDeclares } from "../lib/etiquettesMateriel";
 import {
   type ExtensionMarketplaceCatalog,
+  garderExtensionsActives,
   loadExtensionMarketplaces,
 } from "../lib/extensionMarketplace";
 import { t, useI18n } from "../lib/i18n";
@@ -26,6 +27,7 @@ import {
   type ModelCategoryDefinition,
   type ModelDownloadSource,
   type ModelFamily,
+  type ModelVariant,
   SIZE_BUCKETS,
   categoryLabelText,
   clearRegistryCache,
@@ -36,18 +38,60 @@ import {
 } from "../lib/modelRegistry";
 import { classifyModel, nsfwReason } from "../lib/modelSafety";
 import { HardwareBenchmarkModal } from "./HardwareBenchmarkModal";
-import { ModelObliterator } from "./ModelObliterator";
 import { ResponsibilityGate } from "./ResponsibilityGate";
 import { SpeedBadge, findMetric } from "./SpeedBadge";
+import { Tiroir } from "./Tiroir";
 import {
   BadgeEnLigne,
-  badgesEnLigne,
+  etiquettesDeCarte,
   useCloudProviders,
   useModelesEnLigne,
 } from "./cloud/CloudProviderFolder";
+import { PasserellesBloquees } from "./cloud/PasserellesBloquees";
+import { AjoutParLien } from "./modeles/AjoutParLien";
+import { ChoixVariante } from "./modeles/ChoixVariante";
+import { InfoAirllm } from "./modeles/InfoAirllm";
+import { LigneFamille, type TonCompat } from "./modeles/LigneFamille";
+import { LigneVariante } from "./modeles/LigneVariante";
+import { conseilQuantification, hfRepoSource } from "./modeles/quantifications";
+import { ChampRecherche } from "./reglages/ChampRecherche";
+import type { ActionMenu } from "./reglages/MenuActions";
+import {
+  ChoixReglage,
+  LigneBascule,
+  LigneLien,
+  LigneReglage,
+  type OptionChoix,
+  RepliReglages,
+} from "./reglages/Reglage";
 
 import { confirmer } from "../lib/dialog";
-import { echecJournalise } from "../lib/messages";
+import { echecJournalise, echecVisible } from "../lib/messages";
+
+const CONTENUS: OptionChoix<"all" | "safe" | "uncensored" | "nsfw">[] = [
+  { value: "all", label: "Tous" },
+  { value: "safe", label: "Tout public" },
+  { value: "uncensored", label: "Sans limite" },
+  { value: "nsfw", label: "NSFW" },
+];
+
+const ORDRES = [
+  { id: "compat", label: "Compatibles d'abord" },
+  { id: "newest", label: "Plus récents" },
+  { id: "pulls", label: "Plus populaires" },
+  { id: "name", label: "Nom (A → Z)" },
+] as const;
+
+/** Ce que les étiquettes d'appareil lisent d'une famille : une carte par
+ *  taille. Les modèles de la boutique se téléchargent en GGUF. */
+function cartesDeFamille(nom: string, variantes: ModelVariant[]): ModeleDeCarte[] {
+  return variantes.map((v) => ({
+    textes: [v.tag, `${nom} ${v.size}`],
+    format: "GGUF",
+    paramsB: v.params,
+  }));
+}
+
 type Props = {
   /** Download / Install model to local storage. */
   onInstall: (
@@ -65,11 +109,11 @@ type Props = {
   /** Model tags actually available on the server (for "installed" flags). */
   installed?: string[];
   /** Open training / obliteration view. */
-  onOpenTraining?: () => void;
+  onOpenTraining: () => void;
   /** Select an installed model for Chat view. */
   onSelectModelForChat?: (tag: string) => void;
   /** Launch an AirLLM model: activates the AirLlm provider and opens Chat. */
-  onLaunchAirllm?: (repo: string) => void;
+  onLaunchAirllm: (repo: string) => Promise<void>;
   /** Active extension capabilities currently installed/enabled. */
   activeCapabilities?: string[];
   /** Enabled extensions may contribute data-only Marketplace catalogues. */
@@ -156,39 +200,30 @@ const EMPTY_EXTENSION_MARKETPLACE: ExtensionMarketplaceCatalog = {
   claims: [],
 };
 
-/** Une capacité annoncée : son icône et son nom. */
-type Pastille = { icon: IconName; label: string };
-
 /**
  * The badges of a card: the core's own (engine, chat abilities), then one per
- * morph category the family belongs to, with the label and icon the morph
- * declared.
+ * morph category the family belongs to, with the label the morph declared.
  */
 function capBadges(
   f: ModelFamily,
   morphCategories: ModelCategoryDefinition[] = [],
   lang: DisplayLang = "fr",
-): Pastille[] {
-  const caps: Pastille[] = [];
+): string[] {
+  const caps: string[] = [];
   if (f.source === "airllm" || f.variants.some((v) => v.quants.includes("airllm"))) {
-    caps.push({ icon: "star", label: "AirLLM" });
+    caps.push("AirLLM");
   }
   const owned = familyMarketplaceCapabilities(f);
   for (const category of morphCategories) {
     if (category.matches.some((capability) => owned.has(capability))) {
-      caps.push({ icon: badgeIcon(category.icon), label: categoryLabelText(category, lang) });
+      caps.push(categoryLabelText(category, lang));
     }
   }
-  if (f.vision) caps.push({ icon: "image", label: "Vision" });
-  if (f.code) caps.push({ icon: "code", label: "Code" });
-  if (f.reasoning) caps.push({ icon: "memory", label: t("Raisonnement") });
-  if (f.instruct) caps.push({ icon: "chat", label: "Instruct" });
+  if (f.vision) caps.push("Vision");
+  if (f.code) caps.push("Code");
+  if (f.reasoning) caps.push(t("Raisonnement"));
+  if (f.instruct) caps.push("Instruct");
   return caps;
-}
-
-/** A morph names its icon freely; an unknown name falls back to a neutral one. */
-function badgeIcon(name: string): IconName {
-  return isIconName(name) ? name : "extensions";
 }
 
 function getQuantTag(baseTag: string, quant: string): string {
@@ -252,7 +287,7 @@ function getQuantStorageGb(baseStorageGb: number, quant: string): number {
 // so the user never has to fiddle with size filters to know what will run.
 type HwSpec = { total_ram_gb: number; total_vram_gb: number };
 type CompatLevel = "cloud" | "gpu" | "offload" | "airllm" | "heavy" | "unknown";
-type Compat = { level: CompatLevel; label: string; short: string; color: string };
+type Compat = { level: CompatLevel; label: string; short: string; ton: TonCompat };
 
 const COMPAT_RANK: Record<CompatLevel, number> = {
   cloud: 0,
@@ -286,7 +321,7 @@ function variantCompat(
       level: "unknown",
       label: t("Modèle local"),
       short: "Local",
-      color: "var(--info)",
+      ton: "repos",
     };
   }
   if (!hw) {
@@ -294,7 +329,7 @@ function variantCompat(
       level: "unknown",
       label: t("Analyse PC requise pour estimer"),
       short: "?",
-      color: "var(--text-faint)",
+      ton: "repos",
     };
   }
   const vram = hw.total_vram_gb || 0;
@@ -305,7 +340,7 @@ function variantCompat(
       level: "gpu",
       label: t("Tient dans votre VRAM — fluide sur GPU"),
       short: t("Fluide GPU"),
-      color: "var(--accent-300)",
+      ton: "actif",
     };
   }
   if (need <= ram * 0.85) {
@@ -313,7 +348,7 @@ function variantCompat(
       level: "offload",
       label: t("Trop gros pour la VRAM, mais tourne via la RAM (offload CPU, plus lent)"),
       short: t("OK via RAM"),
-      color: "var(--warn)",
+      ton: "alerte",
     };
   }
   if (airllm) {
@@ -324,14 +359,14 @@ function variantCompat(
           "(chargement des couches une par une — un GPU 4 Go de VRAM suffit)",
       ),
       short: "AirLLM",
-      color: "var(--info)",
+      ton: "alerte",
     };
   }
   return {
     level: "heavy",
     label: t("Dépasse la mémoire de ce PC — non recommandé"),
     short: t("Trop lourd"),
-    color: "var(--danger)",
+    ton: "erreur",
   };
 }
 
@@ -380,7 +415,7 @@ function compatFromFit(fit: ModelFit, airllm: boolean): Compat {
       level: "gpu",
       label: fit.message,
       short: t(`Fluide GPU${speed}`),
-      color: "var(--accent-300)",
+      ton: "actif",
     };
   }
   if (fit.placement === "partage") {
@@ -388,7 +423,7 @@ function compatFromFit(fit: ModelFit, airllm: boolean): Compat {
       level: "offload",
       label: fit.message,
       short: t(`${fit.gpu_layers}/${fit.total_layers} couches GPU${speed}`),
-      color: "var(--warn)",
+      ton: "alerte",
     };
   }
   if (fit.placement === "ram") {
@@ -396,7 +431,7 @@ function compatFromFit(fit: ModelFit, airllm: boolean): Compat {
       level: "offload",
       label: fit.message,
       short: `RAM${speed}`,
-      color: "var(--warn)",
+      ton: "alerte",
     };
   }
   if (airllm) {
@@ -404,14 +439,14 @@ function compatFromFit(fit: ModelFit, airllm: boolean): Compat {
       level: "airllm",
       label: `${fit.message} AirLLM charge les couches une par une : le modèle tourne quand même, beaucoup plus lentement.`,
       short: "AirLLM",
-      color: "var(--info)",
+      ton: "alerte",
     };
   }
   return {
     level: "heavy",
     label: fit.message,
     short: t("Trop lourd"),
-    color: "var(--danger)",
+    ton: "erreur",
   };
 }
 
@@ -614,34 +649,19 @@ export function ModelBrowser({
     void core
       .listModelMetrics()
       .then(setMetrics)
-      .catch(() => setMetrics([]));
+      .catch(echecJournalise("ModelBrowser : listModelMetrics"));
   }, []);
-  const [customTagInput, setCustomTagInput] = useState("");
-  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [customDownloadModalOpen, setCustomDownloadModalOpen] = useState(false);
-  const addMenuRef = useRef<HTMLDivElement | null>(null);
-  const addMenuBtnRef = useRef<HTMLButtonElement | null>(null);
-
-  useEffect(() => {
-    if (!addMenuOpen) return;
-    function onDocDown(e: MouseEvent) {
-      const t = e.target as Node;
-      if (addMenuRef.current?.contains(t) || addMenuBtnRef.current?.contains(t)) return;
-      setAddMenuOpen(false);
-    }
-    document.addEventListener("mousedown", onDocDown);
-    return () => document.removeEventListener("mousedown", onDocDown);
-  }, [addMenuOpen]);
-
   const [extensionMarketplace, setExtensionMarketplace] = useState<ExtensionMarketplaceCatalog>(
     EMPTY_EXTENSION_MARKETPLACE,
   );
 
   useEffect(() => {
     let cancelled = false;
-    // Remove stale extension rows synchronously when a plugin is disabled or
-    // uninstalled; the replacement catalogue is loaded immediately after.
-    setExtensionMarketplace(EMPTY_EXTENSION_MARKETPLACE);
+    // Les modèles d'une extension retirée partent tout de suite ; les autres
+    // restent affichés pendant la relecture. Vider tout le catalogue faisait
+    // disparaître les modèles et remettait les filtres à zéro (#229).
+    setExtensionMarketplace((prev) => garderExtensionsActives(prev, activeExtensions));
     void loadExtensionMarketplaces(activeExtensions, core.refreshExtensionAsset)
       .then((catalogue) => {
         if (!cancelled) setExtensionMarketplace(catalogue);
@@ -694,6 +714,17 @@ export function ModelBrowser({
   const [onlyFinetunable, setOnlyFinetunable] = useState(false);
   const [riskFilter, setRiskFilter] = useState<"all" | "safe" | "uncensored" | "nsfw">("all");
   const [onlyRecommended, setOnlyRecommended] = useState(false);
+  /** Un appareil déclaré par un moteur de la machine (« npu ») : seuls les
+   *  modèles qui y tournent, entièrement ou en partie. */
+  const [appareilFiltre, setAppareilFiltre] = useState<string | null>(null);
+  const appareils = useMemo(
+    () => appareilsDeclares(enLigne, fournisseurs),
+    [enLigne, fournisseurs],
+  );
+  // Le moteur désinstallé emporte son filtre.
+  useEffect(() => {
+    if (appareilFiltre && !appareils.includes(appareilFiltre)) setAppareilFiltre(null);
+  }, [appareils, appareilFiltre]);
   // AirLLM : basculer l'affichage pour afficher et exécuter les très gros modèles
   // via le moteur AirLLM (chargement des couches une par une sur petit GPU).
   const [airllmEnabled, setAirllmEnabled] = useState<boolean>(() => {
@@ -708,7 +739,6 @@ export function ModelBrowser({
   const [airllmBusy, setAirllmBusy] = useState<Record<string, boolean>>({});
   const [airllmLog, setAirllmLog] = useState<string[]>([]);
   const [airllmError, setAirllmError] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"list" | "grid">("grid");
   const [selectedQuants, setSelectedQuants] = useState<Record<string, string>>({});
   const { lang } = useI18n();
 
@@ -740,13 +770,9 @@ export function ModelBrowser({
   const [extensionsResolved, setExtensionsResolved] = useState(false);
   const [catalogueReady, setCatalogueReady] = useState(false);
 
-  const [expandedCards] = useState<Record<string, boolean>>({});
-  const [openId, setOpenId] = useState<string | null>(null);
-
   const [installProgress, setInstallProgress] = useState<Record<string, number>>({});
   const [deletingTag, setDeletingTag] = useState<string | null>(null);
 
-  const [obliteratorOpen, setObliteratorOpen] = useState(false);
   const [hardwareModalOpen, setHardwareModalOpen] = useState(false);
   const [hardwareSpec, setHardwareSpec] = useState<{
     total_ram_gb: number;
@@ -775,15 +801,7 @@ export function ModelBrowser({
   } | null>(null);
   const [repoCandidateId, setRepoCandidateId] = useState<string>("");
   const [repoInspecting, setRepoInspecting] = useState(false);
-  /** Quand la fenêtre de choix s'est ouverte, en millisecondes. Le clic qui
-   *  l'ouvre se termine après elle : sans ce délai, il retombe sur le fond de
-   *  la nouvelle fenêtre et la referme aussitôt. */
-  const repoInspectionOpenedAt = useRef(0);
   const [repoInspectionError, setRepoInspectionError] = useState<string | null>(null);
-  const [showQuantGuideDetails, setShowQuantGuideDetails] = useState(false);
-  const [quantFilter, setQuantFilter] = useState<"all" | "recommended" | "light" | "quality">(
-    "all",
-  );
 
   const installedSet = useMemo(() => new Set(installed), [installed]);
 
@@ -861,9 +879,8 @@ export function ModelBrowser({
             setRegistryModels(res.families);
             setLastUpdated(res.lastFetched ?? Date.now());
           })
-          .catch(() => {
-            // Silent: keep showing the last good list on network hiccups.
-          });
+          // La dernière bonne liste reste affichée.
+          .catch(echecJournalise("ModelBrowser : relecture du catalogue"));
       },
       60 * 60 * 1000,
     );
@@ -989,6 +1006,14 @@ export function ModelBrowser({
           if (riskFilter === "nsfw" && risk !== "nsfw") return null;
         }
         if (
+          appareilFiltre &&
+          !etiquettesDeCarte(enLigne, fournisseurs, cartesDeFamille(f.name, matchingVariants)).some(
+            (e) => e.appareil === appareilFiltre,
+          )
+        ) {
+          return null;
+        }
+        if (
           q &&
           !`${f.name} ${f.brand} ${f.description} ${f.descriptionEn ?? ""} ${f.releaseDate}`
             .toLowerCase()
@@ -1016,6 +1041,9 @@ export function ModelBrowser({
     visibleCategories,
     hardwareSpec,
     airllmEnabled,
+    appareilFiltre,
+    enLigne,
+    fournisseurs,
   ]);
 
   const families = useMemo(() => {
@@ -1060,7 +1088,7 @@ export function ModelBrowser({
 
   // La signature des filtres, et non leur contenu : deux objets égaux mais
   // distincts déclencheraient une remise à zéro à chaque rendu.
-  const signatureFiltres = `${query}|${category}|${brand}|${size}|${yearFilter}|${sortBy}|${onlyFinetunable}|${riskFilter}|${onlyRecommended}`;
+  const signatureFiltres = `${query}|${category}|${brand}|${size}|${yearFilter}|${sortBy}|${onlyFinetunable}|${riskFilter}|${onlyRecommended}|${appareilFiltre}`;
   const [filtresVus, setFiltresVus] = useState(signatureFiltres);
   if (filtresVus !== signatureFiltres) {
     // Ajusté pendant le rendu plutôt que dans un effet : React reprend
@@ -1171,10 +1199,9 @@ export function ModelBrowser({
           });
           setFits((prev) => (sameFits(prev, next) ? prev : next));
         })
-        .catch(() => {
-          // Estimation indisponible : les pastilles retombent sur la taille du
-          // fichier, qui reste une réponse — approximative, mais pas fausse.
-        });
+        // Sans estimation, les pastilles retombent sur la taille du fichier, qui
+        // reste une réponse : approximative, mais pas fausse.
+        .catch(echecJournalise("ModelBrowser : llmfitCatalog"));
     }, 250);
     return () => {
       active = false;
@@ -1213,348 +1240,11 @@ export function ModelBrowser({
       const q = query.trim() || "gguf";
       const gguf = await fetchHuggingFaceModels(q);
       setLiveApiModels(gguf);
+    } catch (e) {
+      echecVisible("Recherche sur HuggingFace")(e);
     } finally {
       setIsFetchingLive(false);
     }
-  }
-
-  interface QuantAdvice {
-    badge: string;
-    badgeStyle: { background: string; color: string; border: string };
-    advice: string;
-    detail: string;
-    priority: number;
-    isRecommended: boolean;
-    category: "recommended" | "high" | "max" | "light" | "raw" | "default";
-  }
-
-  function getQuantizationAdvice(quant?: string | null, format?: string | null): QuantAdvice {
-    const q = (quant || "").toUpperCase();
-
-    // --- Q4 Variants ---
-    if (q.includes("Q4_K_M")) {
-      return {
-        badge: "Recommandé (K-Quant Medium)",
-        badgeStyle: {
-          background: "rgba(101, 211, 145, 0.15)",
-          color: "var(--accent-300)",
-          border: "1px solid rgba(101, 211, 145, 0.35)",
-        },
-        advice:
-          "Standard d'or recommandé : compresse intelligemment chaque couche selon son importance. Meilleur équilibre vitesse / mémoire / qualité.",
-        detail: "Standard universel pour 90% des usages.",
-        priority: 100,
-        isRecommended: true,
-        category: "recommended",
-      };
-    }
-    if (q.includes("Q4_K_S")) {
-      return {
-        badge: "K-Quant Compact (Small)",
-        badgeStyle: {
-          background: "rgba(101, 211, 145, 0.15)",
-          color: "var(--accent-300)",
-          border: "1px solid rgba(101, 211, 145, 0.35)",
-        },
-        advice:
-          "Variante 4-bit plus légère que Q4_K_M : gagne ~10% de RAM avec une qualité quasi identique.",
-        detail: "Idéal si vous êtes un peu juste en mémoire.",
-        priority: 96,
-        isRecommended: true,
-        category: "recommended",
-      };
-    }
-    if (q.includes("Q4_K_L") || q.includes("Q4_K_XL")) {
-      return {
-        badge: "K-Quant Large",
-        badgeStyle: {
-          background: "rgba(101, 211, 145, 0.15)",
-          color: "var(--accent-300)",
-          border: "1px solid rgba(101, 211, 145, 0.35)",
-        },
-        advice: "K-Quant renforcé en précision sur les couches d'attention critiques.",
-        detail: "Légèrement plus lourd que Q4_K_M pour un gain subtil.",
-        priority: 94,
-        isRecommended: true,
-        category: "recommended",
-      };
-    }
-    if (q.includes("Q4_0_4_4") || q.includes("Q4_0_8_8") || q.includes("Q4_0_4_8")) {
-      return {
-        badge: "4-bit ARM (format retiré)",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice:
-          "Ancien réarrangement de Q4_0 pour les processeurs ARM. Les versions récentes de llama.cpp ne le chargent plus : prenez Q4_0, réarrangé automatiquement au chargement.",
-        detail: "Format obsolète.",
-        priority: 40,
-        isRecommended: false,
-        category: "recommended",
-      };
-    }
-    if (q === "Q4_0" || q === "Q4_K") {
-      return {
-        badge: "4-bit Uniforme (Legacy)",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice:
-          "Quantification 4-bit uniforme simple. Très rapide et universelle, mais un peu moins fine que Q4_K_M.",
-        detail: "Format classique universel.",
-        priority: 85,
-        isRecommended: false,
-        category: "recommended",
-      };
-    }
-    if (q === "Q4_1") {
-      return {
-        badge: "4-bit Uniforme + Offset",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice: "4-bit uniforme avec offset pour une fidélité légèrement supérieure à Q4_0.",
-        detail: "Variante de Q4_0.",
-        priority: 84,
-        isRecommended: false,
-        category: "recommended",
-      };
-    }
-
-    // --- Q5 Variants ---
-    if (q.includes("Q5_K_M")) {
-      return {
-        badge: "5-bit K-Quant Medium",
-        badgeStyle: {
-          background: "rgba(110, 168, 254, 0.15)",
-          color: "var(--info)",
-          border: "1px solid rgba(110, 168, 254, 0.35)",
-        },
-        advice:
-          "Raisonnement accru (logique, code, maths). Qualité quasi indiscernable du modèle complet.",
-        detail: "Idéal si vous avez 16-32 Go de mémoire.",
-        priority: 92,
-        isRecommended: false,
-        category: "high",
-      };
-    }
-    if (q.includes("Q5_K_S") || q.includes("Q5_0") || q.includes("Q5_1") || q.includes("Q5_K")) {
-      return {
-        badge: "5-bit Compact",
-        badgeStyle: {
-          background: "rgba(110, 168, 254, 0.15)",
-          color: "var(--info)",
-          border: "1px solid rgba(110, 168, 254, 0.35)",
-        },
-        advice: "Excellente fidélité avec ~15% de mémoire en moins que Q6_K.",
-        detail: "Alternative 5-bit équilibrée.",
-        priority: 89,
-        isRecommended: false,
-        category: "high",
-      };
-    }
-
-    // --- Q6 & Q8 Variants ---
-    if (q.includes("Q6_K")) {
-      return {
-        badge: "6-bit K-Quant (Qualité / RAM)",
-        badgeStyle: {
-          background: "rgba(192, 132, 252, 0.15)",
-          color: "var(--info)",
-          border: "1px solid rgba(192, 132, 252, 0.35)",
-        },
-        advice:
-          "99.5% de la qualité de Q8_0 tout en économisant ~20% de RAM. Souvent le meilleur choix haut de gamme.",
-        detail: "Privilégiez Q6_K face à Q8_0 pour économiser 20% d'espace sans perte perceptible.",
-        priority: 82,
-        isRecommended: false,
-        category: "max",
-      };
-    }
-    if (q.includes("Q8_0") || q.includes("Q8_1") || q.includes("Q8_K")) {
-      return {
-        badge: "8-bit Pleine Fidélité (Sans perte)",
-        badgeStyle: {
-          background: "rgba(192, 132, 252, 0.15)",
-          color: "var(--info)",
-          border: "1px solid rgba(192, 132, 252, 0.35)",
-        },
-        advice:
-          "Reproduction parfaite et sans aucune altération du modèle original. Exige beaucoup de RAM/VRAM.",
-        detail: "À choisir uniquement si votre machine dispose d'une grande marge de mémoire.",
-        priority: 78,
-        isRecommended: false,
-        category: "max",
-      };
-    }
-
-    // --- IQ (Importance Matrix) Variants ---
-    if (q.includes("IQ4")) {
-      return {
-        badge: "I-Matrix 4-bit Calibré",
-        badgeStyle: {
-          background: "rgba(101, 211, 145, 0.15)",
-          color: "var(--accent-300)",
-          border: "1px solid rgba(101, 211, 145, 0.35)",
-        },
-        advice:
-          "Compression 4-bit guidée par matrice d'importance (imatrix) pour une précision supérieure à Q4_0.",
-        detail: "Excellente qualité compressée par calibration.",
-        priority: 91,
-        isRecommended: false,
-        category: "recommended",
-      };
-    }
-    if (q.includes("IQ3")) {
-      return {
-        badge: "I-Matrix 3-bit Calibré",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice:
-          "Quantification 3-bit calibrée par imatrix : préserve la cohérence textuelle bien mieux que Q3_K classique.",
-        detail: "Idéal pour faire tourner un gros modèle avec peu de mémoire.",
-        priority: 72,
-        isRecommended: false,
-        category: "light",
-      };
-    }
-    if (q.includes("IQ2") || q.includes("IQ1")) {
-      return {
-        badge: "I-Matrix Ultra-Compact",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice:
-          "Compression extrême (1 à 2 bits) calibrée par imatrix pour faire tourner de gros modèles sur 4-6 Go de RAM.",
-        detail: "Permet de tester de grands modèles sur très petit matériel.",
-        priority: 50,
-        isRecommended: false,
-        category: "light",
-      };
-    }
-
-    // --- Q3 Variants ---
-    if (q.includes("Q3_K_M")) {
-      return {
-        badge: "3-bit K-Quant Medium",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice:
-          "Compromis pour réduire l'empreinte mémoire sous les 8 Go tout en gardant des phrases bien structurées.",
-        detail: "Pour PC portables ou configurations 8 Go.",
-        priority: 65,
-        isRecommended: false,
-        category: "light",
-      };
-    }
-    if (
-      q.includes("Q3_K_S") ||
-      q.includes("Q3_K_L") ||
-      q.includes("Q3_K_XL") ||
-      q.includes("Q3_K")
-    ) {
-      return {
-        badge: "3-bit K-Quant",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice: "Quantification 3-bit ultra-légère pour machines très contraintes en mémoire.",
-        detail: "Très économe en RAM.",
-        priority: 62,
-        isRecommended: false,
-        category: "light",
-      };
-    }
-
-    // --- Q2 Variants ---
-    if (q.includes("Q2_K")) {
-      return {
-        badge: "2-bit Extrême",
-        badgeStyle: {
-          background: "rgba(251, 191, 36, 0.15)",
-          color: "var(--warn)",
-          border: "1px solid rgba(251, 191, 36, 0.35)",
-        },
-        advice:
-          "Compression maximale en 2-bit (dégradation possible, réservé aux tests sur matériel très limité).",
-        detail: "Très faible mémoire mais perte de précision possible.",
-        priority: 45,
-        isRecommended: false,
-        category: "light",
-      };
-    }
-
-    // --- Full Precision / Raw ---
-    if (q.includes("F16") || q.includes("FP16") || q.includes("BF16") || q.includes("FP32")) {
-      return {
-        badge: "Poids bruts (Non compressé)",
-        badgeStyle: {
-          background: "rgba(255, 255, 255, 0.08)",
-          color: "var(--text-faint)",
-          border: "1px solid var(--border)",
-        },
-        advice:
-          "Modèle 16/32-bit d'origine. Très lourd et inutilement gourmand pour une exécution locale standard.",
-        detail: "À éviter sauf besoin spécifique d'archivage ou conversion.",
-        priority: 20,
-        isRecommended: false,
-        category: "raw",
-      };
-    }
-
-    return {
-      badge: (format || "Modèle").toUpperCase(),
-      badgeStyle: {
-        background: "rgba(255, 255, 255, 0.06)",
-        color: "var(--text-dim)",
-        border: "1px solid var(--border)",
-      },
-      advice: "Variante standard disponible dans le dépôt.",
-      detail: "Fichier de poids du modèle.",
-      priority: 50,
-      isRecommended: false,
-      category: "default",
-    };
-  }
-
-  function estimateRamUsage(bytes: number): string {
-    const gb = bytes / (1024 * 1024 * 1024);
-    const minRam = (gb + 0.8).toFixed(1);
-    return `~${minRam} Go RAM min`;
-  }
-
-  function hfRepoSource(tag: string): string | null {
-    const trimmed = tag.trim();
-    if (!trimmed) return null;
-    let source = trimmed.startsWith("hf.co/")
-      ? `https://huggingface.co/${trimmed.slice(6)}`
-      : trimmed;
-    if (
-      !source.startsWith("http") &&
-      !source.includes(":") &&
-      (source.match(/\//g) || []).length === 1
-    ) {
-      source = `https://huggingface.co/${source}`;
-    }
-    if (!source.startsWith("https://huggingface.co/")) return null;
-    if (source.includes("/resolve/") || source.includes("/blob/")) return null;
-    return source.replace(/\/+$/, "");
   }
 
   function makeSelection(
@@ -1654,7 +1344,6 @@ export function ModelBrowser({
     if (repo) {
       setRepoInspecting(true);
       setRepoInspectionError(null);
-      repoInspectionOpenedAt.current = Date.now();
       setRepoInspection({
         repo: repo.replace("https://huggingface.co/", ""),
         candidates: [],
@@ -1667,13 +1356,13 @@ export function ModelBrowser({
       try {
         const inspection = await core.inspectHuggingFaceRepo(repo, getHfToken());
         const sortedCandidates = [...inspection.candidates].sort((a, b) => {
-          const adviceA = getQuantizationAdvice(a.quantization, a.format);
-          const adviceB = getQuantizationAdvice(b.quantization, b.format);
+          const adviceA = conseilQuantification(a.quantization, a.format);
+          const adviceB = conseilQuantification(b.quantization, b.format);
           return adviceB.priority - adviceA.priority;
         });
         const bestCandidate =
           sortedCandidates.find(
-            (c) => getQuantizationAdvice(c.quantization, c.format).isRecommended,
+            (c) => conseilQuantification(c.quantization, c.format).isRecommended,
           ) ?? sortedCandidates[0];
 
         // Le dépôt est présenté, toujours. La condition d'avant exigeait
@@ -1684,7 +1373,6 @@ export function ModelBrowser({
         setRepoInspection({ ...inspection, candidates: sortedCandidates });
         setRepoInstallContext({ source: repo, familyName, heretic, consent, downloads });
         setRepoCandidateId(bestCandidate?.id ?? "");
-        setQuantFilter("all");
         return;
       } catch (e) {
         setRepoInspectionError(String(e).replace(/^Error:\s*/, ""));
@@ -1845,1237 +1533,427 @@ export function ModelBrowser({
       const after = await core.airllmInstalled();
       setAirllmInstalled(new Set(after.map((m) => m.repo)));
       setAirllmLog((prev) => [...prev, `${repo} prêt — démarrage du moteur AirLLM…`]);
-      await onLaunchAirllm?.(repo);
+      await onLaunchAirllm(repo);
     } catch (e) {
-      setAirllmError(String(e));
+      setAirllmError(String(e).replace(/^Error:\s*/, ""));
     } finally {
       setAirllmBusy((prev) => ({ ...prev, [repo]: false }));
     }
   }
-
-  // Ce que la ligne de chiffres annonce, sur les familles réellement listées :
-  // le compte doit décrire ce qu'on voit, pas le catalogue entier.
-  const catalogueCounts = useMemo(() => {
-    const tailles = families.reduce((n, f) => n + f.variants.length, 0);
-    const quants = families.reduce(
-      (n, f) => n + f.variants.reduce((m, v) => m + (v.quants?.length ?? 0), 0),
-      0,
-    );
-    return { familles: families.length, tailles, quants };
-  }, [families]);
-
-  // Les réglages avancés sont repliés : la maquette n'a que deux rangées de
-  // commandes avant la première carte, et ce moteur ne concerne que les petits
-  // GPU. Il reste à un clic, il n'occupe plus la page de tout le monde.
-  const [advancedOpen, setAdvancedOpen] = useState(false);
 
   // La famille ouverte dans le tiroir de droite. La maquette ouvre le détail
   // là plutôt que de déplier la carte : une carte dépliée pousse toute la
   // grille, et on perd de vue ce qu'on comparait.
   const [drawerFamily, setDrawerFamily] = useState<string | null>(null);
 
-  // Echap referme le tiroir. Sans cela, la touche remontait a l'ecran qui
-  // porte le catalogue et fermait tout le panneau au lieu du seul detail.
-  useEffect(() => {
-    if (!drawerFamily) return;
-    const surTouche = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrawerFamily(null);
-    };
-    window.addEventListener("keydown", surTouche);
-    return () => window.removeEventListener("keydown", surTouche);
-  }, [drawerFamily]);
+  function fermerDepot() {
+    setRepoInspection(null);
+    setRepoInstallContext(null);
+  }
 
-  const isFilterActive =
-    size !== "all" || query !== "" || brand !== "all" || onlyRecommended || riskFilter !== "all";
+  function installerDepotEntier() {
+    if (!repoInstallContext) return;
+    const { source, familyName, heretic, consent, downloads } = repoInstallContext;
+    fermerDepot();
+    void beginModelInstall(source, familyName, heretic, consent, undefined, downloads, true);
+  }
+
+  function telechargerLien(source: string) {
+    const repo = hfRepoSource(source);
+    if (repo) void beginModelInstall(repo, source, false, false);
+    else requestInstall(source, source, false);
+  }
+
+  async function rafraichirCatalogue() {
+    clearRegistryCache();
+    setIsLoadingRegistry(true);
+    try {
+      const res = await fetchFullRegistry();
+      setRegistryModels(res.families);
+      setLastUpdated(res.lastFetched ?? Date.now());
+    } catch (e) {
+      echecVisible("Actualisation du catalogue")(e);
+    } finally {
+      setIsLoadingRegistry(false);
+    }
+  }
+
+  const parNiveau = families.reduce<Record<CompatLevel, number>>(
+    (n, f) => {
+      n[familyBestCompat(f.variants, hardwareSpec, airllmEnabled, fits).level]++;
+      return n;
+    },
+    { cloud: 0, gpu: 0, offload: 0, airllm: 0, heavy: 0, unknown: 0 },
+  );
+
+  function ligneFamille(f: ModelFamily) {
+    const params = f.variants.map((v) => v.params);
+    const [min, max] = [Math.min(...params), Math.max(...params)];
+    const risque = classifyModel(`${f.name} ${f.id}`, { uncensored: f.uncensored });
+    return (
+      <LigneFamille
+        key={f.id}
+        nom={f.name}
+        description={familyDescription(f, lang)}
+        compat={familyBestCompat(f.variants, hardwareSpec, airllmEnabled, fits)}
+        onOuvrir={() => setDrawerFamily(f.id)}
+        faits={
+          <>
+            <span data-no-translate title={f.brand}>
+              {editeur(f.brand)}
+            </span>
+            <span>{min === max ? `${min}B` : `${min}B à ${max}B`}</span>
+            {capBadges(f, morphCategories, lang).map((label) => (
+              <span key={label}>{label}</span>
+            ))}
+            {etiquettesDeCarte(enLigne, fournisseurs, cartesDeFamille(f.name, f.variants)).map(
+              (e) => (
+                <BadgeEnLigne key={e.label} etiquette={e} />
+              ),
+            )}
+            {risque.risk !== "safe" && (
+              <span title={nsfwReason(`${f.name} ${f.id}`) ?? risque.label}>{risque.label}</span>
+            )}
+            <SpeedBadge metric={findMetric(metrics, f.id)} />
+          </>
+        }
+      />
+    );
+  }
+
+  async function lancerAirllm(repo: string) {
+    setAirllmError(null);
+    setAirllmLog([]);
+    try {
+      await onLaunchAirllm(repo);
+    } catch (e) {
+      setAirllmError(String(e));
+    }
+  }
+
+  /** L'action d'une taille trop lourde pour ce PC, quand AirLLM est allumé. */
+  function actionAirllm(f: ModelFamily) {
+    const entree = getAirllmEntry(f);
+    if (!entree) return { label: "Info AirLLM", onClick: () => setAirllmModalOpen(true) };
+    if (airllmInstalled.has(entree.repo)) {
+      return { label: "Lancer avec AirLLM", onClick: () => void lancerAirllm(entree.repo) };
+    }
+    const occupe = airllmBusy[entree.repo] === true;
+    return {
+      label: occupe ? "Installation…" : `Installer avec AirLLM (${entree.sizeGb} Go)`,
+      titre: entree.repo,
+      disabled: occupe,
+      onClick: () => void handleAirllmInstall(f),
+    };
+  }
+
+  function ligneVariante(f: ModelFamily, v: ModelVariant) {
+    const quant = selectedQuants[v.tag] || v.quants[0] || "q4_K_M";
+    const tag = getQuantTag(v.tag, quant);
+    const stockage = getQuantStorageGb(v.storageGb, quant);
+    const surDisque =
+      installedEntry(tag, installedSet, quant) ?? installedEntry(v.tag, installedSet, quant);
+    const installe =
+      isVariantInstalled(tag, installedSet, quant) ||
+      isVariantInstalled(v.tag, installedSet, quant);
+    const progression = installProgress[tag] ?? installProgress[v.tag];
+    const part = deletingTag !== null && [tag, v.tag, surDisque].includes(deletingTag);
+    const compat = variantCompat(
+      stockage,
+      hardwareSpec,
+      airllmEnabled,
+      fits[fitKey(v.params, quant, stockage, v.attention)],
+    );
+    const airllm = compat.level === "airllm";
+    const debit = airllm ? estimateAirllmTokPerSec(stockage, hardwareSpec, v.size) : null;
+    const installer = (precision?: string) =>
+      requestInstall(tag, f.name, Boolean(f.uncensored), v.downloads, precision);
+    const action = installe
+      ? { label: "Utiliser", onClick: () => onSelectModelForChat?.(tag) }
+      : progression !== undefined
+        ? { label: t(`Annuler (${progression}%)`), onClick: () => void handleCancelInstall(tag) }
+        : airllm
+          ? actionAirllm(f)
+          : {
+              label: resolvingTag === tag ? "Préparation…" : "Installer",
+              disabled: resolvingTag !== null,
+              onClick: () => installer(quant),
+            };
+    const menu: ActionMenu[] = installe
+      ? [
+          {
+            icon: "trash",
+            label: "Supprimer",
+            danger: true,
+            disabled: part,
+            onClick: () => void handleDeleteModel(surDisque ?? tag),
+          },
+        ]
+      : progression === undefined && hfRepoSource(tag)
+        ? [
+            {
+              icon: "models",
+              label: "Voir toutes les versions",
+              disabled: resolvingTag !== null,
+              onClick: () => installer(),
+            },
+          ]
+        : [];
+    return (
+      <LigneVariante
+        key={v.tag}
+        taille={v.size}
+        stockageGo={stockage}
+        compat={compat}
+        vitesse={debit === null ? null : `~${fmtTokPerSec(debit)}`}
+        installe={installe}
+        progression={progression}
+        precisions={v.quants}
+        precision={quant}
+        onPrecision={(q) => setSelectedQuants((prev) => ({ ...prev, [v.tag]: q }))}
+        action={action}
+        menu={menu}
+        depart={part ? <Shards /> : undefined}
+      />
+    );
+  }
+
+  const famille = drawerFamily ? families.find((f) => f.id === drawerFamily) : undefined;
+  // Près du bouton qui l'a lancée : l'installation prend des minutes, et sa
+  // panne se lisait sous un repli fermé, derrière la fiche.
+  const suiviAirllm = airllmError ? (
+    <div className="locaryn-vp-error" role="alert">
+      {airllmError}
+    </div>
+  ) : (
+    airllmLog.length > 0 && <pre className="lo-bloc">{airllmLog.slice(-6).join("\n")}</pre>
+  );
 
   return (
     <div className="locaryn-models">
-      {/* Top Controls & Filters */}
-      <div className="locaryn-models-top-bar">
-        <div className="locaryn-view-stats" style={{ marginBottom: "var(--space-2)" }}>
-          <span>
-            {catalogueCounts.familles} {catalogueCounts.familles > 1 ? t("familles") : t("famille")}
-          </span>
-          <span>
-            {catalogueCounts.tailles} {catalogueCounts.tailles > 1 ? t("tailles") : t("taille")}
-          </span>
-          <span>
-            {catalogueCounts.quants} {t("quantifications")}
-          </span>
-        </div>
-        <div className="locaryn-models-search-row">
-          <input
-            className="locaryn-input locaryn-input-text"
-            placeholder="Rechercher parmi les modèles (Gemma 4, Kimi K3, MiMo, GLM 5.2, DeepSeek-R1, Qwen2.5...)"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          {/* Marque, année, tri : la maquette n'en a aucun sur la rangée de
-              recherche. Ils restent, repliés — trois listes déroulantes en
-              travers du champ, c'est ce qui rendait la barre illisible. */}
-          {advancedOpen && (
-            <>
-              <select
-                className="locaryn-select"
-                value={brand}
-                onChange={(e) => setBrand(e.target.value)}
-                aria-label="Filtrer par marque"
-              >
-                <option value="all">Toutes les marques</option>
-                {allBrands.map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="locaryn-select"
-                value={yearFilter}
-                onChange={(e) => setYearFilter(e.target.value)}
-                aria-label="Filtrer par année de sortie"
-              >
-                <option value="all">Toutes les années</option>
-                {years.map((y) => (
-                  <option key={y} value={y.toString()}>
-                    {t(`Sortie ${y}`)}
-                  </option>
-                ))}
-              </select>
-
-              <select
-                className="locaryn-select"
-                value={sortBy}
-                onChange={(e) =>
-                  setSortBy(e.target.value as "compat" | "newest" | "name" | "pulls")
-                }
-                aria-label="Trier les modèles"
-              >
-                {/* Un `<option>` ne contient que du texte : ni icône, ni pastille.
-                  Le navigateur les refuse, et React le signale. */}
-                <option value="compat">Compatibles d'abord</option>
-                <option value="newest">Plus récents</option>
-                <option value="pulls">Plus populaires</option>
-                <option value="name">Nom (A → Z)</option>
-              </select>
-            </>
-          )}
-
-          <div className="locaryn-size-chips">
-            <button
-              type="button"
-              className={`locaryn-chip${size === "all" ? " locaryn-chip-on" : ""}`}
-              onClick={() => setSize("all")}
-            >
-              Toutes tailles
-            </button>
-            {SIZE_BUCKETS.map((b) => (
-              <button
-                key={b.id}
-                type="button"
-                className={`locaryn-chip${size === b.id ? " locaryn-chip-on" : ""}`}
-                onClick={() => setSize(b.id)}
-              >
-                {b.label}
-              </button>
+      <div className="lo-barre">
+        <ChampRecherche valeur={query} libelle="Chercher un modèle" onChange={setQuery} />
+        <select
+          className="locaryn-select"
+          value={size}
+          onChange={(e) => setSize(e.target.value)}
+          aria-label="Filtrer par taille"
+        >
+          <option value="all">Toutes les tailles</option>
+          {SIZE_BUCKETS.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.label}
+            </option>
+          ))}
+        </select>
+        <select
+          className="locaryn-select"
+          value={brand}
+          onChange={(e) => setBrand(e.target.value)}
+          aria-label="Filtrer par marque"
+        >
+          <option value="all">Toutes les marques</option>
+          <optgroup label="Les plus fournies">
+            {topBrands.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
             ))}
-          </div>
-
-          {/* Bouton Plus en haut à droite — Menu Ajouter / Dépôt */}
-          <div style={{ position: "relative" }}>
-            <button
-              ref={addMenuBtnRef}
-              type="button"
-              className="locaryn-btn-primary"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                height: "100%",
-                minHeight: 32,
-                padding: "0 12px",
-                whiteSpace: "nowrap",
-                fontSize: "12px",
-              }}
-              onClick={() => setAddMenuOpen((v) => !v)}
-              title="Ajouter un modèle"
-              aria-label="Ajouter un modèle"
-            >
-              <Icon name="plus" size={15} />
-              <span>Ajouter</span>
-            </button>
-            {addMenuOpen && (
-              // Le style des menus de l'application : `var(--panel, #161816)`
-              // n'existait dans aucun thème et retombait sur un gris sombre,
-              // illisible en mode clair.
-              <div ref={addMenuRef} className="locaryn-ctx locaryn-add-menu" role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="locaryn-ctx-item locaryn-add-menu-item"
-                  onClick={() => {
-                    setAddMenuOpen(false);
-                    setCustomDownloadModalOpen(true);
-                  }}
-                >
-                  <Icon name="download" size={15} />
-                  <span>
-                    <span className="locaryn-add-menu-label">Ajouter depuis un dépôt</span>
-                    <span className="locaryn-add-menu-hint">
-                      HuggingFace, Ollama ou lien direct .gguf
-                    </span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="locaryn-ctx-item locaryn-add-menu-item"
-                  onClick={() => {
-                    setAddMenuOpen(false);
-                    handleFetchLiveApiModels();
-                  }}
-                  disabled={isFetchingLive}
-                >
-                  <Icon name="refresh" size={15} />
-                  <span>
-                    <span className="locaryn-add-menu-label">
-                      {isFetchingLive ? "Recherche en cours…" : "Chercher sur HuggingFace Hub"}
-                    </span>
-                    <span className="locaryn-add-menu-hint">
-                      Découvrir les derniers modèles en direct
-                    </span>
-                  </span>
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
+          </optgroup>
+          <optgroup label="Toutes">
+            {allBrands
+              .filter((b) => !topBrands.includes(b))
+              .map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+          </optgroup>
+        </select>
+        {/* Un appareil déclaré par un moteur de la machine : son filtre est là
+            dès que le moteur est installé. */}
+        {appareils.length > 0 && (
+          <select
+            className="locaryn-select"
+            value={appareilFiltre ?? ""}
+            onChange={(e) => setAppareilFiltre(e.target.value || null)}
+            aria-label="Filtrer par appareil"
+          >
+            <option value="">Tous les appareils</option>
+            {appareils.map((a) => (
+              <option key={a} value={a}>
+                {`Compatible ${a.toUpperCase()}`}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
-          className={`locaryn-chip${advancedOpen ? " locaryn-chip-on" : ""}`}
-          style={{ alignSelf: "flex-start", marginTop: "8px" }}
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen((v) => !v)}
-          title="Moteur AirLLM : exécuter localement des modèles trop lourds pour ce PC"
+          className="locaryn-btn-primary"
+          onClick={() => setCustomDownloadModalOpen(true)}
         >
-          <Icon name="sliders" size={14} /> Avancé
+          Ajouter par lien
         </button>
+      </div>
+      {appareilFiltre && enLigne.length === 0 && (
+        <p className="lo-note">
+          Le moteur ne publie encore aucun modèle pour cet appareil : seuls ceux qu'il accélère en
+          partie s'affichent. « Vérifier », dans ses réglages, dit pourquoi.
+        </p>
+      )}
 
-        {/* Réglages avancés, repliés par défaut.
-            La maquette n'a que deux rangées de commandes avant la première
-            carte. Ce moteur ne sert qu'à qui a un petit GPU : il reste à un
-            clic, il n'occupe plus la page de tout le monde. */}
-        {advancedOpen && (
-          <>
-            {/* AirLLM toggle — converts too-heavy models into low-VRAM executable ones */}
-            <div className="locaryn-airllm-bar">
-              <span
-                className="locaryn-airllm-switch"
-                title="Basculer le moteur AirLLM : les modèles trop lourds pour ce PC deviennent exécutables localement (chargement des couches une par une, un GPU 4 Go de VRAM suffit)"
-              >
-                <LoSwitch
-                  checked={airllmEnabled}
-                  onChange={setAirllmEnabled}
-                  labelledBy="locaryn-airllm-label"
-                />
-                <span
-                  className={`locaryn-airllm-label${airllmEnabled ? " locaryn-airllm-on" : ""}`}
-                  id="locaryn-airllm-label"
-                >
-                  <Icon name="star" size={15} /> AirLLM — Gros modèles sur petit GPU
-                </span>
-              </span>
-              <span className="locaryn-airllm-hint">
-                {airllmEnabled
-                  ? "Actif : tous les modèles deviennent exécutables — les modèles trop lourds pour ce PC tournent en local via AirLLM (chargement couche par couche, ex. Kimi K3 sur un GPU 4 Go de VRAM)."
-                  : "Inactif : seuls les modèles tenant dans ce PC sont proposés en téléchargement local."}
-              </span>
-            </div>
-
-            {/* AirLLM install / runtime progress */}
-            {(airllmLog.length > 0 || airllmError) && (
-              <div
-                style={{
-                  marginTop: "8px",
-                  padding: "8px 12px",
-                  borderRadius: "var(--radius-sm)",
-                  border: airllmError
-                    ? "1px solid var(--danger)"
-                    : "1px solid rgba(167, 139, 250, 0.35)",
-                  background: airllmError
-                    ? "rgba(204, 125, 114, 0.08)"
-                    : "rgba(167, 139, 250, 0.06)",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: "11px",
-                  color: airllmError ? "var(--danger)" : "var(--text-dim)",
-                  maxHeight: "110px",
-                  overflowY: "auto",
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {airllmError ? airllmError : airllmLog.slice(-6).join("\n")}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* Les catégories : la maquette filtre par marque, pas par usage.
-            Elles restent accessibles, repliées avec le reste. */}
-        {advancedOpen && (
-          <>
-            {/* Category Filter Bar */}
-            <div style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "8px" }}>
-              {visibleCategories.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  className={`locaryn-chip${category === cat.id ? " locaryn-chip-on" : ""}`}
-                  onClick={() => setCategory(cat.id)}
-                >
-                  {isIconName(cat.icon) && <Icon name={cat.icon} size={14} />}{" "}
-                  {categoryLabelText(cat, lang)}
-                </button>
-              ))}
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                style={{
-                  fontSize: "11px",
-                  marginLeft: "auto",
-                  padding: "4px 10px",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                }}
-                onClick={async () => {
-                  clearRegistryCache();
-                  setIsLoadingRegistry(true);
-                  const res = await fetchFullRegistry();
-                  setRegistryModels(res.families);
-                  setLastUpdated(res.lastFetched ?? Date.now());
-                  setIsLoadingRegistry(false);
-                }}
-                disabled={isLoadingRegistry}
-                title="Vider le cache local et rafraîchir la liste"
-              >
-                <span
-                  style={{ display: "inline-flex" }}
-                  className={isLoadingRegistry ? "locaryn-spin" : undefined}
-                >
-                  <Icon name="refresh" size={14} />
-                </span>
-                <span>{isLoadingRegistry ? "Chargement…" : "Rafraîchir le catalogue"}</span>
-              </button>
-              {lastUpdated && (
-                <span
-                  style={{
-                    fontSize: "11px",
-                    color: "var(--text-faint)",
-                    alignSelf: "center",
-                    whiteSpace: "nowrap",
-                  }}
-                  title="Le catalogue se met à jour automatiquement toutes les heures"
-                >
-                  MAJ {new Date(lastUpdated).toLocaleTimeString()}
-                </span>
-              )}
-            </div>
-          </>
-        )}
-
-        <div className="locaryn-brand-chips">
+      <RepliReglages titre="Plus de filtres" aide="Usage, contenus, année, ordre et outils.">
+        <LigneReglage nom="Usage">
+          <select
+            className="locaryn-select"
+            aria-label="Usage"
+            value={category}
+            onChange={(e) =>
+              setCategory(visibleCategories.find((x) => x.id === e.target.value)?.id ?? "all")
+            }
+          >
+            {visibleCategories.map((x) => (
+              <option key={x.id} value={x.id}>
+                {categoryLabelText(x, lang)}
+              </option>
+            ))}
+          </select>
+        </LigneReglage>
+        <LigneReglage nom="Contenus">
+          <ChoixReglage
+            label="Contenus"
+            valeur={riskFilter}
+            options={CONTENUS}
+            onChange={setRiskFilter}
+          />
+        </LigneReglage>
+        <LigneReglage nom="Année de sortie">
+          <select
+            className="locaryn-select"
+            value={yearFilter}
+            onChange={(e) => setYearFilter(e.target.value)}
+            aria-label="Filtrer par année de sortie"
+          >
+            <option value="all">Toutes les années</option>
+            {years.map((y) => (
+              <option key={y} value={y.toString()}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </LigneReglage>
+        <LigneReglage nom="Ordre">
+          <select
+            className="locaryn-select"
+            value={sortBy}
+            onChange={(e) => setSortBy(ORDRES.find((o) => o.id === e.target.value)?.id ?? "compat")}
+            aria-label="Trier les modèles"
+          >
+            {ORDRES.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </LigneReglage>
+        <LigneBascule
+          nom="Seulement ce que mon PC fait tourner"
+          actif={onlyRecommended}
+          onChange={setOnlyRecommended}
+        >
           <button
             type="button"
-            className={`locaryn-chip${brand === "all" ? " locaryn-chip-on" : ""}`}
-            onClick={() => setBrand("all")}
+            className="locaryn-btn-ghost"
+            onClick={() => setHardwareModalOpen(true)}
           >
-            Toutes les marques
+            Analyser mon PC
           </button>
-          {topBrands.map((b) => (
-            <button
-              key={b}
-              type="button"
-              className={`locaryn-chip${brand === b ? " locaryn-chip-on" : ""}`}
-              onClick={() => setBrand(b)}
-            >
-              {b}
-            </button>
-          ))}
-          {/* Une marque choisie dans la liste complète reste visible ici, même
-              si elle n'est pas parmi les dix : sinon rien ne dit ce qui filtre. */}
-          {brand !== "all" && !topBrands.includes(brand) && (
-            <button
-              type="button"
-              className="locaryn-chip locaryn-chip-on"
-              onClick={() => setBrand("all")}
-            >
-              {brand}
-            </button>
-          )}
-        </div>
+        </LigneBascule>
+        <LigneBascule
+          nom="Seulement les modèles réentraînables"
+          aide="Ceux qui acceptent un adaptateur LoRA."
+          actif={onlyFinetunable}
+          onChange={setOnlyFinetunable}
+        />
+        <LigneBascule
+          nom="AirLLM"
+          aide="Fait tourner les modèles trop lourds, couche par couche. C'est lent."
+          actif={airllmEnabled}
+          onChange={setAirllmEnabled}
+        />
+        <LigneReglage
+          nom="Catalogue"
+          aide={
+            lastUpdated
+              ? `Relu toutes les heures, la dernière fois à ${new Date(lastUpdated).toLocaleTimeString()}.`
+              : "Relu toutes les heures."
+          }
+        >
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={isFetchingLive}
+            onClick={() => void handleFetchLiveApiModels()}
+          >
+            {isFetchingLive ? "Recherche…" : "Chercher sur HuggingFace"}
+          </button>
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={isLoadingRegistry}
+            onClick={() => void rafraichirCatalogue()}
+          >
+            {isLoadingRegistry ? "Chargement…" : "Actualiser"}
+          </button>
+        </LigneReglage>
+        <LigneLien
+          nom="Retirer les refus d'un modèle"
+          aide="Le studio d'oblitération modifie une copie du modèle."
+          onClick={onOpenTraining}
+        />
+      </RepliReglages>
 
-        <div className="locaryn-models-toolbar" style={{ marginTop: "8px" }}>
-          {/* Recommandés, sûreté, réentraînables, et l'analyse du PC.
-              La maquette ne met que les tailles ici — le reste est replié. */}
-          {advancedOpen && (
-            <div className="locaryn-chips-extra">
-              <button
-                type="button"
-                className={`locaryn-chip locaryn-chip-ft${onlyRecommended ? " locaryn-chip-on" : ""}`}
-                style={
-                  onlyRecommended
-                    ? {
-                        background: "rgba(100, 200, 120, 0.2)",
-                        borderColor: "var(--accent-300)",
-                        color: "var(--accent-300)",
-                      }
-                    : {}
-                }
-                onClick={() => setOnlyRecommended((prev) => !prev)}
-                title="Filtrer uniquement les modèles adaptés aux composants de votre PC"
-              >
-                <span className="locaryn-dot locaryn-dot-ok" /> Recommandés pour mon PC
-              </button>
+      {!famille && suiviAirllm}
+      <PasserellesBloquees providers={fournisseurs} />
 
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                style={{ fontSize: "11px", marginLeft: "auto", padding: "2px 8px" }}
-                onClick={() => setHardwareModalOpen(true)}
-                title="Analyser les composants de mon PC pour adapter les recommandations"
-              >
-                <Icon name="settings" size={15} /> Analyser mon PC
-              </button>
-
-              <button
-                type="button"
-                className={`locaryn-chip locaryn-chip-ft${onlyFinetunable ? " locaryn-chip-on" : ""}`}
-                onClick={() => setOnlyFinetunable((prev) => !prev)}
-                title="Afficher uniquement les modèles réentraînables via Fine-Tuning / LoRA"
-              >
-                <Icon name="target" size={15} /> Réentraînable / LoRA
-              </button>
-              <button
-                type="button"
-                className={`locaryn-chip locaryn-chip-ft${riskFilter === "safe" ? " locaryn-chip-on" : ""}`}
-                style={
-                  riskFilter === "safe"
-                    ? {
-                        background: "rgba(90, 168, 106, 0.2)",
-                        borderColor: "var(--accent-300)",
-                        color: "var(--accent-300)",
-                      }
-                    : {}
-                }
-                onClick={() => setRiskFilter((prev) => (prev === "safe" ? "all" : "safe"))}
-                title="Afficher uniquement les modèles classiques avec garde-fous"
-              >
-                <Icon name="shield" size={15} /> Safe
-              </button>
-              <button
-                type="button"
-                className={`locaryn-chip locaryn-chip-ft${riskFilter === "uncensored" ? " locaryn-chip-on" : ""}`}
-                style={
-                  riskFilter === "uncensored"
-                    ? {
-                        background: "rgba(204, 125, 114, 0.25)",
-                        borderColor: "var(--danger)",
-                        color: "var(--danger)",
-                      }
-                    : {}
-                }
-                onClick={() =>
-                  setRiskFilter((prev) => (prev === "uncensored" ? "all" : "uncensored"))
-                }
-                title="Afficher uniquement les modèles sans garde-fous / oblitérés"
-              >
-                <Icon name="lock" size={15} /> Sans limite
-              </button>
-              <button
-                type="button"
-                className={`locaryn-chip locaryn-chip-ft${riskFilter === "nsfw" ? " locaryn-chip-on" : ""}`}
-                style={
-                  riskFilter === "nsfw"
-                    ? {
-                        background: "rgba(204, 125, 114, 0.25)",
-                        borderColor: "var(--danger)",
-                        color: "var(--danger)",
-                      }
-                    : {}
-                }
-                onClick={() => setRiskFilter((prev) => (prev === "nsfw" ? "all" : "nsfw"))}
-                title="Afficher uniquement les modèles NSFW / sans garde-fous connus"
-              >
-                NSFW
-              </button>
-            </div>
-          )}
-
-          {/* Analyse du PC, studio d'oblitération, bascule grille/liste :
-              des actions et un réglage de vue, pas des filtres. La maquette
-              n'en a aucun sur cette barre. */}
-          {advancedOpen && (
-            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                style={{
-                  fontSize: "12px",
-                  border: "1px solid var(--accent)",
-                  color: "var(--accent)",
-                }}
-                onClick={() => setHardwareModalOpen(true)}
-                title="Tester les composants de votre PC et analyser les performances d'inférence"
-              >
-                <Icon name="chart" size={15} /> Analyse Perf PC
-              </button>
-
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                style={{
-                  color: "var(--danger)",
-                  fontSize: "12px",
-                  border: "1px solid rgba(204, 125, 114, 0.3)",
-                }}
-                onClick={() => {
-                  if (onOpenTraining) {
-                    onOpenTraining();
-                  } else {
-                    setObliteratorOpen(true);
-                  }
-                }}
-                title="Ouvrir le studio d'oblitération de modèle dans le menu Entraînement"
-              >
-                <Icon name="lock" size={15} /> Studio d'Oblitération RepE
-              </button>
-
-              {/* View mode switcher */}
-              <div className="locaryn-view-toggle">
-                <button
-                  type="button"
-                  className={`locaryn-view-toggle-btn ${viewMode === "grid" ? "locaryn-active" : ""}`}
-                  onClick={() => setViewMode("grid")}
-                  title="Affichage en Grille / Cartes"
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <rect x="3" y="3" width="7" height="7" />
-                    <rect x="14" y="3" width="7" height="7" />
-                    <rect x="14" y="14" width="7" height="7" />
-                    <rect x="3" y="14" width="7" height="7" />
-                  </svg>
-                  Grille
-                </button>
-                <button
-                  type="button"
-                  className={`locaryn-view-toggle-btn ${viewMode === "list" ? "locaryn-active" : ""}`}
-                  onClick={() => setViewMode("list")}
-                  title="Affichage en Liste Détaillée"
-                >
-                  <svg
-                    aria-hidden="true"
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                  >
-                    <line x1="8" y1="6" x2="21" y2="6" />
-                    <line x1="8" y1="12" x2="21" y2="12" />
-                    <line x1="8" y1="18" x2="21" y2="18" />
-                    <line x1="3" y1="6" x2="3.01" y2="6" />
-                    <line x1="3" y1="12" x2="3.01" y2="12" />
-                    <line x1="3" y1="18" x2="3.01" y2="18" />
-                  </svg>
-                  Liste
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Intuitive hardware compatibility banner — no filter needed */}
-      {hardwareSpec ? (
-        (() => {
-          const counts = families.reduce(
-            (acc, f) => {
-              acc[familyBestCompat(f.variants, hardwareSpec, airllmEnabled, fits).level]++;
-              return acc;
-            },
-            { cloud: 0, gpu: 0, offload: 0, airllm: 0, heavy: 0, unknown: 0 } as Record<
-              CompatLevel,
-              number
-            >,
-          );
-          return (
-            <div className="locaryn-hw-banner">
-              <span className="locaryn-hw-banner-pc">
-                <Icon name="server" size={15} /> Votre PC&nbsp;:{" "}
-                <b>{hardwareSpec.total_ram_gb} Go RAM</b>
-                {hardwareSpec.total_vram_gb > 0 && (
-                  <>
-                    {" "}
-                    · <b>{hardwareSpec.total_vram_gb} Go VRAM</b>
-                  </>
-                )}
-              </span>
-              <span className="locaryn-hw-banner-counts">
-                {airllmEnabled ? (
-                  <>
-                    <span style={{ color: "var(--info)" }}>
-                      <span className="locaryn-dot" style={{ background: "var(--info)" }} />{" "}
-                      {counts.airllm} via AirLLM
-                    </span>
-                    <span style={{ color: "var(--accent-300)" }}>
-                      <span className="locaryn-dot" style={{ background: "var(--accent-300)" }} />{" "}
-                      {counts.gpu} {t("fluides GPU")}
-                    </span>
-                    <span style={{ color: "var(--warn)" }}>
-                      <span className="locaryn-dot" style={{ background: "var(--warn)" }} />{" "}
-                      {counts.offload} via RAM
-                    </span>
-                    <span className="locaryn-hw-banner-note">
-                      {t("— AirLLM actif : chaque modèle est exécutable en local")}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span style={{ color: "var(--accent-300)" }}>
-                      <span className="locaryn-dot" style={{ background: "var(--accent-300)" }} />{" "}
-                      {counts.gpu} {t("fluides GPU")}
-                    </span>
-                    <span style={{ color: "var(--warn)" }}>
-                      <span className="locaryn-dot" style={{ background: "var(--warn)" }} />{" "}
-                      {counts.offload} via RAM
-                    </span>
-                    <span style={{ color: "var(--danger)" }}>
-                      <span className="locaryn-dot" style={{ background: "var(--danger)" }} />{" "}
-                      {counts.heavy} {t("trop lourds")}
-                    </span>
-                    <span className="locaryn-hw-banner-note">
-                      {t("— triés du plus adapté au plus lourd")}
-                    </span>
-                  </>
-                )}
-              </span>
-            </div>
-          );
-        })()
+      {/* Le catalogue arrive du réseau. Tant qu'il n'est pas là, on le dit : une
+          liste partielle passait pour un catalogue erroné. */}
+      {!catalogueReady ? (
+        <p className="lo-vide" role="status" aria-live="polite">
+          Préparation du catalogue. Vos modèles installés restent utilisables pendant ce temps.
+        </p>
       ) : (
-        <div className="locaryn-hw-banner locaryn-hw-banner-muted">
-          <span>
-            <Icon name="server" size={15} /> Analyse du PC en cours… la compatibilité de chaque
-            modèle s'affichera automatiquement.
-          </span>
-        </div>
+        <p className="lo-faits lo-note">
+          <span>{`${families.length} modèles`}</span>
+          {hardwareSpec ? (
+            <>
+              <span>{`${parNiveau.gpu} rapides sur ce PC`}</span>
+              <span>{`${parNiveau.offload} plus lents`}</span>
+              {airllmEnabled && <span>{`${parNiveau.airllm} avec AirLLM`}</span>}
+              {parNiveau.heavy > 0 && <span>{`${parNiveau.heavy} trop lourds`}</span>}
+            </>
+          ) : (
+            <span>Analyse de ce PC en cours</span>
+          )}
+        </p>
       )}
-
-      {/* Le catalogue arrive du réseau. Tant qu'il n'est pas là, on le dit au
-          lieu de laisser croire que la bibliothèque tient à ce qu'on voit :
-          la liste partielle affichée pendant le chargement se lisait comme un
-          catalogue erroné, et « aucun modèle ne correspond » comme un résultat
-          définitif. */}
-      {!catalogueReady && (
-        <div className="locaryn-model-loading" role="status" aria-live="polite">
-          <span className="locaryn-spin" style={{ display: "inline-flex" }}>
-            <Icon name="refresh" size={18} />
-          </span>
-          <div>
-            <strong>Préparation du catalogue…</strong>
-            <p>
-              Lecture des modèles disponibles et de ce que votre PC peut faire tourner. Vos modèles
-              déjà installés restent utilisables pendant ce temps.
-            </p>
-          </div>
-        </div>
-      )}
-
       {catalogueReady && families.length === 0 && (
-        <div className="locaryn-field-hint" style={{ marginTop: "24px", textAlign: "center" }}>
-          Aucun modèle ne correspond à vos filtres.
-        </div>
+        <p className="lo-vide">Aucun modèle ne correspond à vos filtres.</p>
       )}
+      {catalogueReady && visibles.map(ligneFamille)}
 
-      {/* GRID / BOXES VIEW */}
-      {catalogueReady && viewMode === "grid" && (
-        <div className="locaryn-model-grid">
-          {visibles.map((f) => {
-            const isExpanded = Boolean(isFilterActive || expandedCards[f.id]);
-            const paramNums = f.variants.map((v) => v.params);
-            const minP = Math.min(...paramNums);
-            const maxP = Math.max(...paramNums);
-            const cleanSizeRange = minP === maxP ? `${minP}B` : `${minP}B – ${maxP}B`;
-            const compat = familyBestCompat(f.variants, hardwareSpec, airllmEnabled, fits);
-            // Family-level AirLLM speed estimate: best case = smallest variant.
-            const bestVariant = f.variants.reduce((a, b) => (a.storageGb <= b.storageGb ? a : b));
-            const familyAirSpeed =
-              compat.level === "airllm"
-                ? estimateAirllmTokPerSec(
-                    bestVariant.storageGb,
-                    hardwareSpec,
-                    bestVariant.size,
-                    // Cloud-only families (storageGb = 0) fall back to the
-                    // curated AirLLM repo size (e.g. Kimi K3 ≈ 1,45 To).
-                    getAirllmEntry(f)?.sizeGb,
-                  )
-                : null;
-
-            return (
-              <div
-                key={f.id}
-                className={`locaryn-box-card locaryn-compat-${compat.level}`}
-                style={{ cursor: "pointer" }}
-                onClick={(e) => {
-                  // Les boutons internes (installer, quants, détail)
-                  // gardent la main : seule une zone neutre ouvre le tiroir.
-                  if ((e.target as HTMLElement).closest("button")) return;
-                  setDrawerFamily(f.id);
-                }}
-                title={t("Voir le détail")}
-              >
-                <div className="locaryn-box-head">
-                  <div style={{ minWidth: 140, flex: "1 1 55%" }}>
-                    <span className="locaryn-box-brand" title={f.brand} data-no-translate>
-                      {f.brand}
-                    </span>
-                    <h3 className="locaryn-box-name" title={f.name} data-no-translate>
-                      {f.name}
-                    </h3>
-                  </div>
-                  <div className="locaryn-box-badges">
-                    {badgesEnLigne(
-                      enLigne,
-                      f.variants.flatMap((v) => [v.tag, `${f.name} ${v.size}`]),
-                    ).map((label) => (
-                      <BadgeEnLigne key={label} label={label} />
-                    ))}
-                    <span
-                      className="locaryn-tag"
-                      style={{
-                        background: `${compat.color}22`,
-                        color: compat.color,
-                        border: `1px solid ${compat.color}66`,
-                      }}
-                      title={compat.label}
-                    >
-                      <span className="locaryn-dot" style={{ background: compat.color }} />{" "}
-                      {compat.short}
-                    </span>
-                    {familyAirSpeed && (
-                      <span
-                        className="locaryn-tag"
-                        style={{ background: "var(--accent-fill)", color: "var(--info)" }}
-                        title="Estimation AirLLM sur ce PC — débit réel selon VRAM / RAM / disque"
-                      >
-                        <Icon name="speed" size={13} /> ~{fmtTokPerSec(familyAirSpeed)}
-                      </span>
-                    )}
-                    <span
-                      className="locaryn-tag"
-                      style={{ background: "rgba(100, 150, 255, 0.15)", color: "var(--accent)" }}
-                    >
-                      {cleanSizeRange}
-                    </span>
-                    <span
-                      className="locaryn-tag locaryn-tag-soft"
-                      title="Date de sortie officielle"
-                    >
-                      <Icon name="calendar" size={13} /> {f.releaseDate}
-                    </span>
-                    {(() => {
-                      const c = classifyModel(`${f.name} ${f.id}`, { uncensored: f.uncensored });
-                      if (c.risk === "safe") return null;
-                      return (
-                        <span
-                          className="locaryn-tag"
-                          style={{
-                            background: "rgba(204,125,114,0.2)",
-                            color: "var(--danger)",
-                            border: "1px solid rgba(204,125,114,0.4)",
-                          }}
-                          title={nsfwReason(`${f.name} ${f.id}`) ?? c.label}
-                        >
-                          {isIconName(c.icon) && <Icon name={c.icon} size={13} />} {c.label}
-                        </span>
-                      );
-                    })()}
-                    {f.finetunable && (
-                      <span
-                        className="locaryn-tag locaryn-tag-ft"
-                        title="Modèle prêt pour le fine-tuning LoRA"
-                      >
-                        <Icon name="target" size={15} /> LoRA
-                      </span>
-                    )}
-                    {f.source === "huggingface" && (
-                      <span
-                        className="locaryn-tag"
-                        title="Découvert automatiquement sur le Hub HuggingFace"
-                        style={{
-                          background: "rgba(255, 200, 87, 0.14)",
-                          color: "var(--warn)",
-                          border: "1px solid rgba(255, 200, 87, 0.35)",
-                        }}
-                      >
-                        <Icon name="marketplace" size={15} /> HuggingFace
-                      </span>
-                    )}
-                    {capBadges(f, morphCategories, lang).map((c) => (
-                      <span key={c.label} className="locaryn-tag">
-                        <Icon name={c.icon} size={13} /> {c.label}
-                      </span>
-                    ))}
-                    <SpeedBadge metric={findMetric(metrics, f.id)} />
-                  </div>
-                </div>
-
-                <p className="locaryn-box-desc">{familyDescription(f, lang)}</p>
-
-                {/* Contexte, licence, date : de la fiche, pas de la vignette.
-                    La maquette n'en met aucun sur la carte. */}
-                {isExpanded && (
-                  <div className="locaryn-box-stats">
-                    {f.contextWindow && (
-                      <div className="locaryn-stat-item">
-                        <span className="locaryn-stat-label">{t("Contexte")}</span>
-                        <span className="locaryn-stat-value">{f.contextWindow}</span>
-                      </div>
-                    )}
-                    <div className="locaryn-stat-item">
-                      <span className="locaryn-stat-label">{t("Licence")}</span>
-                      <span className="locaryn-stat-value">{f.license}</span>
-                    </div>
-                    <div className="locaryn-stat-item">
-                      <span className="locaryn-stat-label">
-                        {lang === "en" ? "Released" : "Sortie"}
-                      </span>
-                      <span className="locaryn-stat-value">{f.releaseDate}</span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="locaryn-box-foot">
-                  <span>
-                    {f.variants.length} taille{f.variants.length > 1 ? "s" : ""} · {cleanSizeRange}
-                  </span>
-                  <button
-                    type="button"
-                    className="locaryn-box-detail"
-                    onClick={() => setDrawerFamily(f.id)}
-                  >
-                    {t("Détail")}
-                    <Icon name="arrow-right" size={13} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* ACCORDION LIST VIEW */}
-      {catalogueReady && viewMode === "list" && (
-        <div className="locaryn-model-list">
-          {visibles.map((f) => {
-            const open = openId === f.id;
-            return (
-              <div key={f.id} className="locaryn-model-card">
-                <div style={{ display: "flex", alignItems: "center", minWidth: 0 }}>
-                  <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                    <button
-                      type="button"
-                      className="locaryn-model-head"
-                      onClick={() => setOpenId(open ? null : f.id)}
-                      aria-expanded={open}
-                    >
-                      <div className="locaryn-model-title">
-                        <span className="locaryn-model-name" title={f.name} data-no-translate>
-                          {f.name}
-                        </span>
-                        <span className="locaryn-model-brand" title={f.brand} data-no-translate>
-                          {f.brand}
-                        </span>
-                      </div>
-                      <div className="locaryn-model-badges">
-                        <span className="locaryn-tag locaryn-tag-soft">
-                          <Icon name="calendar" size={13} /> {f.releaseDate}
-                        </span>
-                        {(() => {
-                          const c = classifyModel(`${f.name} ${f.id}`, {
-                            uncensored: f.uncensored,
-                          });
-                          if (c.risk === "safe") return null;
-                          return (
-                            <span
-                              className="locaryn-tag"
-                              style={{
-                                background: "rgba(204,125,114,0.2)",
-                                color: "var(--danger)",
-                                border: "1px solid rgba(204,125,114,0.4)",
-                              }}
-                              title={nsfwReason(`${f.name} ${f.id}`) ?? c.label}
-                            >
-                              {isIconName(c.icon) && <Icon name={c.icon} size={13} />} {c.label}
-                            </span>
-                          );
-                        })()}
-                        {f.finetunable && (
-                          <span className="locaryn-tag locaryn-tag-ft">
-                            <Icon name="target" size={15} /> LoRA Ready
-                          </span>
-                        )}
-                        {f.source === "huggingface" && (
-                          <span
-                            className="locaryn-tag"
-                            title="Découvert automatiquement sur le Hub HuggingFace"
-                            style={{
-                              background: "rgba(255, 200, 87, 0.14)",
-                              color: "var(--warn)",
-                              border: "1px solid rgba(255, 200, 87, 0.35)",
-                            }}
-                          >
-                            <Icon name="marketplace" size={15} /> HuggingFace
-                          </span>
-                        )}
-                        {capBadges(f, morphCategories, lang).map((c) => (
-                          <span key={c.label} className="locaryn-tag">
-                            <Icon name={c.icon} size={13} /> {c.label}
-                          </span>
-                        ))}
-                        <span className="locaryn-tag locaryn-tag-soft">{f.license}</span>
-                        <span className="locaryn-model-chevron">
-                          <Icon name={open ? "caret-down" : "caret-right"} size={12} />
-                        </span>
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                {open && (
-                  <div className="locaryn-model-body">
-                    <p className="locaryn-model-desc">{familyDescription(f, lang)}</p>
-                    {f.variants.map((v) => {
-                      const activeQuant = selectedQuants[v.tag] || v.quants[0] || "q4_K_M";
-                      const targetTag = getQuantTag(v.tag, activeQuant);
-                      const targetStorageGb = getQuantStorageGb(v.storageGb, activeQuant);
-                      const isInstalled =
-                        isVariantInstalled(targetTag, installedSet, activeQuant) ||
-                        isVariantInstalled(v.tag, installedSet, activeQuant);
-                      const progress = installProgress[targetTag] ?? installProgress[v.tag];
-                      const isInstalling = progress !== undefined;
-                      const isDeleting =
-                        deletingTag !== null &&
-                        (deletingTag === targetTag ||
-                          deletingTag === v.tag ||
-                          deletingTag === installedEntry(targetTag, installedSet, activeQuant) ||
-                          deletingTag === installedEntry(v.tag, installedSet, activeQuant));
-                      const fitV =
-                        fits[fitKey(v.params, activeQuant, targetStorageGb, v.attention)];
-                      const compatV = variantCompat(
-                        targetStorageGb,
-                        hardwareSpec,
-                        airllmEnabled,
-                        fitV,
-                      );
-
-                      return (
-                        <div
-                          key={v.tag}
-                          className={`locaryn-variant${isDeleting ? " locaryn-shatter" : ""}`}
-                        >
-                          {isDeleting && <Shards />}
-                          <div className="locaryn-variant-top">
-                            <span className="locaryn-variant-size">{v.size}</span>
-                            <span className="locaryn-stat-vram">
-                              <Icon name="models" size={13} /> ~{targetStorageGb} Go
-                            </span>
-                            <span
-                              className="locaryn-tag"
-                              style={{ background: `${compatV.color}22`, color: compatV.color }}
-                              title={compatV.label}
-                            >
-                              <span className="locaryn-dot" style={{ background: compatV.color }} />{" "}
-                              {compatV.short}
-                            </span>
-                            {compatV.level === "airllm" && (
-                              <span
-                                className="locaryn-tag"
-                                style={{
-                                  background: "var(--accent-fill)",
-                                  color: "var(--info)",
-                                }}
-                                title="Estimation AirLLM sur ce PC — débit réel selon VRAM / RAM / disque"
-                              >
-                                <Icon name="speed" size={13} /> ~
-                                {fmtTokPerSec(
-                                  estimateAirllmTokPerSec(targetStorageGb, hardwareSpec, v.size) ??
-                                    0,
-                                )}
-                              </span>
-                            )}
-                            {isInstalled && (
-                              <span className="locaryn-tag locaryn-tag-installed">Installé</span>
-                            )}
-                            <code className="locaryn-variant-tag">{targetTag}</code>
-
-                            <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-                              {isInstalled ? (
-                                <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                  <button
-                                    type="button"
-                                    className="locaryn-btn-primary"
-                                    style={{ padding: "3px 8px", fontSize: "11px" }}
-                                    onClick={() => onSelectModelForChat?.(targetTag)}
-                                    title="Utiliser ce modèle dans le Chat"
-                                  >
-                                    <Icon name="chat" size={15} /> Utiliser
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="locaryn-btn-ghost"
-                                    style={{
-                                      color: "var(--danger)",
-                                      padding: "3px 8px",
-                                      fontSize: "11px",
-                                    }}
-                                    onClick={() =>
-                                      handleDeleteModel(
-                                        installedEntry(targetTag, installedSet, activeQuant) ??
-                                          installedEntry(v.tag, installedSet, activeQuant) ??
-                                          targetTag,
-                                      )
-                                    }
-                                    disabled={isDeleting}
-                                    title="Supprimer ce modèle du disque dur local"
-                                  >
-                                    {isDeleting ? "..." : "Supprimer"}
-                                  </button>
-                                </div>
-                              ) : isInstalling ? (
-                                <button
-                                  type="button"
-                                  className="locaryn-btn-ghost"
-                                  style={{
-                                    color: "var(--danger)",
-                                    border: "1px solid var(--danger)",
-                                    padding: "3px 8px",
-                                    fontSize: "11px",
-                                  }}
-                                  onClick={() => handleCancelInstall(targetTag)}
-                                  title="Annuler le téléchargement en cours"
-                                >
-                                  <Icon name="close" size={15} /> {t(`Annuler (${progress}%)`)}
-                                </button>
-                              ) : compatV.level === "airllm" ? (
-                                (() => {
-                                  const entry = getAirllmEntry(f);
-                                  const installed = entry ? airllmInstalled.has(entry.repo) : false;
-                                  const busy = entry ? airllmBusy[entry.repo] : false;
-                                  if (!entry) {
-                                    return (
-                                      <button
-                                        type="button"
-                                        className="locaryn-btn-ghost"
-                                        style={{
-                                          border: "1px dashed var(--info)",
-                                          color: "var(--info)",
-                                        }}
-                                        onClick={() => setAirllmModalOpen(true)}
-                                        title="Cette architecture n'est pas encore supportée par AirLLM (Llama, Mistral, Qwen2…)"
-                                      >
-                                        <Icon name="star" size={15} /> Info AirLLM
-                                      </button>
-                                    );
-                                  }
-                                  if (installed) {
-                                    return (
-                                      <button
-                                        type="button"
-                                        className="locaryn-btn-primary locaryn-variant-use"
-                                        style={{
-                                          background: "var(--info)",
-                                          color: "var(--on-accent)",
-                                        }}
-                                        onClick={() => onLaunchAirllm?.(entry.repo)}
-                                        title={`Lancer ${entry.repo} via le moteur AirLLM`}
-                                      >
-                                        <Icon name="speed" size={15} /> Lancer avec AirLLM
-                                      </button>
-                                    );
-                                  }
-                                  return (
-                                    <button
-                                      type="button"
-                                      className="locaryn-btn-primary locaryn-variant-use"
-                                      style={{
-                                        background: "var(--info)",
-                                        color: "var(--on-accent)",
-                                      }}
-                                      disabled={busy}
-                                      onClick={() => handleAirllmInstall(f)}
-                                      title={`Télécharger ${entry.repo} (~${entry.sizeGb} Go fp16) puis lancer via AirLLM`}
-                                    >
-                                      {busy
-                                        ? "⏳ AirLLM…"
-                                        : `Installer via AirLLM (~${entry.sizeGb} Go)`}
-                                    </button>
-                                  );
-                                })()
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="locaryn-btn-primary locaryn-variant-use"
-                                  disabled={resolvingTag !== null}
-                                  onClick={() =>
-                                    requestInstall(
-                                      targetTag,
-                                      f.name,
-                                      Boolean(f.uncensored),
-                                      v.downloads,
-                                      activeQuant,
-                                    )
-                                  }
-                                  title={`Installer la quantisation ${activeQuant}`}
-                                >
-                                  {resolvingTag === targetTag
-                                    ? "Préparation…"
-                                    : `Installer (${activeQuant})`}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          <div className="locaryn-quant-row">
-                            <span className="locaryn-quant-label">quant:</span>
-                            {v.quants.map((q) => {
-                              const isSelected = activeQuant === q;
-                              return (
-                                <button
-                                  key={q}
-                                  type="button"
-                                  className={`locaryn-quant-chip${isSelected ? " locaryn-quant-chip-active" : ""}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedQuants((prev) => ({ ...prev, [v.tag]: q }));
-                                  }}
-                                  title={`Choisir la quantisation ${q}`}
-                                >
-                                  {q}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Le repere qui declenche le lot suivant, et qui dit ou l'on en est.
-          Visible plutot que silencieux : une liste qui s'arrete a 24 cartes
-          sans rien dire passerait pour un catalogue tronque. */}
+      {/* Le repère qui déclenche le lot suivant, et qui dit où l'on en est :
+          une liste coupée à 24 lignes passerait pour un catalogue tronqué. */}
       {resteACharger && (
-        <div ref={sentinelle} className="locaryn-model-suite">
-          <span>
-            {visibles.length} sur {families.length} modèles affichés
-          </span>
+        <div ref={sentinelle} className="lo-regle-tete lo-note">
+          <span>{`${visibles.length} modèles affichés sur ${families.length}`}</span>
           <button type="button" className="locaryn-btn-ghost" onClick={plusDeLots}>
             Afficher les suivants
           </button>
         </div>
       )}
 
-      {/* AirLLM info modal — low-VRAM inference engine */}
-      {airllmModalOpen && (
-        <div
-          className="locaryn-settings-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setAirllmModalOpen(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setAirllmModalOpen(false);
-          }}
-        >
-          <div
-            className="locaryn-card"
-            style={{
-              width: "560px",
-              maxHeight: "85vh",
-              overflowY: "auto",
-              margin: "40px auto",
-              border: "1px solid var(--border-strong)",
-              boxShadow: "0 16px 40px rgba(0,0,0,0.85)",
-            }}
-          >
-            <div className="locaryn-field-head" style={{ marginBottom: "14px" }}>
-              <div>
-                <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Icon name="star" size={15} /> AirLLM — Gros modèles sur petit GPU
-                </h3>
-                <span style={{ fontSize: "var(--text-xs)", color: "var(--text-faint)" }}>
-                  Moteur d'inférence open-source : les gros modèles tournent sur un GPU 4 Go de VRAM
-                  en chargeant les couches une par une.
-                </span>
-              </div>
-              <button
-                type="button"
-                className="locaryn-icon-btn"
-                onClick={() => setAirllmModalOpen(false)}
-              >
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-            <p style={{ fontSize: "var(--text-sm)", lineHeight: 1.6, margin: "0 0 12px" }}>
-              Ce modèle est trop lourd pour les composants de ce PC (
-              {hardwareSpec?.total_ram_gb ?? "?"} Go RAM
-              {hardwareSpec?.total_vram_gb ? `, ${hardwareSpec.total_vram_gb} Go VRAM` : ""}). Avec
-              le moteur AirLLM activé, il s'exécute quand même en local : chaque couche du
-              transformer est chargée sur le GPU une par une (et chaque expert un par un pour les
-              MoE), le reste restant sur le disque — un GPU 4 Go de VRAM suffit pour des modèles de
-              70B et plus, comme Kimi K3.
-            </p>
-            <p
-              style={{
-                fontSize: "var(--text-sm)",
-                lineHeight: 1.6,
-                margin: "0 0 16px",
-                color: "var(--text-dim)",
-              }}
-            >
-              Architectures supportées par AirLLM : Llama 2/3/3.1, Mistral/Mixtral, Qwen/Qwen2. Les
-              familles affichant « Info AirLLM » (GLM, Nemotron, Kimi… ) ne sont pas encore
-              supportées par le moteur. Les modèles compatibles se téléchargent en pleine précision
-              fp16 (≈2× la taille GGUF indiquée) puis se lancent d'un clic — l'inférence passe par
-              le serveur AirLLM local (OpenAI-compatible) géré par Locaryn.
-            </p>
-            <div className="locaryn-field-actions" style={{ justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                className="locaryn-btn-primary"
-                style={{ background: "var(--info)", color: "var(--on-accent)" }}
-                onClick={() => setAirllmModalOpen(false)}
-              >
-                Compris
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {airllmModalOpen && <InfoAirllm onFermer={() => setAirllmModalOpen(false)} />}
 
       {/* Hardware Benchmark Modal */}
       <HardwareBenchmarkModal
@@ -3098,998 +1976,62 @@ export function ModelBrowser({
         }}
       />
 
-      {/* HuggingFace variant selector. A repository is not a model: it can
-          contain many quantisations and several checkpoints. */}
       {repoInspection && repoInstallContext && (
-        <div
-          className="locaryn-settings-backdrop"
-          onClick={(e) => {
-            if (Date.now() - repoInspectionOpenedAt.current < 400) return;
-            if (e.target === e.currentTarget && !repoInspecting) {
-              setRepoInspection(null);
-              setRepoInstallContext(null);
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !repoInspecting) {
-              setRepoInspection(null);
-              setRepoInstallContext(null);
-            }
-          }}
-        >
-          <div
-            className="locaryn-card"
-            style={{
-              width: "680px",
-              maxWidth: "94vw",
-              maxHeight: "86vh",
-              overflowY: "auto",
-              margin: "48px auto",
-              border: "1px solid var(--border-strong)",
-              boxShadow: "0 16px 40px rgba(0,0,0,0.85)",
-            }}
-          >
-            <div className="locaryn-field-head" style={{ marginBottom: "12px" }}>
-              <div>
-                <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Icon name="models" size={17} /> Choisir le modèle à installer
-                </h3>
-                <span style={{ fontSize: "var(--text-xs)", color: "var(--text-faint)" }}>
-                  {repoInspection.repo}
-                  {repoInspection.suggested_repo
-                    ? " — conversion requise pour llama.cpp"
-                    : " — une seule variante sera téléchargée, pas tout le dépôt."}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="locaryn-icon-btn"
-                onClick={() => {
-                  if (!repoInspecting) {
-                    setRepoInspection(null);
-                    setRepoInstallContext(null);
-                  }
-                }}
-                disabled={repoInspecting}
-                aria-label="Fermer"
-              >
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-
-            {repoInspecting ? (
-              <div style={{ padding: "24px 8px", color: "var(--text-dim)", textAlign: "center" }}>
-                <span
-                  className="locaryn-spin"
-                  style={{ display: "inline-flex", marginRight: "8px" }}
-                >
-                  <Icon name="refresh" size={16} />
-                </span>
-                Analyse des fichiers et des quantifications HuggingFace…
-              </div>
-            ) : repoInspectionError ? (
-              <div
-                style={{
-                  padding: "12px",
-                  border: "1px solid var(--danger)",
-                  borderRadius: "var(--radius-sm)",
-                  color: "var(--danger)",
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {repoInspectionError}
-              </div>
-            ) : repoInspection.suggested_repo ? (
-              <div style={{ display: "grid", gap: "12px" }}>
-                <div
-                  style={{
-                    padding: "12px",
-                    border: "1px solid var(--warning, #d6a45c)",
-                    borderRadius: "var(--radius-sm)",
-                    background: "rgba(214, 164, 92, 0.08)",
-                    color: "var(--text)",
-                    lineHeight: 1.5,
-                  }}
-                >
-                  {repoInspection.warning}
-                </div>
-                <div style={{ color: "var(--text-dim)", lineHeight: 1.5 }}>
-                  Le dépôt d'origine contient {repoInspection.candidates.length || 1} checkpoint(s)
-                  Transformers et ne sera pas installé. Locaryn peut ouvrir automatiquement{" "}
-                  <strong>{repoInspection.suggested_repo}</strong>, puis proposer les variantes GGUF
-                  compatibles et leur projecteur vision.
-                </div>
-              </div>
-            ) : repoInspection.candidates.length === 0 ? (
-              <div style={{ color: "var(--text-dim)", lineHeight: 1.5 }}>
-                Aucun fichier de poids standard n'a été identifié. Ce dépôt semble être un paquet
-                multi-fichiers (par exemple un modèle TTS). Installer le dépôt complet téléchargera
-                aussi ses fichiers de configuration.
-              </div>
-            ) : (
-              <div>
-                {/* Educational Guide Box with Expandable Suffix Decoder */}
-                <div
-                  style={{
-                    padding: "12px 14px",
-                    background: "rgba(110, 168, 254, 0.08)",
-                    border: "1px solid rgba(110, 168, 254, 0.22)",
-                    borderRadius: "var(--radius-sm)",
-                    marginBottom: "12px",
-                    fontSize: "12px",
-                    lineHeight: 1.5,
-                    color: "var(--text)",
-                  }}
-                >
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      marginBottom: "4px",
-                      flexWrap: "wrap",
-                      gap: "6px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontWeight: 700,
-                        color: "var(--accent, #6ea8fe)",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "6px",
-                      }}
-                    >
-                      <Icon name="question" size={15} /> Guide de choix de la quantification
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setShowQuantGuideDetails(!showQuantGuideDetails)}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: "var(--accent, #6ea8fe)",
-                        fontSize: "11px",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        textDecoration: "underline",
-                        padding: 0,
-                      }}
-                    >
-                      {showQuantGuideDetails
-                        ? "Masquer les détails ▲"
-                        : "Comprendre les suffixes (_K_M, _0, IQ, Q6_K vs Q8_0) ▼"}
-                    </button>
-                  </div>
-                  La quantification compresse le modèle pour tourner localement avec fluidité sans
-                  saturer votre mémoire vive (RAM) ou carte graphique (VRAM).
-                  <div
-                    style={{
-                      marginTop: "6px",
-                      display: "grid",
-                      gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                      gap: "6px",
-                      fontSize: "11px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        padding: "6px 8px",
-                        background: "rgba(0,0,0,0.25)",
-                        borderRadius: "4px",
-                      }}
-                    >
-                      <strong style={{ color: "var(--accent-300)" }}>Q4_K_M (Recommandé)</strong>
-                      <div style={{ color: "var(--text-dim)" }}>
-                        Équilibre parfait vitesse / intelligence.
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        padding: "6px 8px",
-                        background: "rgba(0,0,0,0.25)",
-                        borderRadius: "4px",
-                      }}
-                    >
-                      <strong style={{ color: "var(--warn)" }}>Q3_K / IQ (Ultra léger)</strong>
-                      <div style={{ color: "var(--text-dim)" }}>
-                        Pour PC modestes ou cartes 4-8 Go.
-                      </div>
-                    </div>
-                    <div
-                      style={{
-                        padding: "6px 8px",
-                        background: "rgba(0,0,0,0.25)",
-                        borderRadius: "4px",
-                      }}
-                    >
-                      <strong style={{ color: "var(--info)" }}>Q6_K / Q8_0 (Qualité max)</strong>
-                      <div style={{ color: "var(--text-dim)" }}>
-                        Fidélité maximale, requiert plus de RAM.
-                      </div>
-                    </div>
-                  </div>
-                  {showQuantGuideDetails && (
-                    <div
-                      style={{
-                        marginTop: "10px",
-                        padding: "10px 12px",
-                        background: "rgba(0,0,0,0.35)",
-                        borderRadius: "6px",
-                        border: "1px solid rgba(255,255,255,0.08)",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "6px",
-                        fontSize: "11px",
-                        lineHeight: 1.45,
-                      }}
-                    >
-                      <div>
-                        <strong style={{ color: "var(--accent-300)" }}>• Q4_K_M vs Q4_0 :</strong>{" "}
-                        <code>_K_M</code> (K-Quant adaptatif) compresse intelligemment chaque couche
-                        selon son importance, préservant la précision sur l'attention critique.{" "}
-                        <code>Q4_0</code> applique une compression 4-bit uniforme (plus ancienne et
-                        un peu moins précise).
-                      </div>
-                      <div>
-                        <strong style={{ color: "var(--info)" }}>• Q6_K vs Q8_0 :</strong>{" "}
-                        <code>Q6_K</code> offre 99.5% de la qualité de <code>Q8_0</code> tout en
-                        économisant ~20% d'espace mémoire. Si vous voulez la qualité maximale,{" "}
-                        <code>Q6_K</code> est souvent le meilleur choix pragmatique.
-                      </div>
-                      <div>
-                        <strong style={{ color: "var(--warn)" }}>• IQ (Importance Matrix) :</strong>{" "}
-                        Ces versions (ex: <code>IQ3_M</code>, <code>IQ4_XS</code>) utilisent une
-                        matrice de calibration pour préserver un maximum de cohérence tout en
-                        réduisant drastiquement le poids.
-                      </div>
-                      <div>
-                        <strong style={{ color: "var(--info)" }}>• _K_S / _K_M / _K_L :</strong>{" "}
-                        <code>S</code> = Small (légèrement allégé), <code>M</code> = Medium
-                        (recommandé), <code>L</code> = Large (précision renforcée).
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Filter chips */}
-                {repoInspection.candidates.length > 4 && (
-                  <div
-                    style={{ display: "flex", gap: "6px", marginBottom: "12px", flexWrap: "wrap" }}
-                  >
-                    <button
-                      type="button"
-                      className={`locaryn-chip ${quantFilter === "all" ? "locaryn-chip-on" : ""}`}
-                      onClick={() => setQuantFilter("all")}
-                      style={{ fontSize: "11px", padding: "4px 9px" }}
-                    >
-                      Toutes ({repoInspection.candidates.length})
-                    </button>
-                    {repoInspection.candidates.filter(
-                      (c) => getQuantizationAdvice(c.quantization, c.format).isRecommended,
-                    ).length > 0 && (
-                      <button
-                        type="button"
-                        className={`locaryn-chip ${quantFilter === "recommended" ? "locaryn-chip-on" : ""}`}
-                        onClick={() => setQuantFilter("recommended")}
-                        style={{ fontSize: "11px", padding: "4px 9px" }}
-                      >
-                        Recommandées (
-                        {
-                          repoInspection.candidates.filter(
-                            (c) => getQuantizationAdvice(c.quantization, c.format).isRecommended,
-                          ).length
-                        }
-                        )
-                      </button>
-                    )}
-                    {repoInspection.candidates.filter(
-                      (c) => getQuantizationAdvice(c.quantization, c.format).category === "light",
-                    ).length > 0 && (
-                      <button
-                        type="button"
-                        className={`locaryn-chip ${quantFilter === "light" ? "locaryn-chip-on" : ""}`}
-                        onClick={() => setQuantFilter("light")}
-                        style={{ fontSize: "11px", padding: "4px 9px" }}
-                      >
-                        Légères (Q2/Q3/IQ)
-                      </button>
-                    )}
-                    {repoInspection.candidates.filter((c) => {
-                      const cat = getQuantizationAdvice(c.quantization, c.format).category;
-                      return cat === "high" || cat === "max";
-                    }).length > 0 && (
-                      <button
-                        type="button"
-                        className={`locaryn-chip ${quantFilter === "quality" ? "locaryn-chip-on" : ""}`}
-                        onClick={() => setQuantFilter("quality")}
-                        style={{ fontSize: "11px", padding: "4px 9px" }}
-                      >
-                        Haute fidélité (Q5/Q6/Q8)
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Candidate Cards */}
-                <div
-                  style={{
-                    display: "grid",
-                    gap: "8px",
-                    maxHeight: "380px",
-                    overflowY: "auto",
-                    paddingRight: "4px",
-                  }}
-                >
-                  {repoInspection.candidates
-                    .filter((candidate) => {
-                      if (quantFilter === "all") return true;
-                      const advice = getQuantizationAdvice(
-                        candidate.quantization,
-                        candidate.format,
-                      );
-                      if (quantFilter === "recommended") return advice.isRecommended;
-                      if (quantFilter === "light") return advice.category === "light";
-                      if (quantFilter === "quality")
-                        return advice.category === "high" || advice.category === "max";
-                      return true;
-                    })
-                    .map((candidate) => {
-                      const selected = candidate.id === repoCandidateId;
-                      const advice = getQuantizationAdvice(
-                        candidate.quantization,
-                        candidate.format,
-                      );
-                      return (
-                        <button
-                          key={candidate.id}
-                          type="button"
-                          onClick={() => setRepoCandidateId(candidate.id)}
-                          style={{
-                            textAlign: "left",
-                            display: "grid",
-                            gridTemplateColumns: "20px 1fr auto",
-                            gap: "12px",
-                            alignItems: "center",
-                            padding: "12px 14px",
-                            borderRadius: "var(--radius-sm)",
-                            border: selected
-                              ? "1px solid var(--accent, #6ea8fe)"
-                              : "1px solid var(--border-strong, rgba(255,255,255,0.12))",
-                            background: selected
-                              ? "rgba(110, 168, 254, 0.12)"
-                              : "var(--surface, rgba(255,255,255,0.03))",
-                            color: "var(--text)",
-                            cursor: "pointer",
-                            transition: "all 0.15s ease",
-                          }}
-                        >
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              width: "16px",
-                              height: "16px",
-                              borderRadius: "50%",
-                              border: selected
-                                ? "5px solid var(--accent)"
-                                : "1px solid var(--border-strong)",
-                              boxSizing: "border-box",
-                              background: selected ? "var(--surface)" : "transparent",
-                            }}
-                          />
-                          <span
-                            style={{
-                              minWidth: 0,
-                              display: "flex",
-                              flexDirection: "column",
-                              gap: "4px",
-                            }}
-                          >
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "8px",
-                                flexWrap: "wrap",
-                              }}
-                            >
-                              <strong style={{ fontSize: "13px", overflowWrap: "anywhere" }}>
-                                {candidate.label}
-                              </strong>
-                              <span
-                                style={{
-                                  fontSize: "10px",
-                                  fontWeight: 700,
-                                  padding: "2px 7px",
-                                  borderRadius: "99px",
-                                  ...advice.badgeStyle,
-                                }}
-                              >
-                                {advice.badge}
-                              </span>
-                              {candidate.quantization && (
-                                <span
-                                  style={{
-                                    fontSize: "10px",
-                                    padding: "2px 6px",
-                                    borderRadius: "4px",
-                                    background: "rgba(255,255,255,0.06)",
-                                    color: "var(--text-dim)",
-                                  }}
-                                >
-                                  {candidate.quantization}
-                                </span>
-                              )}
-                            </div>
-                            <span
-                              style={{
-                                fontSize: "11px",
-                                color: "var(--text)",
-                                lineHeight: 1.4,
-                              }}
-                            >
-                              {advice.advice}
-                            </span>
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "10px",
-                                fontSize: "10px",
-                                color: "var(--text-faint)",
-                                flexWrap: "wrap",
-                              }}
-                            >
-                              <span style={{ color: "var(--accent, #6ea8fe)", fontWeight: 600 }}>
-                                {estimateRamUsage(candidate.total_bytes)}
-                              </span>
-                              {(candidate.files.length > 1 ||
-                                candidate.support_files.length > 0) && (
-                                <span>
-                                  {candidate.files.length > 1
-                                    ? `${candidate.files.length} shards de poids `
-                                    : ""}
-                                  {candidate.support_files.length > 0
-                                    ? `· ${candidate.support_files.length} fichier(s) compagnon(s)`
-                                    : ""}
-                                </span>
-                              )}
-                            </div>
-                          </span>
-                          <div style={{ textAlign: "right" }}>
-                            <span
-                              style={{
-                                fontSize: "13px",
-                                fontWeight: 700,
-                                color: "var(--text)",
-                                whiteSpace: "nowrap",
-                              }}
-                            >
-                              {formatBytes(candidate.total_bytes)}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-            )}
-
-            <div
-              className="locaryn-field-actions"
-              style={{ justifyContent: "space-between", gap: "8px", marginTop: "16px" }}
-            >
-              <span style={{ fontSize: "11px", color: "var(--text-faint)" }}>
-                {repoInspection.suggested_repo
-                  ? "Les poids Safetensors existants ne seront ni relancés ni retéléchargés."
-                  : repoInspection.candidates.length > 0
-                    ? `${repoInspection.candidates.length} variante(s) détectée(s) · ${formatBytes(repoInspection.total_bytes)} au total dans le dépôt`
-                    : "Les fichiers alternatifs ne seront pas ciblés automatiquement."}
-              </span>
-              <div style={{ display: "flex", gap: "8px" }}>
-                <button
-                  type="button"
-                  className="locaryn-btn-ghost"
-                  onClick={() => {
-                    setRepoInspection(null);
-                    setRepoInstallContext(null);
-                  }}
-                  disabled={repoInspecting}
-                >
-                  Annuler
-                </button>
-                {repoInspection.suggested_repo ? (
-                  <button
-                    type="button"
-                    className="locaryn-btn-primary"
-                    onClick={inspectSuggestedRepo}
-                    disabled={repoInspecting}
-                  >
-                    <Icon name="refresh" size={14} /> Ouvrir la version GGUF compatible
-                  </button>
-                ) : repoInspection.candidates.length > 0 ? (
-                  <button
-                    type="button"
-                    className="locaryn-btn-primary"
-                    onClick={confirmRepoCandidate}
-                    disabled={!repoCandidateId || repoInspecting}
-                  >
-                    <Icon name="download" size={14} /> Installer cette variante
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="locaryn-btn-primary"
-                    onClick={() => {
-                      const { source, familyName, heretic, consent, downloads } =
-                        repoInstallContext;
-                      setRepoInspection(null);
-                      setRepoInstallContext(null);
-                      void beginModelInstall(
-                        source,
-                        familyName,
-                        heretic,
-                        consent,
-                        undefined,
-                        downloads,
-                        true,
-                      );
-                    }}
-                    disabled={repoInspecting || Boolean(repoInspectionError)}
-                  >
-                    <Icon name="download" size={14} /> Installer le dépôt complet
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+        <ChoixVariante
+          depot={repoInspection}
+          lecture={repoInspecting}
+          erreur={repoInspectionError}
+          choisie={repoCandidateId}
+          onChoisir={setRepoCandidateId}
+          onInstaller={confirmRepoCandidate}
+          onOuvrirConversion={inspectSuggestedRepo}
+          onInstallerTout={installerDepotEntier}
+          onFermer={fermerDepot}
+        />
       )}
-
-      {/* Custom Model / HuggingFace download modal */}
       {customDownloadModalOpen && (
-        <div
-          className="locaryn-settings-backdrop"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCustomDownloadModalOpen(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setCustomDownloadModalOpen(false);
-          }}
-        >
-          <div
-            className="locaryn-card"
-            style={{
-              width: "520px",
-              maxWidth: "92vw",
-              maxHeight: "85vh",
-              overflowY: "auto",
-              margin: "60px auto",
-              border: "1px solid var(--border-strong)",
-              boxShadow: "0 16px 40px rgba(0,0,0,0.85)",
-            }}
-          >
-            <div className="locaryn-field-head" style={{ marginBottom: "14px" }}>
-              <div>
-                <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-                  <Icon name="download" size={16} /> Ajouter depuis un dépôt
-                </h3>
-                <span style={{ fontSize: "var(--text-xs)", color: "var(--text-faint)" }}>
-                  Téléchargez n'importe quel modèle depuis HuggingFace, Ollama ou une URL directe.
-                </span>
-              </div>
-              <button
-                type="button"
-                className="locaryn-icon-btn"
-                onClick={() => setCustomDownloadModalOpen(false)}
-                aria-label="Fermer"
-              >
-                <Icon name="close" size={16} />
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const trimmed = customTagInput.trim();
-                if (!trimmed) return;
-                setCustomDownloadModalOpen(false);
-                setCustomTagInput("");
-                const repo = hfRepoSource(trimmed);
-                if (repo) {
-                  void beginModelInstall(repo, trimmed, false, false);
-                } else {
-                  requestInstall(trimmed, trimmed, false);
-                }
-              }}
-            >
-              <div style={{ marginBottom: "16px" }}>
-                <label
-                  htmlFor="custom-model-tag-input"
-                  style={{
-                    display: "block",
-                    fontSize: "var(--text-xs)",
-                    color: "var(--text-dim)",
-                    marginBottom: "6px",
-                  }}
-                >
-                  Nom du modèle, identifiant HuggingFace ou URL :
-                </label>
-                <input
-                  id="custom-model-tag-input"
-                  className="locaryn-input"
-                  style={{ width: "100%", fontSize: "13px" }}
-                  placeholder="ex: gemma4:e2b, qwen3:8b, hf.co/user/repo, https://huggingface.co/..."
-                  value={customTagInput}
-                  onChange={(e) => setCustomTagInput(e.target.value)}
-                  autoFocus
-                />
-                <div
-                  style={{
-                    fontSize: "11px",
-                    color: "var(--text-faint)",
-                    marginTop: "6px",
-                    lineHeight: 1.4,
-                  }}
-                >
-                  Formats acceptés : tag Ollama (<code>gemma4:2b</code>), alias HuggingFace (
-                  <code>hf.co/organisation/modele</code>) ou lien HTTP direct vers un fichier{" "}
-                  <code>.gguf</code>.
-                </div>
-              </div>
-
-              <div
-                className="locaryn-field-actions"
-                style={{ justifyContent: "flex-end", gap: "8px" }}
-              >
-                <button
-                  type="button"
-                  className="locaryn-btn-ghost"
-                  onClick={() => setCustomDownloadModalOpen(false)}
-                >
-                  Annuler
-                </button>
-                <button
-                  type="submit"
-                  className="locaryn-btn-primary"
-                  disabled={!customTagInput.trim()}
-                >
-                  <Icon name="download" size={14} /> Télécharger ce modèle
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <AjoutParLien
+          onTelecharger={telechargerLien}
+          onFermer={() => setCustomDownloadModalOpen(false)}
+        />
       )}
 
-      {/* Obliterator Studio Modal */}
-      <ModelObliterator
-        isOpen={obliteratorOpen}
-        onClose={() => setObliteratorOpen(false)}
-        installedModels={installed}
-        onModelAbliterated={async (newTag) => {
-          await onInstall(newTag);
-        }}
-      />
+      {famille && (
+        <Tiroir nom={famille.name} sousTitre={famille.brand} onFermer={() => setDrawerFamily(null)}>
+          <p className="locaryn-drawer-desc">{familyDescription(famille, lang)}</p>
+          <section>
+            <h3 className="lo-groupe-titre">Tailles</h3>
+            {famille.variants.map((v) => ligneVariante(famille, v))}
+            {suiviAirllm}
+          </section>
+          <FicheFamille famille={famille} />
+        </Tiroir>
+      )}
+    </div>
+  );
+}
 
-      {/* ── Le détail d'une famille, en tiroir ──
-          La maquette l'ouvre à droite plutôt qu'en dépliant la carte : une
-          carte dépliée pousse toute la grille, et on perd de vue ce qu'on
-          était en train de comparer. */}
-      {drawerFamily &&
-        (() => {
-          const f = families.find((x) => x.id === drawerFamily);
-          if (!f) return null;
-          return createPortal(
-            <div className="locaryn-drawer-layer">
-              <button
-                type="button"
-                className="locaryn-drawer-scrim"
-                aria-label="Fermer le détail"
-                onClick={() => setDrawerFamily(null)}
-              />
-              <aside className="locaryn-drawer" aria-label={t(`Détail de ${f.name}`)}>
-                <header className="locaryn-drawer-head">
-                  <div className="locaryn-drawer-ident">
-                    <span className="locaryn-box-brand" data-no-translate>
-                      {f.brand}
-                    </span>
-                    <h2 className="locaryn-drawer-name" data-no-translate>
-                      {f.name}
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    className="locaryn-drawer-close"
-                    title="Fermer"
-                    onClick={() => setDrawerFamily(null)}
-                  >
-                    <Icon name="close" size={16} />
-                  </button>
-                </header>
-
-                <div className="locaryn-drawer-body">
-                  <p className="locaryn-drawer-desc">{familyDescription(f, lang)}</p>
-
-                  <div className="locaryn-drawer-meta">
-                    {f.contextWindow && (
-                      <div>
-                        <span>{t("Contexte")}</span>
-                        <strong>{f.contextWindow}</strong>
-                      </div>
-                    )}
-                    <div>
-                      <span>{t("Licence")}</span>
-                      <strong>{f.license}</strong>
-                    </div>
-                    <div>
-                      <span>{lang === "en" ? "Released" : "Sortie"}</span>
-                      <strong>{f.releaseDate}</strong>
-                    </div>
-                  </div>
-
-                  <div className="locaryn-box-variants" style={{ marginTop: "12px" }}>
-                    <span className="locaryn-box-variants-title">Tailles disponibles</span>
-                    {f.variants.map((v) => {
-                      const activeQuant = selectedQuants[v.tag] || v.quants[0] || "q4_K_M";
-                      const targetTag = getQuantTag(v.tag, activeQuant);
-                      const targetStorageGb = getQuantStorageGb(v.storageGb, activeQuant);
-                      const isInstalled =
-                        isVariantInstalled(targetTag, installedSet, activeQuant) ||
-                        isVariantInstalled(v.tag, installedSet, activeQuant);
-                      const progress = installProgress[targetTag] ?? installProgress[v.tag];
-                      const isInstalling = progress !== undefined;
-                      const isDeleting =
-                        deletingTag !== null &&
-                        (deletingTag === targetTag ||
-                          deletingTag === v.tag ||
-                          deletingTag === installedEntry(targetTag, installedSet, activeQuant) ||
-                          deletingTag === installedEntry(v.tag, installedSet, activeQuant));
-                      const fitV =
-                        fits[fitKey(v.params, activeQuant, targetStorageGb, v.attention)];
-                      const compatV = variantCompat(
-                        targetStorageGb,
-                        hardwareSpec,
-                        airllmEnabled,
-                        fitV,
-                      );
-
-                      return (
-                        <div
-                          key={v.tag}
-                          className={`locaryn-box-variant-row locaryn-variant-stack${isDeleting ? " locaryn-shatter" : ""}`}
-                        >
-                          {isDeleting && <Shards />}
-                          <div className="locaryn-variant-head">
-                            <div className="locaryn-box-variant-info">
-                              <span className="locaryn-variant-size">{v.size}</span>
-                              <span className="locaryn-stat-vram">
-                                <Icon name="models" size={13} /> ~{targetStorageGb} Go
-                              </span>
-                              <span
-                                className="locaryn-tag"
-                                style={{ background: `${compatV.color}22`, color: compatV.color }}
-                                title={compatV.label}
-                              >
-                                <span
-                                  className="locaryn-dot"
-                                  style={{ background: compatV.color }}
-                                />{" "}
-                                {compatV.short}
-                              </span>
-                              {compatV.level === "airllm" && (
-                                <span
-                                  className="locaryn-tag"
-                                  style={{
-                                    background: "var(--accent-fill)",
-                                    color: "var(--info)",
-                                  }}
-                                  title="Estimation AirLLM sur ce PC — débit réel selon VRAM / RAM / disque"
-                                >
-                                  <Icon name="speed" size={13} /> ~
-                                  {fmtTokPerSec(
-                                    estimateAirllmTokPerSec(
-                                      targetStorageGb,
-                                      hardwareSpec,
-                                      v.size,
-                                    ) ?? 0,
-                                  )}
-                                </span>
-                              )}
-                              {isInstalled && (
-                                <span className="locaryn-tag locaryn-tag-installed">Installé</span>
-                              )}
-                            </div>
-
-                            <div className="locaryn-variant-actions">
-                              {isInstalled ? (
-                                <div style={{ display: "flex", gap: "4px", alignItems: "center" }}>
-                                  <button
-                                    type="button"
-                                    className="locaryn-btn-primary"
-                                    style={{ padding: "3px 8px", fontSize: "11px" }}
-                                    onClick={() => onSelectModelForChat?.(targetTag)}
-                                    title="Utiliser ce modèle dans le Chat"
-                                  >
-                                    <Icon name="chat" size={15} /> Utiliser
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="locaryn-btn-ghost"
-                                    style={{
-                                      color: "var(--danger)",
-                                      padding: "3px 8px",
-                                      fontSize: "11px",
-                                    }}
-                                    onClick={() =>
-                                      handleDeleteModel(
-                                        installedEntry(targetTag, installedSet, activeQuant) ??
-                                          installedEntry(v.tag, installedSet, activeQuant) ??
-                                          targetTag,
-                                      )
-                                    }
-                                    disabled={isDeleting}
-                                    title="Supprimer ce modèle du disque dur local"
-                                  >
-                                    {isDeleting ? "..." : "Supprimer"}
-                                  </button>
-                                </div>
-                              ) : isInstalling ? (
-                                <button
-                                  type="button"
-                                  className="locaryn-btn-ghost"
-                                  style={{
-                                    color: "var(--danger)",
-                                    border: "1px solid var(--danger)",
-                                    padding: "3px 8px",
-                                    fontSize: "11px",
-                                  }}
-                                  onClick={() => handleCancelInstall(targetTag)}
-                                  title="Annuler le téléchargement en cours"
-                                >
-                                  <Icon name="close" size={15} /> {t(`Annuler (${progress}%)`)}
-                                </button>
-                              ) : compatV.level === "airllm" ? (
-                                (() => {
-                                  const entry = getAirllmEntry(f);
-                                  const installed = entry ? airllmInstalled.has(entry.repo) : false;
-                                  const busy = entry ? airllmBusy[entry.repo] : false;
-                                  if (!entry) {
-                                    return (
-                                      <button
-                                        type="button"
-                                        className="locaryn-btn-ghost"
-                                        style={{
-                                          border: "1px dashed var(--info)",
-                                          color: "var(--info)",
-                                        }}
-                                        onClick={() => setAirllmModalOpen(true)}
-                                        title="Cette architecture n'est pas encore supportée par AirLLM (Llama, Mistral, Qwen2…)"
-                                      >
-                                        <Icon name="star" size={15} /> Info AirLLM
-                                      </button>
-                                    );
-                                  }
-                                  if (installed) {
-                                    return (
-                                      <button
-                                        type="button"
-                                        className="locaryn-btn-primary locaryn-variant-use"
-                                        style={{
-                                          background: "var(--info)",
-                                          color: "var(--on-accent)",
-                                        }}
-                                        onClick={() => onLaunchAirllm?.(entry.repo)}
-                                        title={`Lancer ${entry.repo} via le moteur AirLLM`}
-                                      >
-                                        <Icon name="speed" size={15} /> Lancer avec AirLLM
-                                      </button>
-                                    );
-                                  }
-                                  return (
-                                    <button
-                                      type="button"
-                                      className="locaryn-btn-primary locaryn-variant-use"
-                                      style={{
-                                        background: "var(--info)",
-                                        color: "var(--on-accent)",
-                                      }}
-                                      disabled={busy}
-                                      onClick={() => handleAirllmInstall(f)}
-                                      title={`Télécharger ${entry.repo} (~${entry.sizeGb} Go fp16) puis lancer via AirLLM`}
-                                    >
-                                      {busy
-                                        ? "⏳ AirLLM…"
-                                        : `Installer via AirLLM (~${entry.sizeGb} Go)`}
-                                    </button>
-                                  );
-                                })()
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="locaryn-btn-primary locaryn-variant-use"
-                                  disabled={resolvingTag !== null}
-                                  onClick={() =>
-                                    requestInstall(
-                                      targetTag,
-                                      f.name,
-                                      Boolean(f.uncensored),
-                                      v.downloads,
-                                      activeQuant,
-                                    )
-                                  }
-                                  title={`Installer la quantisation ${activeQuant}`}
-                                >
-                                  {resolvingTag === targetTag
-                                    ? "Préparation…"
-                                    : `Installer (${activeQuant})`}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: "4px",
-                              flexWrap: "wrap",
-                              marginTop: "2px",
-                            }}
-                          >
-                            <span style={{ fontSize: "10px", color: "var(--text-faint)" }}>
-                              quant:
-                            </span>
-                            {v.quants.map((q) => {
-                              const isSelected = activeQuant === q;
-                              return (
-                                <button
-                                  key={q}
-                                  type="button"
-                                  className={`locaryn-quant-chip${isSelected ? " locaryn-quant-chip-active" : ""}`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedQuants((prev) => ({ ...prev, [v.tag]: q }));
-                                  }}
-                                  title={`Choisir la quantisation ${q}`}
-                                >
-                                  {q}
-                                </button>
-                              );
-                            })}
-                            {/* Le menu complet reste à portée : comparer toutes
-                                les variantes du dépôt, leurs tailles et leurs
-                                fichiers, sans avoir choisi d'avance. */}
-                            {!isInstalled && !isInstalling && hfRepoSource(targetTag) && (
-                              <button
-                                type="button"
-                                className="locaryn-quant-chip"
-                                disabled={resolvingTag !== null}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  requestInstall(
-                                    targetTag,
-                                    f.name,
-                                    Boolean(f.uncensored),
-                                    v.downloads,
-                                  );
-                                }}
-                                title="Voir toutes les variantes du dépôt avant de choisir"
-                              >
-                                Toutes les variantes…
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </aside>
-            </div>,
-            document.body,
-          );
-        })()}
+/** Ce qu'on vérifie une fois, au bas de la fiche. */
+function FicheFamille({ famille: f }: { famille: ModelFamily }) {
+  const faits: [string, string | null | undefined][] = [
+    ["Contexte", f.contextWindow],
+    ["Licence", f.license],
+    ["Sortie", f.releaseDate],
+    ["Source", f.source === "huggingface" ? "HuggingFace" : null],
+    ["Réentraînable", f.finetunable ? "LoRA" : null],
+  ];
+  return (
+    <div>
+      {faits.map(
+        ([nom, valeur]) =>
+          valeur && (
+            <LigneReglage key={nom} nom={nom} compacte>
+              <span className="lo-regle-aide" data-no-translate>
+                {valeur}
+              </span>
+            </LigneReglage>
+          ),
+      )}
     </div>
   );
 }

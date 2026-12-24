@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useMachineAccount } from "../hooks/useMachineAccount";
 import { SEGMENT_LOCAL, useSegmentsAppairage } from "../hooks/useSegmentsAppairage";
 import {
@@ -11,6 +11,14 @@ import { confirmer } from "../lib/dialog";
 import { choisirSegment, useModeAcces } from "../lib/modeAcces";
 import { ecrirePressePapiers } from "../lib/pressePapiers";
 import { UserLoginQr } from "./UserLoginQr";
+import { MenuActions } from "./reglages/MenuActions";
+import {
+  ChoixReglage,
+  EtatPoint,
+  GroupeReglages,
+  LigneReglage,
+  RepliReglages,
+} from "./reglages/Reglage";
 
 /** Le serveur arrêté : pas un segment d'appairage, l'état du service. */
 const OFF = "off";
@@ -31,35 +39,23 @@ export function ServerSettings() {
   const [qrCompte, setQrCompte] = useState<{ id: string; username: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   /** Le compte du serveur que l'application de cette machine utilise. */
   const compteMachine = useMachineAccount();
   const [liaison, setLiaison] = useState<string | null>(null);
   const segments = useSegmentsAppairage();
   const { segment, transport } = useModeAcces();
 
-  // Modal d'ajout d'identifiant / configuration initiale
+  // Le formulaire d'un nouvel identifiant ; il peut démarrer le serveur ensuite.
   const [showAddUser, setShowAddUser] = useState(false);
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [passwordConfirm, setPasswordConfirm] = useState("");
-  const [isAdmin, setIsAdmin] = useState(true);
-  const [userError, setUserError] = useState<string | null>(null);
-  const [userBusy, setUserBusy] = useState(false);
   const [autoStartAfterUser, setAutoStartAfterUser] = useState(false);
-  // Le premier compte est forcément administrateur (un serveur en a besoin) ;
-  // les suivants sont membres, sauf choix contraire.
-  const aucunAdmin = !users.some((u) => u.role === "admin");
-  useEffect(() => {
-    if (showAddUser) setIsAdmin(aucunAdmin);
-  }, [showAddUser, aucunAdmin]);
 
   const refreshUsers = useCallback(async () => {
     try {
       const list = await core.listServerUsers();
       setUsers(list);
-    } catch {
-      // Pas bloquant si la base n'est pas encore initialisée
+    } catch (e) {
+      // Pas bloquant : la base n'est peut-être pas encore créée.
+      console.warn("[Serveur] identifiants illisibles :", e);
     }
   }, []);
 
@@ -113,49 +109,21 @@ export function ServerSettings() {
     }
   }
 
-  async function handleCreateUser(e: React.FormEvent) {
-    e.preventDefault();
-    setUserError(null);
-
-    const trimmedUser = username.trim();
-    if (!trimmedUser) {
-      setUserError("Veuillez saisir un nom d'utilisateur.");
-      return;
-    }
-    if (password.length < 8) {
-      setUserError("Le mot de passe doit comporter au moins 8 caractères.");
-      return;
-    }
-    if (password !== passwordConfirm) {
-      setUserError("Les mots de passe ne correspondent pas.");
-      return;
-    }
-
-    setUserBusy(true);
+  /** Le compte est créé ; le serveur qui l'attendait démarre. */
+  async function apresCreation(newStatus: ServerStatus) {
+    setStatus(newStatus);
+    await refreshUsers();
+    setShowAddUser(false);
+    // Ouvrir la machine au réseau se demande : ajouter un compte ne suffit pas.
+    if (!autoStartAfterUser) return;
+    setBusy(true);
     try {
-      const newStatus = await core.createServerUser(trimmedUser, password, isAdmin || aucunAdmin);
-      setStatus(newStatus);
-      await refreshUsers();
-      setShowAddUser(false);
-      setUsername("");
-      setPassword("");
-      setPasswordConfirm("");
-
-      if (autoStartAfterUser || !newStatus.running) {
-        setBusy(true);
-        try {
-          setStatus(await core.setServerMode(true));
-        } catch (startErr) {
-          setError(String(startErr));
-        } finally {
-          setBusy(false);
-          setAutoStartAfterUser(false);
-        }
-      }
-    } catch (err) {
-      setUserError(String(err));
+      setStatus(await core.setServerMode(true));
+    } catch (e) {
+      setError(String(e));
     } finally {
-      setUserBusy(false);
+      setBusy(false);
+      setAutoStartAfterUser(false);
     }
   }
 
@@ -171,6 +139,7 @@ export function ServerSettings() {
     }
   }
 
+  const aucunAdmin = !users.some((u) => u.role === "admin");
   const blocked = Boolean(status?.blocker);
   const bloqueSansCompte = blocked && !status?.running && (status?.accounts ?? 0) > 0;
   const choisi = segments.find((m) => m.id === segment) ?? SEGMENT_LOCAL;
@@ -193,289 +162,90 @@ export function ServerSettings() {
     if (!status?.running) await toggle(true);
   }
 
-  return (
-    <div className="locaryn-field">
-      <div className="locaryn-field-label">Service & Mode Serveur</div>
-      <p className="locaryn-field-hint">Ouvre Locaryn à vos autres appareils.</p>
+  const demanderCompte = (demarrer: boolean) => {
+    setAutoStartAfterUser(demarrer);
+    setShowAddUser(true);
+  };
+  const manqueUnCompte = blocked && !status?.running && (status?.accounts ?? 0) === 0;
 
+  return (
+    <>
       {/* Un seul choix : qui peut joindre ce serveur. Chaque palier garde le
           précédent — l'accès par Internet ou par un tunnel sert aussi le
           réseau local. */}
-      <div
-        className="locaryn-segmented locaryn-srv-modes"
-        role="radiogroup"
-        aria-label="Mode d'accès"
+      <LigneReglage
+        nom="Accès depuis vos appareils"
+        aide={<span aria-live="polite">{busy ? "Un instant…" : quiPeutSeConnecter}</span>}
       >
-        {[{ id: OFF, label: "Désactivé" }, ...segments].map((m) => {
-          const on = actif === m.id;
-          return (
-            <button
-              key={m.id}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              className={`locaryn-segment${on ? " locaryn-segment-on" : ""}`}
-              disabled={busy || (m.id !== OFF && bloqueSansCompte)}
-              onClick={() => void choisirMode(m.id)}
-            >
-              {m.label}
-            </button>
-          );
-        })}
-      </div>
-      <div className="locaryn-srv-row" aria-live="polite">
-        <span
-          className={`locaryn-srv-dot${status?.running ? " is-on" : busy ? " is-busy" : ""}`}
-          aria-hidden
+        <ChoixReglage
+          label="Accès depuis vos appareils"
+          valeur={actif}
+          options={[
+            { value: OFF, label: "Désactivé" },
+            ...segments.map((m) => ({ value: m.id, label: m.label })),
+          ]}
+          disabled={busy || bloqueSansCompte}
+          onChange={(id) => void choisirMode(id)}
         />
-        <span className="locaryn-srv-who">{busy ? "Un instant…" : quiPeutSeConnecter}</span>
-      </div>
+      </LigneReglage>
 
-      {status?.blocker && !status.running && (status.accounts ?? 0) === 0 && (
-        <div className="locaryn-vp-warn" style={{ marginTop: 12 }}>
-          <p style={{ margin: "0 0 8px 0" }}>{status.blocker}</p>
-          <button
-            type="button"
-            className="locaryn-btn"
-            style={{ width: "auto", padding: "6px 14px", fontSize: 13 }}
-            onClick={() => {
-              setAutoStartAfterUser(true);
-              setShowAddUser(true);
-            }}
-          >
-            + Définir un identifiant administrateur
-          </button>
-        </div>
-      )}
-
-      {status?.blocker && !status.running && status.accounts > 0 && (
-        <p className="locaryn-vp-warn">{status.blocker}</p>
-      )}
-
-      {/* ── Modal de création d'identifiant ── */}
-      {showAddUser && (
-        <div
-          style={{
-            marginTop: 16,
-            padding: 16,
-            background: "var(--surface)",
-            border: "1px solid var(--accent)",
-            borderRadius: "var(--radius, 8px)",
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: 15, marginBottom: 6, color: "var(--text)" }}>
-            Définir un identifiant de connexion
-          </div>
-          <p className="locaryn-field-hint" style={{ marginBottom: 12 }}>
-            Pour se connecter depuis un autre appareil.
-          </p>
-
-          <form
-            onSubmit={handleCreateUser}
-            style={{ display: "flex", flexDirection: "column", gap: 10 }}
-          >
-            <div>
-              <label className="locaryn-field-label" style={{ fontSize: 12, marginBottom: 4 }}>
-                Nom d'utilisateur (Identifiant)
-              </label>
-              <input
-                type="text"
-                className="locaryn-input"
-                placeholder="ex: marie, admin..."
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoFocus
-                required
-              />
-            </div>
-
-            <div>
-              <label className="locaryn-field-label" style={{ fontSize: 12, marginBottom: 4 }}>
-                Mot de passe (8 caractères minimum)
-              </label>
-              <input
-                type="password"
-                className="locaryn-input"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-
-            <div>
-              <label className="locaryn-field-label" style={{ fontSize: 12, marginBottom: 4 }}>
-                Confirmer le mot de passe
-              </label>
-              <input
-                type="password"
-                className="locaryn-input"
-                placeholder="••••••••"
-                value={passwordConfirm}
-                onChange={(e) => setPasswordConfirm(e.target.value)}
-                required
-              />
-            </div>
-
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-              <label
-                style={{
-                  fontSize: 13,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  cursor: "pointer",
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={isAdmin || aucunAdmin}
-                  disabled={aucunAdmin}
-                  onChange={(e) => setIsAdmin(e.target.checked)}
-                />
-                <span>Droits administrateur</span>
-              </label>
-            </div>
-            <p className="locaryn-field-hint" style={{ margin: 0 }}>
-              {aucunAdmin
-                ? "Le premier compte est administrateur."
-                : "Un administrateur gère les comptes et les clés d'API."}
-            </p>
-
-            {userError && <div className="locaryn-vp-error">{userError}</div>}
-
-            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-              <button type="submit" className="locaryn-btn" disabled={userBusy} style={{ flex: 1 }}>
-                {userBusy
-                  ? "Création…"
-                  : autoStartAfterUser
-                    ? "Créer l'identifiant et démarrer le serveur"
-                    : "Créer l'identifiant"}
-              </button>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                disabled={userBusy}
-                onClick={() => {
-                  setShowAddUser(false);
-                  setAutoStartAfterUser(false);
-                }}
-              >
-                Annuler
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* ── Liste des identifiants existants ── */}
-      <div style={{ marginTop: 20 }}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 8,
-          }}
-        >
-          <div className="locaryn-field-label">Identifiants ({users.length})</div>
-          {!showAddUser && (
-            <button
-              type="button"
-              className="locaryn-btn-ghost"
-              style={{ fontSize: 12, padding: "4px 10px" }}
-              onClick={() => {
-                setUserError(null);
-                setAutoStartAfterUser(false);
-                setShowAddUser(true);
-              }}
-            >
-              + Nouvel identifiant
+      {blocked && !status?.running && (
+        <div className="lo-alerte">
+          {status?.blocker}
+          {manqueUnCompte && !showAddUser && (
+            <button type="button" className="lo-suite" onClick={() => demanderCompte(true)}>
+              Créer un identifiant administrateur
             </button>
           )}
         </div>
+      )}
+      {error && <div className="locaryn-vp-error">{error}</div>}
+      {/* Une seule adresse, celle du mode choisi. Hors du réseau local, elle
+          n'est écrite que dans le QR : une IP publique ne s'affiche pas. */}
+      {status?.running && choisi.id === SEGMENT_LOCAL.id && (
+        <Adresse url={status.url} onErreur={setError} />
+      )}
 
-        {users.length === 0 ? (
-          <p className="locaryn-field-hint">Aucun compte utilisateur configuré.</p>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            {users.map((u) => (
-              <div
-                key={u.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: 8,
-                  padding: "8px 12px",
-                  background: "var(--surface)",
-                  borderRadius: "var(--radius-sm, 6px)",
-                  border: "1px solid var(--border)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <span style={{ fontWeight: 600, color: "var(--text)" }}>{u.username}</span>
-                  {compteMachine?.id === u.id && (
-                    <span className="locaryn-user-machine-badge">Cette machine</span>
-                  )}
-                  <span
-                    style={{
-                      fontSize: 11,
-                      padding: "2px 6px",
-                      borderRadius: 10,
-                      background:
-                        u.role === "admin"
-                          ? "rgba(var(--accent-rgb), 0.2)"
-                          : "rgba(255, 255, 255, 0.1)",
-                      color: u.role === "admin" ? "var(--accent)" : "var(--text-muted)",
-                      fontWeight: 600,
-                    }}
-                  >
-                    {u.role === "admin" ? "Administrateur" : "Membre"}
-                  </span>
-                </div>
-                <div className="locaryn-user-row-actions">
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    disabled={u.disabled || compteMachine?.id === u.id || liaison !== null}
-                    aria-pressed={compteMachine?.id === u.id}
-                    title="L'application de ce PC utilise ce compte au lieu du profil local"
-                    onClick={() => void definirUtilisateur(u)}
-                  >
-                    {liaison === u.id
-                      ? "Liaison…"
-                      : compteMachine?.id === u.id
-                        ? "Utilisateur de cette machine"
-                        : "Définir comme utilisateur de cette machine"}
-                  </button>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    disabled={u.disabled || !qrPret}
-                    title={
-                      qrPret
-                        ? "Ouvre la session de ce compte sur un téléphone, sans mot de passe"
-                        : "Disponible dès que le code QR du mode choisi est affiché"
-                    }
-                    onClick={() => setQrCompte({ id: u.id, username: u.username })}
-                  >
-                    QR de connexion
-                  </button>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost locaryn-btn-danger"
-                    onClick={() => void handleDeleteUser(u.id, u.username)}
-                  >
-                    Supprimer
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+      <GroupeReglages
+        titre="Identifiants"
+        aide="Chacun ouvre sa session depuis un autre appareil."
+        action={
+          !showAddUser && (
+            <button
+              type="button"
+              className="locaryn-btn-ghost"
+              onClick={() => demanderCompte(false)}
+            >
+              Ajouter
+            </button>
+          )
+        }
+      >
+        {showAddUser && (
+          <NouvelIdentifiant
+            aucunAdmin={aucunAdmin}
+            demarre={autoStartAfterUser}
+            onCree={apresCreation}
+            onAnnuler={() => {
+              setShowAddUser(false);
+              setAutoStartAfterUser(false);
+            }}
+          />
         )}
-      </div>
+        {users.length === 0 && !showAddUser && <p className="lo-vide">Aucun identifiant.</p>}
+        {users.map((u) => (
+          <LigneIdentifiant
+            key={u.id}
+            compte={u}
+            ici={compteMachine?.id === u.id}
+            occupe={liaison !== null}
+            qrPret={qrPret}
+            onLier={() => void definirUtilisateur(u)}
+            onQr={() => setQrCompte({ id: u.id, username: u.username })}
+            onSupprimer={() => void handleDeleteUser(u.id, u.username)}
+          />
+        ))}
+      </GroupeReglages>
 
       {qrCompte && (
         <UserLoginQr
@@ -485,76 +255,197 @@ export function ServerSettings() {
           onClose={() => setQrCompte(null)}
         />
       )}
+      <Technique status={status} />
+    </>
+  );
+}
 
+function Adresse({ url, onErreur }: { url: string; onErreur: (message: string) => void }) {
+  const [copiee, setCopiee] = useState(false);
+  async function copier() {
+    try {
+      await ecrirePressePapiers(url);
+      setCopiee(true);
+      window.setTimeout(() => setCopiee(false), 1500);
+    } catch (e) {
+      onErreur(`Presse-papiers indisponible : ${String(e)}`);
+    }
+  }
+  return (
+    <LigneReglage nom="Adresse de connexion" aide={<span data-no-translate>{url}</span>}>
+      <button type="button" className="locaryn-btn-ghost" onClick={() => void copier()}>
+        {copiee ? "Copiée" : "Copier"}
+      </button>
+    </LigneReglage>
+  );
+}
+
+type IdentifiantProps = {
+  compte: ServerUserSummary;
+  /** L'application de cette machine utilise ce compte. */
+  ici: boolean;
+  occupe: boolean;
+  qrPret: boolean;
+  onLier: () => void;
+  onQr: () => void;
+  onSupprimer: () => void;
+};
+
+function LigneIdentifiant(props: IdentifiantProps) {
+  const { compte, ici, occupe, qrPret, onLier, onQr, onSupprimer } = props;
+  return (
+    <LigneReglage
+      nom={<span data-no-translate>{compte.username}</span>}
+      aide={compte.role === "admin" ? "Administrateur" : "Membre"}
+    >
+      {ici && <EtatPoint ton="actif">Cette machine</EtatPoint>}
+      <button
+        type="button"
+        className="locaryn-btn-ghost"
+        disabled={compte.disabled || !qrPret}
+        title={
+          qrPret
+            ? "Ouvre la session de ce compte sur un téléphone, sans mot de passe"
+            : "Disponible dès que le code QR du mode choisi est affiché"
+        }
+        onClick={onQr}
+      >
+        QR de connexion
+      </button>
+      <MenuActions
+        label={`Autres actions pour ${compte.username}`}
+        actions={[
+          {
+            icon: "laptop",
+            label: "Utiliser sur cette machine",
+            disabled: compte.disabled || ici || occupe,
+            onClick: onLier,
+          },
+          { icon: "trash", label: "Supprimer", danger: true, onClick: onSupprimer },
+        ]}
+      />
+    </LigneReglage>
+  );
+}
+
+function verifier(nom: string, motDePasse: string, confirmation: string): string | null {
+  if (!nom) return "Veuillez saisir un nom d'utilisateur.";
+  if (motDePasse.length < 8) return "Le mot de passe doit comporter au moins 8 caractères.";
+  return motDePasse === confirmation ? null : "Les mots de passe ne correspondent pas.";
+}
+
+type NouveauProps = {
+  aucunAdmin: boolean;
+  /** Le serveur attend ce compte pour démarrer. */
+  demarre: boolean;
+  onCree: (status: ServerStatus) => Promise<void>;
+  onAnnuler: () => void;
+};
+
+/** Le premier compte est forcément administrateur (un serveur en a besoin) ;
+ *  les suivants sont membres, sauf choix contraire. */
+function NouvelIdentifiant({ aucunAdmin, demarre, onCree, onAnnuler }: NouveauProps) {
+  const [nom, setNom] = useState("");
+  const [motDePasse, setMotDePasse] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [admin, setAdmin] = useState(aucunAdmin);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState(false);
+
+  async function creer(e: FormEvent) {
+    e.preventDefault();
+    const probleme = verifier(nom.trim(), motDePasse, confirmation);
+    setErreur(probleme);
+    if (probleme) return;
+    setOccupe(true);
+    try {
+      await onCree(await core.createServerUser(nom.trim(), motDePasse, admin || aucunAdmin));
+    } catch (err) {
+      setErreur(String(err));
+    } finally {
+      setOccupe(false);
+    }
+  }
+
+  return (
+    <form className="lo-formulaire" onSubmit={(e) => void creer(e)}>
+      <label>
+        Nom d'utilisateur
+        <input
+          className="locaryn-input"
+          value={nom}
+          autoComplete="username"
+          autoFocus
+          onChange={(e) => setNom(e.target.value)}
+        />
+      </label>
+      <label>
+        Mot de passe, 8 caractères au moins
+        <input
+          type="password"
+          className="locaryn-input"
+          value={motDePasse}
+          autoComplete="new-password"
+          onChange={(e) => setMotDePasse(e.target.value)}
+        />
+      </label>
+      <label>
+        Le même, une seconde fois
+        <input
+          type="password"
+          className="locaryn-input"
+          value={confirmation}
+          autoComplete="new-password"
+          onChange={(e) => setConfirmation(e.target.value)}
+        />
+      </label>
+      <label className="lo-case">
+        <input
+          type="checkbox"
+          checked={admin || aucunAdmin}
+          disabled={aucunAdmin}
+          onChange={(e) => setAdmin(e.target.checked)}
+        />
+        {aucunAdmin
+          ? "Administrateur : le premier compte l'est toujours"
+          : "Administrateur : gère les comptes et les clés d'API"}
+      </label>
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+      <button type="button" className="locaryn-btn-ghost" disabled={occupe} onClick={onAnnuler}>
+        Annuler
+      </button>
+      <button type="submit" className="locaryn-btn-primary" disabled={occupe}>
+        {occupe ? "Création…" : demarre ? "Créer et démarrer" : "Créer"}
+      </button>
+    </form>
+  );
+}
+
+/** Le technique, pour qui le cherche : rien ici ne sert à agir. */
+function Technique({ status }: { status: ServerStatus | null }) {
+  return (
+    <RepliReglages titre="Détails du service" aide="Port, écoute et empreinte du certificat.">
+      <LigneReglage nom="Port" compacte>
+        <span className="lo-valeur">{status?.port ?? "—"}</span>
+      </LigneReglage>
       {status?.running && (
-        <>
-          {/* Une seule adresse, celle du mode choisi. Hors du réseau local, elle
-              n'est écrite que dans le QR : une IP publique ne s'affiche pas. */}
-          {choisi.id === SEGMENT_LOCAL.id && (
-            <div className="locaryn-kv-list" style={{ marginTop: 20 }}>
-              <div className="locaryn-kv">
-                <span className="locaryn-kv-key">Adresse de connexion</span>
-                <span className="locaryn-kv-val locaryn-kv-mono">{status.url}</span>
-              </div>
-            </div>
-          )}
-
-          {choisi.id === SEGMENT_LOCAL.id && (
-            <div className="locaryn-field-actions" style={{ marginTop: 10 }}>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                onClick={async () => {
-                  try {
-                    await ecrirePressePapiers(status.url);
-                    setCopied(true);
-                    window.setTimeout(() => setCopied(false), 1500);
-                  } catch (e) {
-                    setError(`Presse-papiers indisponible : ${String(e)}`);
-                  }
-                }}
-              >
-                {copied ? "Adresse copiée" : "Copier l'adresse"}
-              </button>
-            </div>
-          )}
-        </>
+        <LigneReglage nom="Écoute" compacte>
+          <span className="lo-valeur">{status.bind}</span>
+        </LigneReglage>
       )}
-
-      {error && (
-        <div className="locaryn-vp-error" style={{ marginTop: 12 }}>
-          {error}
-        </div>
+      {status?.fingerprint && (
+        <LigneReglage
+          nom="Empreinte du certificat"
+          aide="Le téléphone la vérifie seul, avec le QR."
+          large
+        >
+          <span className="lo-valeur">{status.fingerprint}</span>
+        </LigneReglage>
       )}
-
-      {/* Le technique, pour qui le cherche : rien ici ne sert à agir. */}
-      <details className="locaryn-voir-plus">
-        <summary>Voir plus</summary>
-        <div className="locaryn-kv-list">
-          <div className="locaryn-kv">
-            <span className="locaryn-kv-key">Port</span>
-            <span className="locaryn-kv-val locaryn-kv-mono">{status?.port ?? "—"}</span>
-          </div>
-          {status?.running && (
-            <div className="locaryn-kv">
-              <span className="locaryn-kv-key">Écoute</span>
-              <span className="locaryn-kv-val locaryn-kv-mono">{status.bind}</span>
-            </div>
-          )}
-        </div>
-        {status?.fingerprint && (
-          <>
-            <p className="locaryn-field-hint">
-              Empreinte du certificat : le téléphone la vérifie seul, via le QR.
-            </p>
-            <div className="locaryn-srv-fingerprint">{status.fingerprint}</div>
-          </>
-        )}
-        <p className="locaryn-field-hint">
-          Fermer la fenêtre garde le service actif ; « Quitter Locaryn » dans la zone de
-          notification arrête les deux.
-        </p>
-      </details>
-    </div>
+      <p className="lo-regle-aide">
+        Fermer la fenêtre garde le service actif ; « Quitter Locaryn », près de l'horloge, arrête
+        les deux.
+      </p>
+    </RepliReglages>
   );
 }

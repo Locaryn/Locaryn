@@ -1,0 +1,264 @@
+/* Le Markdown d'une réponse : textes, listes, tableaux, code coloré. */
+/* ── Markdown ── */
+.locaryn-msg-md {
+  font-size: var(--text-md);
+  line-height: 1.65;
+  color: var(--text);
+}
+.locaryn-msg-md p {
+  margin: 0 0 var(--space-3);
+}
+.locaryn-msg-md p:last-child {
+  margin-bottom: 0;
+}
+.locaryn-msg-md .md-heading {
+  font-weight: 500;
+  font-size: var(--text-lg);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.locaryn-msg-md strong {
+  font-weight: 500;
+}
+.locaryn-msg-md em {
+  font-style: italic;
+}
+.locaryn-msg-md a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+}
+.locaryn-msg-md a:hover {
+  border-bottom-color: var(--accent);
+}
+.locaryn-msg-md ul,
+.locaryn-msg-md ol {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.locaryn-msg-md blockquote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-1) var(--space-4);
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-dim);
+}
+.locaryn-msg-md code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.locaryn-msg-md pre.md-code {
+  position: relative;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-4);
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.locaryn-msg-md pre.md-code code {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+}
+.locaryn-msg-md pre.md-code[data-lang]:not([data-enhanced])::before {
+  content: attr(data-lang);
+  position: absolute;
+  top: 7px;
+  right: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+/* Code block toolbar (Copy / Exec) inside assistant answers */
+pre.md-code {
+  position: relative;
+}
+.md-code-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: -8px -8px var(--space-1) 0;
+}
+.md-code-lang {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  margin-right: auto;
+}
+.md-code-btn {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.md-code-btn:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.md-code-run {
+  color: var(--accent-300);
+}
+
+/* ── Code coloré (réponses, aperçus Markdown, vue Source des fichiers) ── */
+:root {
+  --syn-kw: #c59cf0;
+  --syn-str: #9fd28a;
+  --syn-num: #e8b07a;
+  --syn-com: #6f7670;
+  --syn-fn: #7fb6ec;
+  --syn-type: #6fd1c6;
+  --syn-key: #85b8ea;
+  --syn-var: #e8a3a3;
+  --syn-tag: #e8907e;
+  --syn-attr: #e3c27a;
+  --syn-punct: #8b918c;
+}
+[data-theme="light"] {
+  --syn-kw: #8a3fc4;
+  --syn-str: #3f7f2a;
+  --syn-num: #b05a12;
+  --syn-com: #8a8f88;
+  --syn-fn: #2563b0;
+  --syn-type: #13807a;
+  --syn-key: #1f5f9e;
+  --syn-var: #b3423f;
+  --syn-tag: #b8432f;
+  --syn-attr: #946200;
+  --syn-punct: #7a7f79;
+}
+.tk-kw {
+  color: var(--syn-kw);
+}
+.tk-str {
+  color: var(--syn-str);
+}
+.tk-num {
+  color: var(--syn-num);
+}
+.tk-com {
+  color: var(--syn-com);
+  font-style: italic;
+}
+.tk-fn {
+  color: var(--syn-fn);
+}
+.tk-type {
+  color: var(--syn-type);
+}
+.tk-key {
+  color: var(--syn-key);
+}
+.tk-var {
+  color: var(--syn-var);
+}
+.tk-tag {
+  color: var(--syn-tag);
+}
+.tk-attr {
+  color: var(--syn-attr);
+}
+.tk-punct {
+  color: var(--syn-punct);
+}
+
+/* ── Markdown : titres, séparateurs, tableaux, tâches (chat + aperçus) ── */
+.locaryn-msg-md .md-h1,
+.lw-viewer-md .md-h1 {
+  font-size: var(--text-xl);
+}
+.locaryn-msg-md .md-h4,
+.lw-viewer-md .md-h4 {
+  font-size: var(--text-md);
+}
+.lw-viewer-md .md-heading {
+  font-weight: 500;
+  font-size: var(--text-lg);
+  margin: var(--space-4) 0 var(--space-2);
+}
+.locaryn-msg-md hr,
+.lw-viewer-md hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: var(--space-4) 0;
+}
+.locaryn-msg-md del,
+.lw-viewer-md del {
+  color: var(--text-dim);
+}
+.locaryn-msg-md li > ul,
+.locaryn-msg-md li > ol,
+.lw-viewer-md li > ul,
+.lw-viewer-md li > ol {
+  margin: 3px 0 0;
+}
+.locaryn-msg-md li > pre.md-code,
+.lw-viewer-md li > pre.md-code {
+  margin-top: var(--space-2);
+}
+.locaryn-msg-md ul.md-tasks,
+.lw-viewer-md ul.md-tasks {
+  list-style: none;
+  padding-left: var(--space-2);
+}
+.md-task {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.md-check {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 4px;
+  transform: translateY(2px);
+}
+.md-task-done > .md-check {
+  background: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--surface);
+}
+.md-task-done {
+  color: var(--text-dim);
+}
+.md-table {
+  margin: 0 0 var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.md-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.md-table th,
+.md-table td {
+  padding: 6px 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.md-table th {
+  font-weight: 500;
+  background: var(--surface-2);
+}
+.md-table tr:last-child td {
+  border-bottom: none;
+}

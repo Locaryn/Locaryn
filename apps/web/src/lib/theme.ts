@@ -39,9 +39,16 @@ export function lireTheme(): ReglageTheme {
   return DEFAUT;
 }
 
+/** La barre du navigateur, ou du téléphone, prend le fond de la page. */
+function teinterLeNavigateur(): void {
+  const fond = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", fond);
+}
+
 /** Pose le thème sur les jetons CSS partagés, et le garde dans le navigateur. */
 export function appliquerTheme(reglage: ReglageTheme, anime = false): void {
   applyTheme(reglage.mode, reglage.hex, anime);
+  teinterLeNavigateur();
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(reglage));
   } catch (err) {

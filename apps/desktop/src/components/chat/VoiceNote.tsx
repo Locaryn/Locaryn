@@ -1,4 +1,4 @@
-import { Icon, LoMorph } from "@locaryn/ui-core";
+import { Icon, LoProgress } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
@@ -47,7 +47,7 @@ export function VoiceNote({ url, status, error, onSave }: Props) {
         </span>
         <div className="locaryn-voice-note-title">
           <strong>Note vocale</strong>
-          <span>
+          <span className={status === "loading" ? "lo-lum" : undefined}>
             {status === "loading"
               ? "Préparation de l'écoute…"
               : status === "error"
@@ -87,10 +87,7 @@ export function VoiceNote({ url, status, error, onSave }: Props) {
       ) : status === "error" ? (
         <p className="locaryn-voice-note-error">{error ?? "Impossible de charger cette note."}</p>
       ) : (
-        <div className="locaryn-voice-note-loading" aria-live="polite">
-          <LoMorph width={72} />
-          <span>La note arrive…</span>
-        </div>
+        <LoProgress value={null} label="Préparation de l'écoute…" />
       )}
     </div>
   );

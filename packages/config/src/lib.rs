@@ -8,10 +8,12 @@
 //! the MVP. V1.1 switches to `toml`.
 
 pub mod api_fournisseur;
+pub mod donnees;
 pub mod git;
 pub mod lien_connexion;
 pub mod mtls;
 pub mod provision;
+pub mod reseau;
 
 use locaryn_shared_types::{ConnectionMode, TrustLevel};
 use serde::{Deserialize, Serialize};

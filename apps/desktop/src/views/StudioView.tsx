@@ -1,15 +1,14 @@
-import { Icon, type IconName, isIconName } from "@locaryn/ui-core";
+import { type IconName, isIconName } from "@locaryn/ui-core";
 import { useEffect, useMemo, useState } from "react";
 import { DynamicPluginWidget } from "../components/extensions/DynamicPluginWidget";
 import {
   type ResolvedSlotContribution,
   getSlotContributions,
 } from "../components/extensions/SlotRegistry";
+import { ChoixReglage } from "../components/reglages/Reglage";
 import type { InstalledExtension } from "../lib/core";
 
 type Props = {
-  installedModels?: string[];
-  onCloseAudioGen?: () => void;
   extensions?: InstalledExtension[];
 };
 
@@ -55,11 +54,9 @@ export function StudioView({ extensions = [] }: Props) {
 
   function placeholder(title: string, description: string) {
     return (
-      <div className="locaryn-card" style={{ padding: 40, textAlign: "center" }}>
-        <h3 style={{ marginBottom: 12 }}>{title}</h3>
-        <p className="locaryn-field-hint" style={{ maxWidth: 520, margin: "0 auto" }}>
-          {description}
-        </p>
+      <div className="lo-vide">
+        <strong>{title}</strong>
+        <p>{description}</p>
       </div>
     );
   }
@@ -67,10 +64,7 @@ export function StudioView({ extensions = [] }: Props) {
   function renderContent() {
     const tab = tabs.find((candidate) => candidate.id === active);
     if (!tab) {
-      return placeholder(
-        "Module introuvable",
-        "Veuillez sélectionner un module dans la liste ci-dessus.",
-      );
+      return placeholder("Module introuvable", "Choisissez un module dans la liste ci-dessus.");
     }
 
     const providesCustomElement =
@@ -95,21 +89,12 @@ export function StudioView({ extensions = [] }: Props) {
   if (tabs.length === 0) {
     return (
       <div className="locaryn-view-container">
-        <div className="locaryn-view-header">
-          <h2>Studio</h2>
-          <p className="locaryn-view-desc">
-            Installez une extension officielle ou communautaire pour ajouter un module au Studio.
-          </p>
-        </div>
-        <div
-          className="locaryn-card"
-          style={{ padding: 48, textAlign: "center", maxWidth: 540, margin: "40px auto" }}
-        >
-          <Icon name="studio" size={40} />
-          <h3 style={{ margin: "16px 0 8px" }}>Aucun module de Studio actif</h3>
-          <p className="locaryn-field-hint">
-            Les extensions (Image, Musique, Vidéo, 3D, Voix, etc.) contribuent dynamiquement leurs
-            propres onglets et interfaces.
+        <div className="lo-page">
+          <header className="lo-page-tete">
+            <h2>Studio</h2>
+          </header>
+          <p className="lo-vide">
+            Rien ici pour l'instant. Chaque extension de création installée y ajoute son atelier.
           </p>
         </div>
       </div>
@@ -118,55 +103,20 @@ export function StudioView({ extensions = [] }: Props) {
 
   // Un seul module : il s'ouvre directement, sous son propre nom. Une rangée
   // d'onglets à une seule entrée n'offre aucun choix et repousse l'outil.
-  if (tabs.length === 1) {
-    const only = tabs[0];
-    return (
-      <div className="locaryn-view-container">
-        <div className="locaryn-view-header" style={{ flexShrink: 0 }}>
-          <h2 style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <Icon name={only.icon} size={20} />
-            {only.label}
-          </h2>
-        </div>
-        {renderContent()}
-      </div>
-    );
-  }
-
+  const seul = tabs.length === 1;
   return (
     <div className="locaryn-view-container">
-      <div className="locaryn-view-header" style={{ flexShrink: 0 }}>
-        <h2>Studio</h2>
-        <p className="locaryn-view-desc">
-          Les extensions actives ajoutent leurs propres outils et interfaces multimodales.
-        </p>
-      </div>
-      <div
-        className="locaryn-studio-tabs"
-        style={{
-          display: "flex",
-          gap: 6,
-          overflowX: "auto",
-          paddingBottom: 8,
-          marginBottom: 16,
-          flexShrink: 0,
-        }}
-      >
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            className={`locaryn-chip${active === tab.id ? " locaryn-chip-on" : ""}`}
-            onClick={() => setActive(tab.id)}
-            style={{ whiteSpace: "nowrap", fontSize: 12 }}
-          >
-            <span style={{ marginRight: 4, display: "inline-flex" }}>
-              <Icon name={tab.icon} size={15} />
-            </span>
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <header className="lo-page-tete">
+        <h2>{seul ? tabs[0].label : "Studio"}</h2>
+        {!seul && (
+          <ChoixReglage
+            label="Studio"
+            valeur={active}
+            options={tabs.map((t) => ({ value: t.id, label: t.label, icon: t.icon }))}
+            onChange={setActive}
+          />
+        )}
+      </header>
       {renderContent()}
     </div>
   );

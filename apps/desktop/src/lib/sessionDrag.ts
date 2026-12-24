@@ -53,7 +53,7 @@ export function suivreAppui(
     window.removeEventListener("pointermove", bouger);
     window.removeEventListener("pointerup", lacher);
     window.removeEventListener("pointercancel", annuler);
-    window.removeEventListener("keydown", echap);
+    document.removeEventListener("keydown", echap);
     if (!parti) return;
     document.documentElement.classList.remove("locaryn-session-dragging");
     // Le clic qui suit le lâcher ne doit pas ouvrir la conversation déplacée.
@@ -69,13 +69,14 @@ export function suivreAppui(
   // Échap rend la conversation à sa place, comme un lâcher dans le vide.
   const echap = (ev: KeyboardEvent) => {
     if (ev.key !== "Escape" || !parti) return;
+    ev.preventDefault();
     finir(new PointerEvent("pointercancel"), true);
   };
 
   window.addEventListener("pointermove", bouger);
   window.addEventListener("pointerup", lacher);
   window.addEventListener("pointercancel", annuler);
-  window.addEventListener("keydown", echap);
+  document.addEventListener("keydown", echap);
 }
 
 /** Vrai une fois, juste après un glisser : le clic qui le termine est avalé. */

@@ -1,4 +1,4 @@
-import { Icon, highlightCode, languageFromPath } from "@locaryn/ui-core";
+import { LoProgress, highlightCode, languageFromPath } from "@locaryn/ui-core";
 import { useEffect, useRef } from "react";
 
 export type Brouillon = {
@@ -15,7 +15,7 @@ function taille(n: number): string {
 }
 
 /**
- * Un appel d'outil pendant qu'il s'écrit : « Écriture de index.html… », la
+ * Un appel d'outil pendant qu'il s'écrit : « Rédige index.html », la
  * taille déjà produite et la fin du contenu, en direct. Sans elle, un fichier
  * de plusieurs milliers de jetons laissait la réponse figée des minutes.
  */
@@ -27,26 +27,29 @@ export function ToolDraft({ brouillon }: { brouillon: Brouillon }) {
     if (el) el.scrollTop = el.scrollHeight;
   }, [brouillon.tail]);
 
-  const nom = brouillon.path?.split(/[\/]/).pop();
-  const titre = nom ? `Écriture de ${nom}` : `Préparation de ${brouillon.tool}`;
+  const nom = brouillon.path?.split(/[\\/]/).pop();
   return (
-    <div className="locaryn-tool-draft" aria-live="polite">
-      <div className="locaryn-tool-draft-head">
-        <span className="locaryn-tool-draft-pulse" aria-hidden="true" />
-        <Icon name={nom ? "file-text" : "wrench"} size={13} />
-        <span className="locaryn-tool-draft-titre">{titre}…</span>
-        <span className="locaryn-tool-draft-taille">{taille(brouillon.chars)}</span>
+    <div className="locaryn-outils">
+      <div className="locaryn-outil" aria-live="polite">
+        <div className="locaryn-outil-ligne">
+          <span className="locaryn-outil-verbe lo-lum">{nom ? "Rédige" : "Prépare"}</span>
+          <span className="locaryn-outil-cible" data-no-translate>
+            {nom ?? brouillon.tool}
+          </span>
+          <span className="locaryn-outil-resultat">{taille(brouillon.chars)}</span>
+        </div>
+        <LoProgress value={null} />
+        {brouillon.tail && (
+          <pre
+            ref={codeRef}
+            className="locaryn-tool-draft-code"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: highlightCode échappe chaque morceau avant de l'envelopper
+            dangerouslySetInnerHTML={{
+              __html: highlightCode(brouillon.tail, languageFromPath(brouillon.path ?? "")),
+            }}
+          />
+        )}
       </div>
-      {brouillon.tail && (
-        <pre
-          ref={codeRef}
-          className="locaryn-tool-draft-code"
-          // biome-ignore lint/security/noDangerouslySetInnerHtml: highlightCode échappe chaque morceau avant de l'envelopper
-          dangerouslySetInnerHTML={{
-            __html: highlightCode(brouillon.tail, languageFromPath(brouillon.path ?? "")),
-          }}
-        />
-      )}
     </div>
   );
 }

@@ -9,6 +9,8 @@
 #   bash scripts/banc/lancer.sh            # profil gardé d'un essai à l'autre
 #   NEUF=1 bash scripts/banc/lancer.sh     # profil vierge, « comme un PC neuf »
 #   MODELES="D:/…/models" bash scripts/banc/lancer.sh   # voir de vrais modèles
+#   ARGUMENTS_WEBVIEW="--use-fake-device-for-media-stream --use-fake-ui-for-media-stream" \
+#     bash scripts/banc/lancer.sh        # micro factice de Chromium
 #   bash scripts/banc/lancer.sh arreter
 #
 # Windows seulement (WebView2). La compilation se fait avant :
@@ -71,7 +73,7 @@ export WEBVIEW2_USER_DATA_FOLDER
 WEBVIEW2_USER_DATA_FOLDER="$(cygpath -w "$BANC/webview")"
 # Hors de l'écran, Chromium tient la fenêtre pour masquée et cesse de la
 # dessiner : les captures attendaient une image qui ne venait jamais.
-export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$PORT --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
+export WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS="--remote-debugging-port=$PORT --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows --disable-renderer-backgrounding ${ARGUMENTS_WEBVIEW:-}"
 export RUST_LOG="${RUST_LOG:-info,locaryn=debug}"
 if [ -n "${MODELES:-}" ]; then
   export LOCARYN_MODELS_DIR="$MODELES"

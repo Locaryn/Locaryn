@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type ContextStatus, core } from "../lib/core";
+import { keepIfEqual } from "../lib/stableState";
 
 /** Les événements après lesquels la fenêtre de contexte a pu changer. */
 const EVENTS = [
@@ -29,7 +30,9 @@ export function useContextStatus(): {
 
   const refresh = useCallback(async () => {
     try {
-      setStatus(await core.contextStatus());
+      const lu = await core.contextStatus();
+      // Inchangé le plus souvent : l'écran n'a alors rien à redessiner.
+      setStatus((prev) => keepIfEqual(prev, lu));
     } catch (e) {
       console.warn("contexte illisible :", e);
     }

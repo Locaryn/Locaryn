@@ -46,16 +46,8 @@ export interface AppTask {
   attempt?: number;
 
   // ── Sous-agents only ─────────────────────────────────────────────────────
-  /** La conversation qui l'a lancé. */
+  /** La conversation qui les a lancés ; leur travail est dans `equipesAgents`. */
   parent?: string;
-  /** Le modèle qui le fait tourner, tel qu'affiché. */
-  model?: string;
-  /** Son fil : ce qu'il écrit, au fur et à mesure. */
-  transcript?: string;
-  /** Les outils qu'il a appelés, dans l'ordre. */
-  tools?: string[];
-  /** Le temps qui lui est accordé, en secondes. */
-  limiteS?: number;
 }
 
 /**

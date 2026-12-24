@@ -1,13 +1,24 @@
 // Le suivi des sous-agents côté interface.
 //
 // Le service émet `sous-agent` à chaque étape (début, jetons, outils, demande
-// d'accord, fin). Ce module tient le centre de tâches à jour — c'est ce que
-// montre l'onglet « Tâches » — et relaie deux moments à la conversation qui a
-// délégué : une demande d'accord à afficher, et le compte rendu final à lui
-// rendre.
+// d'accord, fin). Ce module en remplit le fil de chaque agent
+// (`equipesAgents.ts`), résume l'équipe au centre de tâches, et relaie deux
+// moments à la conversation qui a délégué : une demande d'accord à afficher, et
+// le compte rendu final à lui rendre.
 
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "./core";
+import {
+  type Equipe,
+  agentConnu,
+  ajouterAgent,
+  ajouterAuFil,
+  attendreAccord,
+  equipesDe,
+  terminerAgent,
+  tousLesAgents,
+} from "./equipesAgents";
+import { echecJournalise } from "./messages";
 import { taskCenter } from "./taskCenter";
 
 /** Ce que le service émet (voir `sous_agents.rs`). */
@@ -19,6 +30,10 @@ export interface EvenementSousAgent {
   phase: "debut" | "jeton" | "outil" | "accord" | "fin" | "echec";
   texte: string;
   accord?: Record<string, unknown>;
+  /** Phase `outil` : ce que vise l'appel (chemin, commande…). */
+  detail?: string;
+  /** L'étape du travail, quand la conversation l'a nommée. */
+  etape?: string;
   /** Le temps accordé, en secondes (0 : inconnu). */
   limite_s?: number;
 }
@@ -36,65 +51,114 @@ export interface SousAgentFini {
   texte: string;
 }
 
-/** Ce qu'un fil garde au plus, en caractères : la fin suffit à suivre. */
-const FIL_MAX = 20_000;
-
+/** La tâche qui résume l'équipe en cours, par conversation. */
 const taches = new Map<string, string>();
+/** Le début du compte rendu d'un agent que le temps accordé a coupé. */
+const TEMPS_ECOULE = "Temps écoulé";
 let installe = false;
 
 /** Brancher l'écoute une fois, au démarrage de l'application. */
 export function suivreSousAgents(): void {
-  if (installe || !isTauri) return;
+  if (installe) return;
   installe = true;
-  void listen<EvenementSousAgent>("sous-agent", (e) => recevoir(e.payload));
+  if (!isTauri) {
+    void import("./demoSousAgents").then((m) => m.installerDemoSousAgents(recevoir));
+    return;
+  }
+  listen<EvenementSousAgent>("sous-agent", (e) => recevoir(e.payload)).catch(
+    echecJournalise("Sous-agents : écoute impossible"),
+  );
+}
+
+/** Le libellé de la tâche : le nom de l'agent, ou combien ils sont. */
+function libelle(equipe: Equipe): string {
+  return equipe.agents.length === 1 ? equipe.agents[0].nom : `${equipe.agents.length} sous-agents`;
+}
+
+/**
+ * Tenir le centre de tâches à jour : une seule entrée pour toute l'équipe. Une
+ * par agent envoyait autant de bannières qu'il y avait d'agents, et les
+ * premiers sortaient de la pile avant d'avoir fini.
+ */
+function resumer(parent: string): void {
+  const equipe = equipesDe(tousLesAgents(), parent).at(-1);
+  if (!equipe) return;
+  const total = equipe.agents.length;
+  const patch = {
+    label: libelle(equipe),
+    detail: total > 1 ? `${equipe.termines} sur ${total}` : equipe.agents[0].modele,
+    progress: total > 1 ? Math.round((equipe.termines / total) * 100) : undefined,
+    parent,
+  };
+  let tache = taches.get(parent);
+  if (!tache) {
+    tache = taskCenter.add({ type: "subagent", label: patch.label, detail: patch.detail });
+    taches.set(parent, tache);
+  }
+  taskCenter.update(tache, patch);
+  if (equipe.actifs.length > 0) return;
+  taches.delete(parent);
+  if (equipe.echecs < total) taskCenter.done(tache);
+  else taskCenter.fail(tache, raisonDeLEchec(equipe));
+}
+
+function raisonDeLEchec(equipe: Equipe): string {
+  const derniere = equipe.agents.at(-1)?.fil.at(-1);
+  return derniere && derniere.genre !== "outil" ? derniere.texte : "Aucun sous-agent n'a abouti";
+}
+
+/** Ranger la fin d'un agent dans son fil, puis la rendre à sa conversation. */
+function conclure(ev: EvenementSousAgent, ok: boolean): void {
+  const dernier = agentConnu(ev.id)?.fil.at(-1);
+  if (!ok) ajouterAuFil(ev.id, { genre: "erreur", texte: ev.texte });
+  // Le compte rendu reprend ce que l'agent vient d'écrire : seul un fil fini
+  // sur un outil en a besoin.
+  else if (dernier?.genre !== "texte") ajouterAuFil(ev.id, { genre: "resultat", texte: ev.texte });
+  else if (ev.texte.startsWith(TEMPS_ECOULE))
+    ajouterAuFil(ev.id, { genre: "note", texte: ev.texte.split("\n")[0] });
+  terminerAgent(ev.id, ok);
+  resumer(ev.parent);
+  const detail: SousAgentFini = {
+    parent: ev.parent,
+    id: ev.id,
+    nom: ev.nom,
+    ok,
+    texte: ev.texte,
+  };
+  window.dispatchEvent(new CustomEvent(SOUS_AGENT_FINI, { detail }));
 }
 
 function recevoir(ev: EvenementSousAgent): void {
-  let tache = taches.get(ev.id);
-  if (!tache) {
-    tache = taskCenter.add({ type: "subagent", label: ev.nom, detail: ev.modele });
-    taches.set(ev.id, tache);
-    taskCenter.update(tache, { parent: ev.parent, model: ev.modele, transcript: "", tools: [] });
+  if (!agentConnu(ev.id)) {
+    ajouterAgent({
+      id: ev.id,
+      parent: ev.parent,
+      nom: ev.nom,
+      modele: ev.modele,
+      etape: ev.etape ?? null,
+      limiteS: ev.limite_s || null,
+    });
+    resumer(ev.parent);
   }
-  const t = taskCenter.snapshot().find((x) => x.id === tache);
   switch (ev.phase) {
     case "debut":
-      taskCenter.update(tache, {
-        transcript: `Tâche : ${ev.texte}\n\n`,
-        limiteS: ev.limite_s || undefined,
-      });
+      ajouterAuFil(ev.id, { genre: "demande", texte: ev.texte });
       break;
     case "jeton":
-      taskCenter.update(tache, {
-        transcript: `${t?.transcript ?? ""}${ev.texte}`.slice(-FIL_MAX),
-      });
+      ajouterAuFil(ev.id, { genre: "texte", texte: ev.texte });
       break;
     case "outil":
-      taskCenter.update(tache, {
-        tools: [...(t?.tools ?? []), ev.texte],
-        detail: `${ev.modele} · ${ev.texte}`,
-      });
+      ajouterAuFil(ev.id, { genre: "outil", outil: ev.texte, cible: ev.detail });
       break;
     case "accord":
+      attendreAccord(ev.id);
       window.dispatchEvent(
         new CustomEvent(SOUS_AGENT_ACCORD, { detail: { parent: ev.parent, accord: ev.accord } }),
       );
       break;
     case "fin":
-    case "echec": {
-      const ok = ev.phase === "fin";
-      if (ok) taskCenter.done(tache, { detail: ev.modele });
-      else taskCenter.fail(tache, ev.texte);
-      taches.delete(ev.id);
-      const detail: SousAgentFini = {
-        parent: ev.parent,
-        id: ev.id,
-        nom: ev.nom,
-        ok,
-        texte: ev.texte,
-      };
-      window.dispatchEvent(new CustomEvent(SOUS_AGENT_FINI, { detail }));
+    case "echec":
+      conclure(ev, ev.phase === "fin");
       break;
-    }
   }
 }

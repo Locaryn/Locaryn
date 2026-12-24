@@ -172,13 +172,14 @@ function setLang(l: Langue) {
   for (const fn of listeners) fn();
 }
 
+// La page se dit dans sa langue, français compris : les lecteurs d'écran et
+// l'écriture des dates s'y fient.
+if (typeof document !== "undefined") document.documentElement.lang = current;
+
 // La langue gardée d'une session précédente s'applique dès que l'interface
 // existe.
 if (typeof document !== "undefined" && current !== "fr") {
-  const lancer = () => {
-    document.documentElement.lang = current;
-    appliquerLangue(current);
-  };
+  const lancer = () => appliquerLangue(current);
   if (document.body) lancer();
   else document.addEventListener("DOMContentLoaded", lancer, { once: true });
 }

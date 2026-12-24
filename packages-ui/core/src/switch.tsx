@@ -85,12 +85,10 @@ export function LoSwitch({ checked, onChange, disabled, label, labelledBy }: LoS
       onPointerCancel={() => {
         gesture.current = null;
       }}
-      // Le clavier n'a pas de trajet : Espace et Entrée basculent, point.
-      onKeyDown={(e) => {
-        if (e.key === " " || e.key === "Enter") {
-          e.preventDefault();
-          if (!disabled) onChange(!checked);
-        }
+      // Espace, Entrée et les lecteurs d'écran envoient un clic sans trajet
+      // (`detail` à 0) ; celui de la souris a déjà basculé au relâchement.
+      onClick={(e) => {
+        if (e.detail === 0) onChange(!checked);
       }}
     >
       <span className="lo-switch-thumb" />

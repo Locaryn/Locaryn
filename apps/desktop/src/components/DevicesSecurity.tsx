@@ -9,9 +9,11 @@ import {
   type MachineAccount,
   core,
 } from "../lib/core";
+import { langueDesDates } from "../lib/dates";
 import { confirmer } from "../lib/dialog";
 import { useModeAcces } from "../lib/modeAcces";
 import { UserLoginQr } from "./UserLoginQr";
+import { GroupeReglages, LigneReglage, Precision, RepliReglages } from "./reglages/Reglage";
 
 const CLIENTS: Record<DeviceClient, { icon: IconName; label: string }> = {
   mobile: { icon: "device-mobile", label: "Application mobile" },
@@ -33,7 +35,7 @@ function horodatage(iso: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("fr-FR", {
+  return d.toLocaleString(langueDesDates(), {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -56,11 +58,11 @@ type Props = { account: MachineAccount };
  */
 export function DevicesSecurity({ account }: Props) {
   return (
-    <div className="locaryn-devsec">
-      <PasswordCard />
+    <>
       <LoginQrCard account={account} />
+      <PasswordCard />
       <DevicesCard />
-    </div>
+    </>
   );
 }
 
@@ -93,38 +95,30 @@ function PasswordCard() {
   }
 
   return (
-    <form className="locaryn-card locaryn-devsec-card" onSubmit={(e) => void envoyer(e)}>
-      <h3>
-        <Icon name="lock" size={16} /> Mot de passe
-      </h3>
-      <p className="locaryn-field-hint">
-        Les appareils déjà connectés le restent : déconnectez-les plus bas si besoin.
-      </p>
-      <div className="locaryn-devsec-fields">
+    <RepliReglages
+      titre="Mot de passe"
+      aide={fait ? "Mot de passe changé." : "Les appareils déjà connectés le restent."}
+    >
+      <form className="lo-formulaire" onSubmit={(e) => void envoyer(e)}>
         <PasswordField
-          id="devsec-actuel"
           label="Mot de passe actuel"
           value={actuel}
           onChange={setActuel}
           autoComplete="current-password"
         />
         <PasswordField
-          id="devsec-nouveau"
           label="Nouveau mot de passe"
           value={nouveau}
           onChange={setNouveau}
           autoComplete="new-password"
         />
         <PasswordField
-          id="devsec-confirmation"
           label="Confirmer"
           value={confirmation}
           onChange={setConfirmation}
           autoComplete="new-password"
         />
-      </div>
-      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
-      <div className="locaryn-field-actions">
+        {erreur && <div className="locaryn-vp-error">{erreur}</div>}
         <button
           type="submit"
           className="locaryn-btn-primary"
@@ -132,35 +126,30 @@ function PasswordCard() {
         >
           {busy ? "Modification…" : "Changer le mot de passe"}
         </button>
-        {fait && <span className="locaryn-account-saved">Mot de passe changé</span>}
-      </div>
-    </form>
+      </form>
+    </RepliReglages>
   );
 }
 
 type PasswordFieldProps = {
-  id: string;
   label: string;
   value: string;
   onChange: (v: string) => void;
   autoComplete: string;
 };
 
-function PasswordField({ id, label, value, onChange, autoComplete }: PasswordFieldProps) {
+function PasswordField({ label, value, onChange, autoComplete }: PasswordFieldProps) {
   return (
-    <div className="locaryn-field">
-      <label className="locaryn-field-label" htmlFor={id}>
-        {label}
-      </label>
+    <label>
+      {label}
       <input
-        id={id}
         type="password"
         className="locaryn-input"
         value={value}
         autoComplete={autoComplete}
         onChange={(e) => onChange(e.target.value)}
       />
-    </div>
+    </label>
   );
 }
 
@@ -183,25 +172,24 @@ function LoginQrCard({ account }: Props) {
   const pret = enMarche === true && (segment === "local" || transport !== null);
 
   return (
-    <div className="locaryn-card locaryn-devsec-card">
-      <h3>
-        <Icon name="qr-code" size={16} /> Connecter un appareil
-      </h3>
-      <p className="locaryn-field-hint">
-        {pret
-          ? "Scannez ce QR depuis l'application mobile : la session de ce compte s'ouvre sans mot de passe."
-          : "Démarrez le serveur dans « Serveur & fonctions » pour afficher le QR de connexion."}
-      </p>
-      <div className="locaryn-field-actions">
+    <>
+      <LigneReglage
+        nom="Connecter un appareil"
+        aide={
+          pret
+            ? "Un code à scanner depuis l'application mobile : la session s'ouvre sans mot de passe."
+            : "Ouvrez d'abord l'accès dans la rubrique Serveur."
+        }
+      >
         <button
           type="button"
           className="locaryn-btn-ghost"
           disabled={!pret}
           onClick={() => setOuvert(true)}
         >
-          Afficher le QR de connexion
+          Afficher le code
         </button>
-      </div>
+      </LigneReglage>
       {ouvert && (
         <UserLoginQr
           userId={account.id}
@@ -210,7 +198,7 @@ function LoginQrCard({ account }: Props) {
           onClose={() => setOuvert(false)}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -245,34 +233,28 @@ function DevicesCard() {
   const actifs = rapport?.devices.filter((d) => !estFerme(d)) ?? [];
   const fermes = rapport?.devices.filter(estFerme) ?? [];
   return (
-    <div className="locaryn-card locaryn-devsec-card">
-      <div className="locaryn-devsec-head">
-        <h3>
-          <Icon name="devices" size={16} /> Appareils connectés
-        </h3>
+    <GroupeReglages
+      titre="Appareils connectés"
+      action={
         <button type="button" className="locaryn-btn-ghost" onClick={() => void charger()}>
           Actualiser
         </button>
-      </div>
+      }
+    >
       {erreur && <div className="locaryn-vp-error">{erreur}</div>}
-      {!rapport && !erreur && <p className="locaryn-field-hint">Chargement…</p>}
+      {!rapport && !erreur && <p className="lo-vide">Chargement…</p>}
       {rapport && actifs.length === 0 && (
-        <p className="locaryn-field-hint">Aucun appareil n'est connecté à ce compte.</p>
+        <p className="lo-vide">Aucun appareil n'est connecté à ce compte.</p>
       )}
-      <ul className="locaryn-devsec-list">
-        {actifs.map((d) => (
-          <DeviceRow key={d.token_id} device={d} onRevoke={() => void deconnecter(d)} />
-        ))}
-      </ul>
+      {actifs.map((d) => (
+        <DeviceRow key={d.token_id} device={d} onRevoke={() => void deconnecter(d)} />
+      ))}
       {fermes.length > 0 && (
-        <details className="locaryn-devsec-closed">
-          <summary>Sessions terminées ({fermes.length})</summary>
-          <ul className="locaryn-devsec-list">
-            {fermes.map((d) => (
-              <DeviceRow key={d.token_id} device={d} />
-            ))}
-          </ul>
-        </details>
+        <RepliReglages titre="Sessions terminées" aide={`${fermes.length} appareils déconnectés`}>
+          {fermes.map((d) => (
+            <DeviceRow key={d.token_id} device={d} />
+          ))}
+        </RepliReglages>
       )}
       {rapport && (
         <GeolocationNote
@@ -281,7 +263,7 @@ function DevicesCard() {
           onInstalled={charger}
         />
       )}
-    </div>
+    </GroupeReglages>
   );
 }
 
@@ -296,41 +278,38 @@ function DeviceRow({ device, onRevoke }: DeviceRowProps) {
   const client = CLIENTS[device.client] ?? CLIENTS.app;
   const derniere = device.history[0];
   const lieu = [derniere?.ip, derniere?.location].filter(Boolean).join(" · ");
+  const nom = device.label ?? client.label;
   return (
-    <li className="locaryn-devsec-device">
-      <div className="locaryn-devsec-device-main">
-        <span className="locaryn-devsec-icon" title={client.label}>
-          <Icon name={client.icon} size={18} />
-        </span>
-        <div className="locaryn-devsec-device-text">
-          <strong>
-            {device.label ?? client.label}
-            {device.current && <span className="locaryn-devsec-tag">Cet appareil</span>}
-            {estFerme(device) && <span className="locaryn-devsec-tag">Déconnecté</span>}
-          </strong>
-          <span>
-            {client.label} · dernière activité le{" "}
-            {horodatage(device.last_used_at ?? device.created_at)}
-          </span>
-          {lieu && <span>{lieu}</span>}
-        </div>
-        {onRevoke && (
-          <button type="button" className="locaryn-btn-ghost locaryn-btn-danger" onClick={onRevoke}>
-            Déconnecter
-          </button>
-        )}
-      </div>
-      {device.history.length > 0 && (
-        <details className="locaryn-devsec-history">
-          <summary>Historique des connexions ({device.history.length})</summary>
-          <ol>
-            {device.history.map((c) => (
-              <ConnectionLine key={`${c.at}-${c.ip ?? ""}-${c.method}`} connection={c} />
-            ))}
-          </ol>
-        </details>
+    <LigneReglage
+      nom={device.current ? `${nom} (cet appareil)` : nom}
+      avant={<Icon name={client.icon} size={20} />}
+      aide={
+        <>
+          {`${client.label} · ${horodatage(device.last_used_at ?? device.created_at)}`}
+          {lieu && (
+            <>
+              <br />
+              <span data-no-translate>{lieu}</span>
+            </>
+          )}
+          {device.history.length > 0 && (
+            <Precision titre={`Historique (${device.history.length})`}>
+              <ul className="lo-historique">
+                {device.history.map((c) => (
+                  <ConnectionLine key={`${c.at}-${c.ip ?? ""}-${c.method}`} connection={c} />
+                ))}
+              </ul>
+            </Precision>
+          )}
+        </>
+      }
+    >
+      {onRevoke && (
+        <button type="button" className="locaryn-btn-ghost" onClick={onRevoke}>
+          Déconnecter
+        </button>
       )}
-    </li>
+    </LigneReglage>
   );
 }
 
@@ -338,13 +317,8 @@ function ConnectionLine({ connection: c }: { connection: DeviceConnection }) {
   const client = CLIENTS[c.client] ?? CLIENTS.app;
   return (
     <li>
-      <span className="locaryn-devsec-icon locaryn-devsec-icon-small" title={client.label}>
-        <Icon name={client.icon} size={14} />
-      </span>
       <time dateTime={c.at}>{horodatage(c.at)}</time>
-      <span>{c.ip ?? "adresse inconnue"}</span>
-      <span>{c.location ?? "lieu inconnu"}</span>
-      <span className="locaryn-devsec-method">{METHODES[c.method] ?? c.method}</span>
+      {` · ${client.label} · ${METHODES[c.method] ?? c.method} · ${c.ip ?? "adresse inconnue"} · ${c.location ?? "lieu inconnu"}`}
     </li>
   );
 }
@@ -368,23 +342,24 @@ function GeolocationNote({ installed, attribution, onInstalled }: GeoProps) {
     }
   }
 
-  if (installed) return <p className="locaryn-devsec-attribution">{attribution}</p>;
+  if (installed) return <p className="lo-regle-aide">{attribution}</p>;
   return (
-    <div className="locaryn-devsec-geo">
-      <p className="locaryn-field-hint">
-        Pour situer les adresses publiques (ville, pays), Locaryn peut installer une base de
-        géolocalisation sur ce PC (DB-IP Lite, environ 130 Mo). Seul le fichier est téléchargé
-        depuis db-ip.com : aucune adresse IP n'est envoyée à qui que ce soit.
-      </p>
-      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
-      <button
-        type="button"
-        className="locaryn-btn-ghost"
-        disabled={busy}
-        onClick={() => void installer()}
+    <>
+      <LigneReglage
+        nom="Situer les connexions"
+        aide="Ville et pays de chaque adresse, sans jamais envoyer d'adresse à personne."
+        plus="Locaryn installe une base de géolocalisation sur ce PC (DB-IP Lite, environ 130 Mo). Seul ce fichier est téléchargé, depuis db-ip.com."
       >
-        {busy ? "Téléchargement…" : "Installer la base de géolocalisation"}
-      </button>
-    </div>
+        <button
+          type="button"
+          className="locaryn-btn-ghost"
+          disabled={busy}
+          onClick={() => void installer()}
+        >
+          {busy ? "Téléchargement…" : "Installer"}
+        </button>
+      </LigneReglage>
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+    </>
   );
 }

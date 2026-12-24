@@ -158,6 +158,7 @@ pub fn builtin_tools() -> Vec<ToolSpec> {
             risk: Risk::High,
             required_permissions: vec![locaryn_shared_types::Permission::Shell],
         },
+        crate::commande::outil_suivre(),
         question_tool(),
         context_tool(),
     ]
@@ -352,6 +353,23 @@ pub fn requires_approval(spec: &ToolSpec, trust: TrustLevel) -> bool {
 pub fn approval_decision(input: &ApprovalInput<'_>) -> ApprovalDecision {
     let spec = input.spec;
     let declared = spec.risk;
+
+    // Relire ou arrêter une commande déjà accordée ne demande rien de plus.
+    if crate::commande::sans_envoi(&spec.name, input.args) {
+        return ApprovalDecision {
+            call_id: String::new(),
+            tool: spec.name.clone(),
+            effective_risk: Risk::Low,
+            declared_risk: declared,
+            escalated_to_critical: false,
+            needs_user_consent: false,
+            reason: "Lecture ou arrêt d'une commande déjà lancée.".into(),
+            diff: None,
+            min_scope: RiskScope::Once,
+            hard_blocked: false,
+            debug_trace: "command_session sans envoi → silencieux".into(),
+        };
+    }
 
     // ── Hard-block layer ────────────────────────────────────────────────
     // Sandbox is non-negotiable: any mutating tool in a Sandbox project
@@ -549,14 +567,20 @@ const COMMANDES_D_INSTALLATION: &[&str] = &[
 ];
 
 /// L'appel installe-t-il quelque chose ? Un outil d'installation de
-/// l'application, ou une commande (argument `command`) qui installe un
-/// logiciel, exécute un script téléchargé, ou rapatrie un exécutable.
+/// l'application, ou une commande (argument `command`, ou texte tapé dans une
+/// commande ouverte) qui installe un logiciel, exécute un script téléchargé,
+/// ou rapatrie un exécutable.
 pub fn est_une_installation(spec: &ToolSpec, args: &serde_json::Value) -> bool {
     let nom = spec.name.rsplit("__").next().unwrap_or(&spec.name);
     if OUTILS_D_INSTALLATION.contains(&nom) {
         return true;
     }
-    let Some(commande) = args.get("command").and_then(|c| c.as_str()) else {
+    let argument = if nom == crate::commande::SUIVRE {
+        "text"
+    } else {
+        "command"
+    };
+    let Some(commande) = args.get(argument).and_then(|c| c.as_str()) else {
         return false;
     };
     let c = format!("{} ", commande.to_lowercase());
@@ -598,6 +622,7 @@ fn default_reason(spec: &ToolSpec, ctx: &ToolContext) -> String {
         crate::edition::OUTIL => "Changes part of a file. Revertible via git.".into(),
         "search" => "Searches the workspace for text patterns (no mutation).".into(),
         "run_command" => "Runs a shell command in the project workspace.".into(),
+        crate::commande::SUIVRE => "Types into a command that is waiting for an answer.".into(),
         "update_server_description" => "Edits a stored SSH server description.".into(),
         "ssh_run_command" => "Runs a shell command on a remote SSH server.".into(),
         _ => spec.description.clone(),
@@ -642,6 +667,7 @@ fn render_diff(spec: &ToolSpec, args: &serde_json::Value, ctx: &ToolContext) -> 
                 texte("new_string"),
             ))
         }
+        crate::commande::SUIVRE => Some(crate::commande::decrire_envoi(args)),
         "run_command" => {
             let cmd = args.get("command").and_then(|v| v.as_str()).unwrap_or("");
             Some(format!("EXEC in {}\n$ {}", ctx.project_path.display(), cmd))
@@ -801,6 +827,25 @@ mod approval_tests {
 
     /// « Autonome » ne dispense jamais d'un accord pour une machine distante ;
     /// « Tout autoriser », si.
+    #[test]
+    fn repondre_a_une_commande_suit_la_regle_du_shell() {
+        let suivre = crate::commande::outil_suivre();
+        let lire = serde_json::json!({ "session": "c1" });
+        let taper = serde_json::json!({ "session": "c1", "text": "y" });
+        for niveau in [
+            TrustLevel::Untrusted,
+            TrustLevel::Trusted,
+            TrustLevel::Sandbox,
+        ] {
+            assert!(!demande_avec(&suivre, lire.clone(), niveau), "{niveau:?}");
+            assert!(demande_avec(&suivre, taper.clone(), niveau), "{niveau:?}");
+        }
+        assert!(!demande_avec(&suivre, taper, TrustLevel::Autonomous));
+        // Un shell ouvert n'est pas un passage dérobé vers une installation.
+        let installer = serde_json::json!({ "session": "c1", "text": "pip install requests" });
+        assert!(demande_avec(&suivre, installer, TrustLevel::Autonomous));
+    }
+
     #[test]
     fn le_niveau_autonome_ne_touche_pas_aux_machines_distantes() {
         let cible = RemoteTarget {
@@ -971,7 +1016,8 @@ pub const NATIVE_TOOLS: &[&str] = &[
     "write_file",
     crate::edition::OUTIL,
     "search",
-    "run_command",
+    crate::commande::LANCER,
+    crate::commande::SUIVRE,
     "generate_speech",
     "ask_user",
     crate::coffre::OUTIL,
@@ -998,7 +1044,16 @@ pub async fn dispatch_tool(
         "write_file" => exec_write_file(args, project_root).await,
         crate::edition::OUTIL => crate::edition::executer(args, project_root).await,
         "search" => exec_search(args, project_root).await,
-        "run_command" => exec_run_command(args, project_root).await,
+        // Sans boucle d'outils autour : rien à montrer en direct, personne à
+        // qui demander un mot de passe.
+        t if crate::commande::sert(t) => {
+            let appel = crate::commande::Appel {
+                ctx,
+                direct: crate::commande::Direct::muet(),
+                question: None,
+            };
+            crate::commande::executer(t, args, &appel).await
+        }
         "generate_speech" => exec_generate_speech(args).await,
         t if crate::web::is_web_tool(t) => crate::web::exec(t, args, project_root).await,
         // `ask_user` a besoin de la porte des questions, que seule la boucle
@@ -1078,7 +1133,7 @@ async fn exec_generate_speech(args: &serde_json::Value) -> ToolResult {
                         kind: locaryn_shared_types::ArtifactKind::AudioWav,
                         path: file.path.display().to_string(),
                     }),
-                }
+                };
             }
             Err(e) => {
                 tracing::warn!(model, error = %e, "synthèse vocale échouée");
@@ -1219,92 +1274,12 @@ fn description_run_command() -> &'static str {
     if cfg!(windows) {
         "Execute a shell command in the project workspace, through Windows cmd.exe: use Windows syntax \
          (dir, type, mkdir a\\b creates parents, del, copy, move, where), not Unix commands \
-         (ls, cat, rm -rf, touch). Files are better written with write_file, which creates folders. \
-         Use this to explore, check status, or run tests and compilers."
+         (ls, cat, rm -rf, touch). A script of several lines or a heredoc runs in Git Bash instead. Files are better written with write_file, which creates folders. \
+         Use this to explore, check status, or run tests and compilers. \
+         If it runs long or asks a question, it returns a session: continue with command_session."
     } else {
-        "Execute a shell command in the project workspace. Use this to explore directories (e.g., 'ls', 'tree'), check status, or run tests and compilers."
-    }
-}
-
-/// Sous Windows, `mkdir -p a/b` — le réflexe Unix de tout modèle — crée un
-/// dossier « -p » et échoue sur la barre oblique. `mkdir a\b` de cmd crée déjà
-/// les parents : on traduit ce cas, le plus fréquent de tous.
-fn commande_pour_cmd(commande: &str) -> String {
-    commande
-        .split("&&")
-        .map(|morceau| {
-            let t = morceau.trim();
-            let Some(reste) = t
-                .strip_prefix("mkdir -p ")
-                .or_else(|| t.strip_prefix("mkdir --parents "))
-            else {
-                return morceau.to_string();
-            };
-            let dossiers: Vec<String> = reste
-                .split_whitespace()
-                .map(|d| format!("\"{}\"", d.trim_matches('"').replace('/', "\\")))
-                .collect();
-            // Un dossier qui existe déjà n'est pas une erreur pour `mkdir -p`.
-            let creations: Vec<String> = dossiers
-                .iter()
-                .map(|d| format!("(if not exist {d} mkdir {d})"))
-                .collect();
-            format!(" {} ", creations.join(" && "))
-        })
-        .collect::<Vec<_>>()
-        .join("&&")
-        .trim()
-        .to_string()
-}
-
-async fn exec_run_command(args: &serde_json::Value, project_root: &Path) -> ToolResult {
-    let command = match args.get("command").and_then(|v| v.as_str()) {
-        Some(c) => c,
-        None => return err("missing required argument: command"),
-    };
-    let signee = crate::git_suivi::avec_co_auteur(command);
-    let command = signee.as_str();
-    let traduite;
-    let command = if cfg!(windows) {
-        traduite = commande_pour_cmd(command);
-        traduite.as_str()
-    } else {
-        command
-    };
-    let shell = if cfg!(windows) { "cmd" } else { "sh" };
-    let flag = if cfg!(windows) { "/C" } else { "-c" };
-    let mut processus = quiet_command(shell);
-    processus.arg(flag);
-    // `cmd /C` lit la suite de la ligne telle quelle. Passée en argument
-    // ordinaire, la commande voyait ses guillemets échappés en `\"`, que cmd
-    // ne comprend pas : `mkdir "a b"`, `git commit -m "…"` ou un chemin avec
-    // des espaces ne faisaient rien, et le code de sortie disait 0.
-    #[cfg(windows)]
-    processus.raw_arg(command);
-    #[cfg(not(windows))]
-    processus.arg(command);
-    let result = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
-        processus.current_dir(project_root).output(),
-    )
-    .await;
-    match result {
-        Ok(Ok(out)) => {
-            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-            let exit_code = out.status.code().unwrap_or(-1);
-            ToolResult {
-                ok: out.status.success(),
-                output: if stderr.is_empty() {
-                    format!("[exit {exit_code}]\n{stdout}")
-                } else {
-                    format!("[exit {exit_code}]\n{stdout}\n--- stderr ---\n{stderr}")
-                },
-                artifact: None,
-            }
-        }
-        Ok(Err(e)) => err(&format!("run_command error: {e}")),
-        Err(_) => err("run_command timed out (60s)"),
+        "Execute a shell command in the project workspace. Use this to explore directories (e.g., 'ls', 'tree'), check status, or run tests and compilers. \
+         If it runs long or asks a question, it returns a session: continue with command_session."
     }
 }
 
@@ -1337,17 +1312,25 @@ pub fn ollama_tools_json(specs: &[ToolSpec]) -> serde_json::Value {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn mkdir_p_devient_une_commande_cmd() {
-        assert_eq!(
-            super::commande_pour_cmd("mkdir -p arcade-retro/images"),
-            r#"(if not exist "arcade-retro\images" mkdir "arcade-retro\images")"#
-        );
-        assert_eq!(
-            super::commande_pour_cmd("mkdir -p css js && dir"),
-            r#"(if not exist "css" mkdir "css") && (if not exist "js" mkdir "js") && dir"#
-        );
-        assert_eq!(super::commande_pour_cmd("dir /b"), "dir /b");
+    /// Un script de plusieurs lignes ne rend plus « exit 0 » sans rien faire :
+    /// il s'exécute en entier, ou l'outil dit que rien n'est parti.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn une_commande_de_plusieurs_lignes_n_est_jamais_coupee() {
+        let args = serde_json::json!({ "command": "echo \"premiere\nseconde\" && echo fin" });
+        let ctx = ToolContext {
+            project_path: std::env::temp_dir(),
+            ..Default::default()
+        };
+        let lu = dispatch_tool("run_command", &args, &ctx).await;
+        if locaryn_config::git::bash().is_some() {
+            assert!(lu.ok, "{}", lu.output);
+            for ligne in ["premiere", "seconde", "fin"] {
+                assert!(lu.output.contains(ligne), "{}", lu.output);
+            }
+        } else {
+            assert!(!lu.ok && lu.output.contains("nothing was executed"));
+        }
     }
 
     /// Une seule definition : `builtin_tools` reprend `question_tool`, et la

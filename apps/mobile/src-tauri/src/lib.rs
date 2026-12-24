@@ -15,6 +15,7 @@ mod update;
 use futures::StreamExt as _;
 use locaryn_shared_types::base64_encode;
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -596,6 +597,8 @@ pub(crate) fn client_for_with(
     // Le serveur range la connexion sous « application mobile » d'après ce nom.
     let mut builder = reqwest::Client::builder()
         .timeout(timeout)
+        // Un Wi-Fi perdu en pleine réponse se découvre en une minute environ.
+        .tcp_keepalive(std::time::Duration::from_secs(30))
         .user_agent(format!(
             "Locaryn-Mobile/{} ({})",
             env!("CARGO_PKG_VERSION"),
@@ -948,6 +951,7 @@ async fn send_message_stream(
             ));
         }
     }
+    let commencee = AtomicBool::new(false);
     let relayer = |v: serde_json::Value| {
         if let Err(e) = on_event.send(v) {
             tracing::warn!("flux vers l'écran interrompu : {e}");
@@ -955,39 +959,70 @@ async fn send_message_stream(
     };
     relayer(serde_json::json!({ "type": "session", "id": session_id }));
 
-    // Le serveur charge le modèle avant de répondre quoi que ce soit : tant
-    // qu'aucun moteur n'est prêt, l'écran dit « chargement », pas « réflexion »
-    // — une attente d'une minute n'est pas une réflexion.
-    let pret = match client
-        .get(format!("{base}/v1/supervisor/status"))
-        .bearer_auth(&session.token)
-        .send()
-        .await
-    {
-        Ok(r) if r.status().is_success() => r
-            .json::<Vec<serde_json::Value>>()
-            .await
-            .map(|moteurs| {
-                moteurs
-                    .iter()
-                    .any(|m| m.get("healthy").and_then(|h| h.as_bool()) == Some(true))
-            })
-            .unwrap_or(true),
-        _ => true,
-    };
-    if !pret {
-        relayer(serde_json::json!({ "type": "loading" }));
-    }
-
-    let resp = client
+    // Les photos jointes partent en base64, comme depuis le bureau : le modèle
+    // de vision les lit avec le message.
+    let envoi = client
         .post(format!("{base}/v1/sessions/{session_id}/messages"))
         .bearer_auth(&session.token)
-        // Les photos jointes partent en base64, comme depuis le bureau : le
-        // modèle de vision les lit avec le message.
-        .json(&serde_json::json!({ "content": text, "images": images.unwrap_or_default() }))
-        .send()
+        .timeout(DUREE_REPONSE)
+        .json(&serde_json::json!({ "content": text, "images": images.unwrap_or_default() }));
+    let reponse = async {
+        let resp = envoi.send().await.map_err(|_| unreachable(&server))?;
+        relayer_reponse(resp, &client, &base, &session.token, |ev| {
+            commencee.store(true, Ordering::Relaxed);
+            relayer(ev);
+        })
         .await
-        .map_err(|_| unreachable(&server))?;
+    };
+    // Le serveur charge le modèle avant de répondre quoi que ce soit : tant
+    // qu'aucun moteur n'est prêt, l'écran dit « chargement », pas « lecture ».
+    // La question se pose à côté de l'envoi, jamais devant : elle peut prendre
+    // plusieurs secondes, et le message comme le Stop les attendaient.
+    let annonce = async {
+        if !moteur_pret(&client, &base, &session.token).await && !commencee.load(Ordering::Relaxed)
+        {
+            relayer(serde_json::json!({ "type": "loading" }));
+        }
+    };
+    futures::pin_mut!(reponse, annonce);
+    match futures::future::select(reponse, annonce).await {
+        futures::future::Either::Left((fin, _)) => fin?,
+        futures::future::Either::Right(((), reponse)) => reponse.await?,
+    }
+    Ok(session_id)
+}
+
+/// Une réponse avec des outils dure ce qu'elle dure : le délai des autres
+/// appels la coupait au bout de trois minutes. Un serveur disparu se voit au
+/// maintien de la connexion.
+const DUREE_REPONSE: std::time::Duration = std::time::Duration::from_secs(12 * 3600);
+
+/// Un moteur tourne-t-il déjà ? Sans réponse claire, on suppose que oui.
+async fn moteur_pret(client: &reqwest::Client, base: &str, jeton: &str) -> bool {
+    let reponse = client
+        .get(format!("{base}/v1/supervisor/status"))
+        .bearer_auth(jeton)
+        .send()
+        .await;
+    let moteurs = match reponse {
+        Ok(r) if r.status().is_success() => r.json::<Vec<serde_json::Value>>().await,
+        _ => return true,
+    };
+    moteurs.map_or(true, |liste| {
+        liste
+            .iter()
+            .any(|m| m.get("healthy").and_then(|h| h.as_bool()) == Some(true))
+    })
+}
+
+/// Relayer la réponse du serveur, évènement par évènement, images comprises.
+async fn relayer_reponse(
+    resp: reqwest::Response,
+    client: &reqwest::Client,
+    base: &str,
+    jeton: &str,
+    relayer: impl Fn(serde_json::Value),
+) -> Result<(), String> {
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         return Err("Votre session a expiré. Reconnectez-vous.".into());
     }
@@ -999,12 +1034,15 @@ async fn send_message_stream(
     }
 
     let mut flux = resp.bytes_stream();
-    let mut tampon = String::new();
+    // En octets : un morceau du réseau peut couper une lettre accentuée en
+    // deux, et la décoder trop tôt la remplaçait par des losanges.
+    let mut tampon: Vec<u8> = Vec::new();
     while let Some(morceau) = flux.next().await {
         let morceau = morceau.map_err(|e| format!("flux interrompu : {e}"))?;
-        tampon.push_str(&String::from_utf8_lossy(&morceau));
-        while let Some(fin) = tampon.find("\n\n") {
-            let bloc: String = tampon.drain(..fin + 2).collect();
+        tampon.extend_from_slice(&morceau);
+        while let Some(fin) = tampon.windows(2).position(|p| p == b"\n\n") {
+            let octets: Vec<u8> = tampon.drain(..fin + 2).collect();
+            let bloc = String::from_utf8_lossy(&octets);
             let Some(data) = bloc
                 .lines()
                 .find_map(|l| l.strip_prefix("data:").map(str::trim))
@@ -1025,7 +1063,7 @@ async fn send_message_stream(
                 .map(str::to_string);
             relayer(ev);
             if let (true, Some(id)) = (image, id) {
-                match fetch_artifact(&client, &base, &session.token, &id).await {
+                match fetch_artifact(client, base, jeton, &id).await {
                     Ok(media) => relayer(serde_json::json!({
                         "type": "image_ready",
                         "artifact_id": id,
@@ -1036,7 +1074,7 @@ async fn send_message_stream(
             }
         }
     }
-    Ok(session_id)
+    Ok(())
 }
 
 /// Stop : la réponse en cours s'arrête sur le serveur.

@@ -1,9 +1,12 @@
-import { LoProgress } from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type MigrationProgress, type StorageInfo, core, formatBytes } from "../lib/core";
+import { type MigrationProgress, type StorageInfo, core, formatBytes, isTauri } from "../lib/core";
 import { pickFolder } from "../lib/dialog";
-import { echecVisible } from "../lib/messages";
+import { echecJournalise, echecVisible } from "../lib/messages";
+import { useProfile } from "../lib/profile";
+import { RemiseAZero } from "./RemiseAZero";
+import { MenuActions } from "./reglages/MenuActions";
+import { GroupeReglages, LigneReglage, RepliReglages } from "./reglages/Reglage";
 
 type Props = {
   /** Jump to the model marketplace, where weights are actually managed. */
@@ -44,6 +47,11 @@ export function StorageSettings({ onOpenMarketplace }: Props) {
   useEffect(() => {
     alive.current = true;
     void refresh();
+    if (!isTauri) {
+      return () => {
+        alive.current = false;
+      };
+    }
     // Migration runs on a background thread and reports through this event.
     // Une copie annonce chaque fichier : un rendu par annonce relançait la
     // transition de la barre sans arrêt, et elle sautait d'avant en arrière.
@@ -55,7 +63,9 @@ export function StorageSettings({ onOpenMarketplace }: Props) {
       if (!alive.current) return;
       dernier = ev.payload;
       if (ev.payload.done) {
-        finirProgression(ev.payload);
+        // Un échec n'arrive pas au bout : la commande rend la raison.
+        if (ev.payload.error) setProgress(null);
+        else finirProgression(ev.payload);
         return;
       }
       if (minuteur) return;
@@ -63,11 +73,11 @@ export function StorageSettings({ onOpenMarketplace }: Props) {
         minuteur = null;
         if (alive.current && dernier && !dernier.done) setProgress(dernier);
       }, 100);
-    });
+    }).catch(echecJournalise("StorageSettings : suivi du déplacement"));
     return () => {
       alive.current = false;
       if (minuteur) clearTimeout(minuteur);
-      void un.then((f) => f());
+      void un.then((f) => f?.());
     };
   }, [refresh]);
 
@@ -162,186 +172,196 @@ export function StorageSettings({ onOpenMarketplace }: Props) {
     }
   }
 
-  const pct =
-    progress && progress.total_bytes > 0
-      ? Math.min(100, (progress.moved_bytes / progress.total_bytes) * 100)
-      : 0;
-
+  const simple = useProfile().mode === "simple";
+  const occupation = <Occupation info={info} busy={busy} onNettoyer={handleCleanTemp} />;
   return (
-    <div className="locaryn-field">
-      <div className="locaryn-field-label">Dossier de stockage</div>
-      <p className="locaryn-field-hint">
-        Les poids de modèles, les moteurs et les fichiers temporaires vivent ici. Placez-le sur un
-        disque avec de l'espace : une seule famille de modèles dépasse souvent 20 Go.
-      </p>
-
-      <div className="locaryn-store-root">
-        <code className="locaryn-store-path">{info?.root ?? "…"}</code>
-        <span className="locaryn-store-tag">
-          {info?.configured ? "personnalisé" : "emplacement par défaut"}
-        </span>
-      </div>
-
-      <div className="locaryn-field-actions" style={{ marginTop: 12 }}>
+    <>
+      <LigneReglage
+        nom="Dossier de stockage"
+        aide={
+          <>
+            <span data-no-translate>{info?.root ?? "…"}</span>
+            {info && !info.configured && (
+              <>
+                {" · "}
+                <span>emplacement par défaut</span>
+              </>
+            )}
+          </>
+        }
+        plus="Les modèles, les moteurs et les fichiers temporaires vivent ici. Choisissez un disque avec de la place : une famille de modèles dépasse souvent 20 Go."
+      >
         <button
           type="button"
-          className="locaryn-btn-primary"
+          className="locaryn-btn-ghost"
           disabled={busy}
           onClick={handleChooseFolder}
         >
-          Changer de dossier…
+          Déplacer
         </button>
-        <button
-          type="button"
-          className="locaryn-btn-ghost"
-          disabled={busy}
-          onClick={() =>
-            core.openModelsFolder().catch(echecVisible("Ouverture du dossier des modèles"))
+        <MenuActions
+          label="Autres actions sur le stockage"
+          actions={[
+            {
+              icon: "project",
+              label: "Ouvrir le dossier des modèles",
+              onClick: () =>
+                void core
+                  .openModelsFolder()
+                  .catch(echecVisible("Ouverture du dossier des modèles")),
+            },
+            ...(onOpenMarketplace
+              ? [
+                  {
+                    icon: "models" as const,
+                    label: "Gérer les modèles",
+                    onClick: onOpenMarketplace,
+                  },
+                ]
+              : []),
+          ]}
+        />
+      </LigneReglage>
+
+      {/* Déplacer 40 Go ne se fait pas en silence. */}
+      {pendingRoot && (
+        <div className="lo-formulaire">
+          <p className="lo-regle-aide">
+            <span data-no-translate>{pendingRoot}</span>
+            <br />
+            {`${info ? formatBytes(info.total_bytes) : "—"} à transférer. Sur le même disque c'est instantané ; vers un autre, comptez plusieurs minutes.`}
+          </p>
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={busy}
+            onClick={() => setPendingRoot(null)}
+          >
+            Annuler
+          </button>
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={busy}
+            onClick={() => applyRoot(false)}
+          >
+            Changer sans déplacer
+          </button>
+          <button
+            type="button"
+            className="locaryn-btn-primary"
+            disabled={busy}
+            onClick={() => applyRoot(true)}
+          >
+            Déplacer les données
+          </button>
+        </div>
+      )}
+
+      {progress && <Transfert progress={progress} />}
+      {error && <div className="locaryn-vp-error">{error}</div>}
+      {notice && !error && <p className="lo-alerte">{notice}</p>}
+
+      <Disques info={info} />
+      {simple ? (
+        <RepliReglages titre="Ce qui prend de la place">{occupation}</RepliReglages>
+      ) : (
+        occupation
+      )}
+      <RemiseAZero />
+    </>
+  );
+}
+
+function Transfert({ progress: p }: { progress: MigrationProgress }) {
+  const pct = p.total_bytes > 0 ? Math.min(100, (p.moved_bytes / p.total_bytes) * 100) : 0;
+  return (
+    <div className="lo-avancement">
+      <div
+        className="lo-jauge"
+        role="progressbar"
+        aria-label={p.phase}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(pct)}
+      >
+        <i style={{ width: `${pct}%` }} />
+      </div>
+      <p className="lo-regle-aide">
+        {`${p.phase} · ${formatBytes(p.moved_bytes)} / ${formatBytes(p.total_bytes)}`}
+        <br />
+        <span data-no-translate>{p.current_file}</span>
+      </p>
+    </div>
+  );
+}
+
+function Disques({ info }: { info: StorageInfo | null }) {
+  return (
+    <GroupeReglages titre="Disques">
+      {(info?.drives ?? []).map((d) => {
+        const pris = d.total_bytes > 0 ? 1 - d.free_bytes / d.total_bytes : 0;
+        const bas = d.free_bytes < LOW_SPACE_BYTES;
+        return (
+          <LigneReglage
+            key={d.mount}
+            nom={<span data-no-translate>{d.mount}</span>}
+            aide={d.is_current ? "Locaryn est ici." : null}
+          >
+            <div className="lo-jauge" data-ton={bas ? "alerte" : undefined} aria-hidden="true">
+              <i style={{ width: `${pris * 100}%` }} />
+            </div>
+            <span className="lo-valeur">{`${formatBytes(d.free_bytes)} libres`}</span>
+          </LigneReglage>
+        );
+      })}
+    </GroupeReglages>
+  );
+}
+
+function Occupation({
+  info,
+  busy,
+  onNettoyer,
+}: { info: StorageInfo | null; busy: boolean; onNettoyer: () => void }) {
+  return (
+    <GroupeReglages titre="Occupation">
+      {(info?.entries ?? []).map((e) => (
+        <LigneReglage
+          key={e.key}
+          nom={e.label}
+          compacte
+          aide={
+            e.outside_root ? (
+              <>
+                <span>Hors du dossier de stockage :</span> <span data-no-translate>{e.path}</span>
+              </>
+            ) : null
           }
         >
-          Ouvrir le dossier des modèles
+          <span className="lo-valeur">{e.exists ? formatBytes(e.size_bytes) : "—"}</span>
+        </LigneReglage>
+      ))}
+      <LigneReglage
+        nom="Conversations et réglages"
+        compacte
+        plus={
+          <>
+            <span data-no-translate>{info?.db_path ?? "—"}</span>.{" "}
+            <span>
+              Cette base reste en place : elle est ouverte tant que l'application tourne, la
+              déplacer risquerait de l'abîmer.
+            </span>
+          </>
+        }
+      >
+        <span className="lo-valeur">{info ? formatBytes(info.db_bytes) : "—"}</span>
+      </LigneReglage>
+      <LigneReglage nom="Fichiers temporaires" aide="Restes de téléchargements et de générations.">
+        <button type="button" className="locaryn-btn-ghost" disabled={busy} onClick={onNettoyer}>
+          Nettoyer
         </button>
-        {onOpenMarketplace && (
-          <button type="button" className="locaryn-btn-ghost" onClick={onOpenMarketplace}>
-            Gérer les modèles
-          </button>
-        )}
-      </div>
-
-      {/* ── Confirmation: moving 40 GB is not a click to make silently ── */}
-      {pendingRoot && (
-        <div className="locaryn-store-confirm">
-          <div className="locaryn-store-confirm-head">Déplacer vers</div>
-          <code className="locaryn-store-path">{pendingRoot}</code>
-          <p className="locaryn-field-hint" style={{ marginTop: 8 }}>
-            {info ? formatBytes(info.total_bytes) : "—"} à transférer. Sur le même disque c'est
-            instantané ; vers un autre disque, comptez plusieurs minutes.
-          </p>
-          <div className="locaryn-field-actions" style={{ marginTop: 10 }}>
-            <button
-              type="button"
-              className="locaryn-btn-primary"
-              disabled={busy}
-              onClick={() => applyRoot(true)}
-            >
-              Déplacer les données
-            </button>
-            <button
-              type="button"
-              className="locaryn-btn-ghost"
-              disabled={busy}
-              onClick={() => applyRoot(false)}
-            >
-              Changer sans déplacer
-            </button>
-            <button
-              type="button"
-              className="locaryn-btn-ghost"
-              disabled={busy}
-              onClick={() => setPendingRoot(null)}
-            >
-              Annuler
-            </button>
-          </div>
-        </div>
-      )}
-
-      {progress && (
-        <div className="locaryn-store-progress">
-          <div className="locaryn-store-progress-head">
-            <span>{progress.phase}</span>
-            <span className="locaryn-kv-mono">
-              {formatBytes(progress.moved_bytes)} / {formatBytes(progress.total_bytes)}
-            </span>
-          </div>
-          <LoProgress value={pct / 100} on="surface" label={progress.phase} />
-          <div className="locaryn-store-progress-file">{progress.current_file}</div>
-        </div>
-      )}
-
-      {error && <div className="locaryn-store-error">{error}</div>}
-      {notice && !error && <div className="locaryn-store-notice">{notice}</div>}
-
-      {/* ── What occupies the space ─────────────────────────────────── */}
-      <div className="locaryn-field-label" style={{ marginTop: 24 }}>
-        Occupation
-      </div>
-      <div className="locaryn-kv-list" style={{ marginTop: 8 }}>
-        {(info?.entries ?? []).map((e) => (
-          <div className="locaryn-kv" key={e.key}>
-            <span className="locaryn-kv-key">
-              {e.label}
-              {e.outside_root && (
-                <span
-                  className="locaryn-store-flag"
-                  title={`Hors du dossier de stockage : ${e.path}`}
-                >
-                  hors dossier
-                </span>
-              )}
-            </span>
-            <span className="locaryn-kv-val locaryn-kv-mono">
-              {e.exists ? formatBytes(e.size_bytes) : "—"}
-            </span>
-          </div>
-        ))}
-        <div className="locaryn-kv">
-          <span className="locaryn-kv-key">
-            Base SQLite
-            <span className="locaryn-store-tag" style={{ marginLeft: 8 }}>
-              reste en place
-            </span>
-          </span>
-          <span className="locaryn-kv-val locaryn-kv-mono">
-            {info ? formatBytes(info.db_bytes) : "—"}
-          </span>
-        </div>
-      </div>
-      <p className="locaryn-field-hint" style={{ marginTop: 8 }}>
-        La base ({info?.db_path ?? "—"}) ne suit pas le dossier de stockage : elle pèse quelques
-        mégaoctets et reste ouverte pendant que l'application tourne, la déplacer à chaud risquerait
-        de la corrompre.
-      </p>
-
-      <div className="locaryn-field-actions" style={{ marginTop: 12 }}>
-        <button
-          type="button"
-          className="locaryn-btn-ghost"
-          disabled={busy}
-          onClick={handleCleanTemp}
-        >
-          Nettoyer les fichiers temporaires
-        </button>
-      </div>
-
-      {/* ── Where there is room ─────────────────────────────────────── */}
-      <div className="locaryn-field-label" style={{ marginTop: 24 }}>
-        Disques
-      </div>
-      <div className="locaryn-store-drives">
-        {(info?.drives ?? []).map((d) => {
-          const used = d.total_bytes - d.free_bytes;
-          const usedPct = d.total_bytes > 0 ? (used / d.total_bytes) * 100 : 0;
-          const low = d.free_bytes < LOW_SPACE_BYTES;
-          return (
-            <div className="locaryn-store-drive" key={d.mount}>
-              <div className="locaryn-store-drive-head">
-                <span className="locaryn-kv-mono">{d.mount}</span>
-                {d.is_current && <span className="locaryn-store-tag">utilisé</span>}
-                <span className={`locaryn-store-drive-free${low ? " locaryn-store-low" : ""}`}>
-                  {formatBytes(d.free_bytes)} libres
-                </span>
-              </div>
-              <div className="locaryn-meter">
-                <div
-                  className={`locaryn-meter-fill${low ? " locaryn-store-low-fill" : ""}`}
-                  style={{ width: `${usedPct}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+      </LigneReglage>
+    </GroupeReglages>
   );
 }

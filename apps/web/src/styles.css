@@ -1,1226 +1,485 @@
 @import "../../../packages-ui/tokens/tokens.css";
-@import "../../../packages-ui/tokens/presentation.css";
 @import "../../../packages-ui/tokens/fonts.css";
 @import "../../../packages-ui/tokens/loading.css";
+@import "../../../packages-ui/tokens/context-ring.css";
+@import "../../../packages-ui/tokens/presentation.css";
+@import "../../../packages-ui/tokens/commandes.css";
+@import "../../../packages-ui/tokens/markdown.css";
+@import "../../../packages-ui/tokens/colonne.css";
+@import "../../../packages-ui/tokens/conversation.css";
+@import "../../../packages-ui/tokens/question.css";
+@import "../../../packages-ui/tokens/sous-agents.css";
+@import "../../../packages-ui/tokens/reglages.css";
+@import "../../../packages-ui/tokens/messages.css";
 
 /* ═══════════════════════════════════════════════════════════
-   Locaryn — web.
+   Locaryn dans un navigateur.
 
-   Same tokens and same language as the phone and the desktop:
-   one warm-neutral scale, one muted green, flat surfaces,
-   hairline borders. The phone's layout, sized for a thumb, is
-   also right for a browser window on a phone.
+   Tout ce qui se lit vient des feuilles partagées avec l'ordinateur. Ici ne
+   reste que ce qui est propre à une page : la coque, la connexion, et
+   l'adaptation au doigt.
    ═══════════════════════════════════════════════════════════ */
 
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
 }
-
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
-  color: var(--text);
-  background: var(--bg);
-  font-family: var(--font-sans);
+  overflow: hidden;
   overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
 }
-
 body {
-  font-size: 15px;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
   line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+}
+button {
+  font-family: inherit;
 }
 
-/* A browser already handles its own bars; the safe-area padding stays as a
-   no-op for browsers that report it (installed PWA in standalone mode). */
-.lo-screen {
+/* ── La coque : la colonne, une barre, un écran ── */
+.web-coque {
+  --colonne: 272px;
+  position: relative;
   display: flex;
-  flex-direction: column;
-  height: 100%;
+  height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
 }
-
-.lo-center {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--space-4);
-  padding: var(--space-6) var(--space-5);
-  max-width: 480px;
-  margin: 0 auto;
-  width: 100%;
-}
-
-.lo-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 500; /* le même poids que les titres du desktop */
-  color: var(--text);
-}
-
-.lo-sub {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-faint);
-}
-
-.lo-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 12px;
-  color: var(--text-dim);
-}
-
-/* 48px minimum: below that a thumb misses. */
-.lo-input {
-  width: 100%;
-  min-height: 48px;
-  padding: 0 14px;
-  font-size: 16px; /* under 16px, iOS zooms on focus */
-  font-family: inherit;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  outline: none;
-}
-.lo-input:focus {
-  border-color: var(--border-strong);
-}
-
-.lo-btn {
-  width: 100%;
-  min-height: 50px;
-  font-size: 15px;
-  font-family: inherit;
-  font-weight: 500;
-  color: var(--on-accent);
-  background: var(--accent);
-  border: none;
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.lo-btn:disabled {
-  opacity: 0.5;
-}
-.lo-btn-ghost {
-  width: 100%;
-  min-height: 46px;
-  font-size: 14px;
-  font-family: inherit;
-  color: var(--text-dim);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.lo-error {
-  margin: 0;
-  padding: var(--space-3);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--danger);
-  background: rgba(var(--danger-rgb), 0.08);
-  border: 1px solid rgba(var(--danger-rgb), 0.25);
-  border-radius: var(--radius-sm);
-}
-
-/* ── Bandeau serveur — même langue que la topbar du desktop ── */
-.lo-bar {
+.web-colonne {
   flex: none;
+  width: var(--colonne);
+  min-height: 0;
+  transition: margin-left var(--dur-med) var(--ease-out), visibility var(--dur-med);
+}
+.web-coque[data-colonne="fermee"] .web-colonne {
+  margin-left: calc(-1 * var(--colonne));
+  visibility: hidden;
+}
+.web-ecran {
+  position: relative;
   display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+/* Une lecture brève ne montre rien : le fil n'apparaît qu'après un instant. */
+.web-attente {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 5;
+  animation: lc-fondu var(--dur-med) 250ms var(--ease-out) both;
+}
+.web-attente > .lo-progress {
+  margin: 0;
+  border-radius: 0;
+  background: none;
+}
+.web-barre {
+  display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
-  min-height: 46px;
-  padding: var(--space-2) var(--space-5);
-  border-bottom: 1px solid var(--border);
-  font-size: var(--text-base);
-  font-weight: 500;
-  color: var(--text-dim);
+  height: 52px;
+  padding: 0 var(--space-3);
 }
-.lo-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex: 0 0 auto;
-  /* La pastille vive : un halo vert qui respire à peine. */
-  box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.55);
-}
-.lo-bar-menu {
-  flex: none;
-  min-width: 40px;
-  padding: 0;
-  font-size: 18px;
-  line-height: 1;
-  color: var(--text-dim);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-.lo-bar-menu:hover {
-  color: var(--text);
-}
-.lo-bar-title {
+.web-barre h1 {
   flex: 1;
   min-width: 0;
+  margin: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text);
-}
-.lo-bar-spacer {
-  flex: 1;
-}
-.lo-bar-away {
-  font-size: var(--text-sm);
-  font-weight: 500;
   color: var(--text-dim);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  padding: 3px 10px;
-  background: none;
-  font-family: inherit;
-  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
-    background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
-}
-.lo-bar-away:hover {
-  color: var(--text);
-  border-color: var(--border-strong);
-  background: var(--surface-2);
-}
-.lo-bar-away:active {
-  transform: scale(0.97);
-}
-
-/* ── Chat — l'effet liquide ──────────────────────────────────
-   La barre et la zone de saisie flottent au-dessus du fil, qui défile
-   dessous : un verre translucide et flouté les sépare du contenu, au lieu
-   d'une ligne dure. Rien ne bouge dans le flux — c'est le même flex, la
-   barre et le composeur deviennent simplement absolus. */
-.lo-chat {
-  position: relative;
-}
-.lo-chat .lo-thread {
-  position: absolute;
-  inset: 0;
-  padding-top: calc(46px + var(--space-3));
-  padding-bottom: calc(84px + var(--space-2));
-}
-.lo-chat .lo-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  z-index: 5;
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border-bottom: 1px solid var(--glass-border);
-}
-.lo-chat .lo-compose {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 5;
-  margin-inline: auto;
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border-top: 1px solid var(--glass-border);
-}
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .lo-chat .lo-bar,
-  .lo-chat .lo-compose {
-    background: var(--surface);
-  }
-}
-
-/* ── Conversation ────────────────────────────────────────── */
-.lo-thread {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-4) var(--space-5) var(--space-2);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 720px;
-  width: 100%;
-  margin: 0 auto;
-}
-.lo-empty {
-  margin-top: var(--space-6);
-  text-align: center;
-}
-.lo-msg {
-  max-width: 86%;
-  padding: 10px 13px;
-  border-radius: var(--radius);
-  font-size: 15px;
-  line-height: 1.45;
-  white-space: pre-wrap;
-  word-break: break-word;
-  /* Chaque message entre doucement : fade + glissade. Le délai en cascade
-     pour un historique est posé en ligne par le composant. */
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
-}
-.lo-msg-me {
-  align-self: flex-end;
-  background: var(--surface);
-  border: 1px solid var(--border);
-}
-.lo-msg-ai {
-  align-self: flex-start;
-  color: var(--text);
-}
-
-/* Le modèle réfléchit : trois points qui respirent, rien de plus. */
-.lo-typing {
-  display: inline-flex;
-  gap: 5px;
-  align-items: center;
-  padding: 12px 14px;
-}
-.lo-typing i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-faint);
-  animation: lo-typing-dot 1.2s var(--ease) infinite;
-}
-.lo-typing i:nth-child(2) {
-  animation-delay: 0.15s;
-}
-.lo-typing i:nth-child(3) {
-  animation-delay: 0.3s;
-}
-@keyframes lo-typing-dot {
-  0%,
-  60%,
-  100% {
-    opacity: 0.25;
-    transform: translateY(0);
-  }
-  30% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
-}
-.lo-compose {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-5) var(--space-4);
-  border-top: 1px solid var(--border);
-  max-width: 720px;
-  width: 100%;
-  margin: 0 auto;
-}
-.lo-compose .lo-input {
-  flex: 1;
-}
-.lo-send {
-  flex: 0 0 auto;
-  width: 48px;
-  min-height: 48px;
-  font-size: 17px;
-  color: var(--on-accent);
-  background: var(--accent);
-  border: none;
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease), filter
-    var(--dur-fast) var(--ease);
-}
-.lo-send:hover:not(:disabled) {
-  transform: translateY(-1px);
-  filter: brightness(1.06);
-}
-.lo-send:active:not(:disabled) {
-  transform: scale(0.96);
-}
-.lo-send:disabled {
-  opacity: 0.4;
-}
-
-/* ── Studio de création ───────────────────────────────────── */
-.lo-back {
-  display: inline-flex;
-  align-items: center;
-  padding: 0;
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  font-family: inherit;
   font-size: var(--text-base);
   font-weight: 500;
-  /* Le même interligne que le titre de la barre : sans cela, le bouton garde
-     le line-height: normal du navigateur, sa boîte de ligne est plus courte
-     que celle du titre et le texte flotte décalé de quelques pixels. */
-  line-height: inherit;
-  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.lo-tabs {
-  display: flex;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-5) 0;
-  border-bottom: 1px solid var(--border);
-  max-width: 720px;
-  width: 100%;
-  margin: 0 auto;
-}
-.lo-tab {
-  flex: 1;
-  min-height: 44px;
-  font-size: 14px;
-  font-family: inherit;
-  color: var(--text-faint);
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-  cursor: pointer;
-}
-.lo-tab-on {
-  color: var(--text);
-  font-weight: 500;
-  border-bottom-color: var(--accent);
-}
-.lo-studio {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-4) var(--space-5) var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: 720px;
-  width: 100%;
-  margin: 0 auto;
-}
-.lo-textarea {
-  padding: 12px 14px;
-  resize: vertical;
-  line-height: 1.5;
-}
-.lo-row {
-  display: flex;
-  gap: var(--space-2);
-}
-.lo-chip {
-  flex: 1;
-  min-height: 40px;
-  font-size: 13px;
-  font-family: inherit;
-  color: var(--text-dim);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-.lo-chip-on {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 500;
-}
-.lo-result {
-  width: 100%;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
-/* ── Menu principal — une feuille qui monte du bas, comme sur le téléphone ── */
-.lo-sheet-veil {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  padding: 0;
-  background: rgba(0, 0, 0, 0.5);
-  border: none;
-  cursor: pointer;
-  animation: lo-fade-in var(--dur-fast) var(--ease) both;
-}
-.lo-sheet {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 31;
-  display: flex;
-  flex-direction: column;
-  padding: var(--space-2) var(--space-3);
-  padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border-top: 1px solid var(--glass-border);
-  border-radius: 16px 16px 0 0;
-  box-shadow: var(--shadow-2);
-  animation: lo-sheet-up 200ms ease;
-}
-@keyframes lo-sheet-up {
-  from {
-    transform: translateY(12px);
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lo-sheet {
-    animation: none;
-  }
-}
-.lo-sheet-grip {
-  align-self: center;
+.web-icone {
+  display: grid;
+  flex: none;
+  place-items: center;
   width: 36px;
-  height: 4px;
-  margin: 4px 0 10px;
-  border-radius: 2px;
-  background: var(--border);
-}
-.lo-sheet-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  width: 100%;
-  min-height: 56px;
-  padding: 0 var(--space-2);
-  font-family: inherit;
-  font-size: 15px;
-  text-align: left;
-  color: var(--text);
-  background: none;
-  border: none;
+  height: 36px;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius);
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-.lo-sheet-item:hover {
-  background: var(--bg);
-}
-.lo-sheet-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.lo-sheet-label {
-  font-size: 15px;
-  font-weight: 500;
-}
-
-/* ── Tiroir d'historique — le même que sur le téléphone ──────
-   Mêmes classes, mêmes noms : personne ne devrait réapprendre l'interface
-   en changeant d'écran. */
-.lo-pad {
-  padding: var(--space-5);
-}
-.lo-drawer-veil {
-  position: fixed;
-  inset: 0;
-  z-index: 20;
-  padding: 0;
-  background: rgba(0, 0, 0, 0.5);
-  border: none;
-  cursor: pointer;
-  animation: lo-fade-in var(--dur-fast) var(--ease) both;
-}
-.lo-drawer {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 21;
-  display: flex;
-  flex-direction: column;
-  width: min(82vw, 320px);
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border-right: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-2);
-  transform: translateX(-100%);
-  transition: transform var(--dur-med) var(--ease-out);
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.lo-drawer-open {
-  transform: translateX(0);
-}
-.lo-drawer-head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 46px;
-  padding: var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--border);
-}
-.lo-drawer-title {
-  flex: 1;
-  font-size: var(--text-base);
-  font-weight: 500;
-  color: var(--text);
-}
-.lo-drawer-scroll {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-2);
-}
-.lo-drawer-cta {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  text-align: left;
-  color: var(--on-accent);
-  background: var(--accent);
-  border: none;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease), filter var(--dur-fast) var(--ease);
-}
-.lo-drawer-cta:hover {
-  filter: brightness(1.06);
-}
-.lo-drawer-cta:active {
-  transform: scale(0.98);
-}
-.lo-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: var(--space-2) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.lo-drawer-item {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 0 var(--space-3);
-  font-size: 14px;
-  font-family: inherit;
-  text-align: left;
-  color: var(--text-dim);
   background: none;
-  border: none;
-  border-radius: var(--radius-sm);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  color: var(--text-dim);
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.lo-drawer-item:hover {
-  background: var(--bg);
-}
-.lo-drawer-item-on {
+.web-icone:hover {
+  background: var(--surface-2);
   color: var(--text);
-  background: var(--bg);
+}
+.web-icone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
-/* Un intitulé de groupe dans l'historique — le même que sur le téléphone. */
-.lo-drawer-group-label {
-  padding: var(--space-3) var(--space-3) var(--space-1);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-faint);
-}
-
-.lo-drawer-project {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 500;
-}
-.lo-list-nested {
-  padding-left: var(--space-4);
-}
-
-.lo-drawer-caret {
-  display: inline-block;
-  width: 10px;
-}
-
-/* ── Prompt d'installation PWA ───────────────────────────────
-   A quiet bottom sheet, once per visitor: the answer is remembered in
-   localStorage, so it never comes back after a dismiss or an install. */
-.pwa-backdrop[open] {
-  position: fixed;
+/* Écran étroit : la colonne devient un tiroir, par-dessus. */
+.web-voile {
+  position: absolute;
   inset: 0;
-  z-index: 60;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: var(--space-4);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.45);
+  z-index: 30;
+  padding: 0;
   border: 0;
-  animation: pwa-in 0.18s var(--ease) both;
+  background: rgb(0 0 0 / 45%);
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
 }
-.pwa-banner {
+@media (max-width: 859px) {
+  .web-coque {
+    --colonne: min(320px, 86vw);
+  }
+  .web-colonne {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 31;
+    padding-top: env(safe-area-inset-top);
+    background: var(--bg);
+  }
+}
+
+/* ── Le fil ── */
+.web-note-erreur {
+  color: var(--danger);
+}
+.web-note-detail {
+  white-space: pre-wrap;
+}
+.web-son {
+  display: block;
   width: 100%;
   max-width: 420px;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  padding: var(--space-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5);
+  margin: var(--space-3) 0;
 }
-.pwa-title {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 500;
-  color: var(--text);
-}
-.pwa-text {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.55;
+.web-accord-detail {
+  max-height: 32vh;
+  margin: 0 var(--space-3) var(--space-2);
+  padding: var(--space-3);
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--surface-2);
   color: var(--text-dim);
-}
-.pwa-actions {
-  display: flex;
-  gap: var(--space-2);
-  margin-top: var(--space-1);
-}
-.pwa-actions .lo-btn,
-.pwa-actions .lo-btn-ghost {
-  min-height: 44px;
-}
-@keyframes pwa-in {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .pwa-backdrop {
-    animation: none;
-  }
-  .lo-msg,
-  .lo-typing i,
-  .lo-drawer-veil {
-    animation: none;
-  }
-  .lo-drawer {
-    transition: none;
-  }
-}
-
-/* Wide screens: the interface was made for a phone, so cap the reading
-   width instead of stretching it across a desktop monitor. */
-@media (min-width: 900px) {
-  .lo-center {
-    max-width: 520px;
-  }
-}
-
-/* ── Écrans du menu — les mêmes formes que sur le téléphone ───
-   Sections, cartes, listes : les écrans du web réutilisent les classes du
-   mobile, avec les mêmes noms et les mêmes valeurs. */
-.lo-screen-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: var(--space-4);
-}
-.lo-stack {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-.lo-hint {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--text-faint);
-}
-.lo-section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
-}
-.lo-section-title {
-  margin: 0;
+  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-faint);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
-.lo-cards {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
+.web-contexte {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.web-renommer {
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: text;
+}
+
+/* ── Les sous-agents : une ligne chacun, sous l'appel qui les a lancés ── */
+.web-equipe {
+  margin: var(--space-3) calc(-1 * var(--space-3));
   padding: 0;
   list-style: none;
 }
-.lo-card {
+.web-equipe-ligne {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  background-color: var(--surface);
-  background-image: var(--mica);
-  box-shadow: var(--shadow-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.lo-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.lo-card-title {
-  font-size: 14px;
-  font-weight: 500;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
   color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
 }
-.lo-card-actions {
+.web-equipe-ligne:hover {
+  background: var(--surface);
+}
+.web-equipe-ligne:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.web-equipe-ligne strong {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-equipe-ligne .la-nom {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+.web-fenetre.web-fenetre-agent {
+  width: min(760px, calc(100vw - 32px));
+}
+.web-agent {
+  display: flex;
+  flex-direction: column;
+  height: min(640px, calc(100dvh - 34px));
+}
+.web-agent-tete {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3) var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.web-agent-tete h2 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.web-agent-tete > .web-icone {
+  margin-left: auto;
+}
+.web-agent-fil {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-4) var(--space-6) var(--space-6);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+
+/* ── Les écrans de listes ── */
+.web-page {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-6) var(--space-6) var(--space-16);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+}
+.web-extension {
+  min-width: 0;
+}
+
+/* ── Les fenêtres ── */
+.web-fenetre {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-2);
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+}
+.web-fenetre::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.web-fenetre-corps {
+  padding: var(--space-6);
+}
+.web-fenetre h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: 500;
+}
+.web-fenetre p {
+  margin: 0;
+  color: var(--text-dim);
+  overflow-wrap: anywhere;
+}
+.web-danger:not(:disabled) {
+  color: var(--danger);
+}
+/* L'image en grand occupe toute la page : la fenêtre n'est que son voile. */
+.web-vision {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.web-vision::backdrop {
+  background: none;
+}
+
+/* ── La connexion ── */
+.web-connexion {
+  display: grid;
+  place-items: center;
+  height: 100dvh;
+  padding: var(--space-6);
+  overflow-y: auto;
+}
+.web-connexion > * {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 340px;
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+}
+.web-connexion h1 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.web-connexion p {
+  margin: 0;
+  color: var(--text-dim);
+}
+.web-connexion p.lo-erreur {
+  color: var(--danger);
+}
+.web-connexion label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+.web-connexion .locaryn-input {
+  min-height: 48px;
+  font-family: inherit;
+  font-size: var(--text-md);
+}
+.web-connexion .locaryn-btn-primary {
+  min-height: 48px;
+}
+
+/* ── L'invitation à installer ── */
+.web-installer {
+  position: fixed;
+  right: var(--space-4);
+  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  z-index: 40;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.lo-btn-small {
-  min-height: 36px;
-  padding: 0 var(--space-3);
-  font-size: 13px;
-  font-family: inherit;
-  color: var(--text-dim);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease),
-    border-color var(--dur-fast) var(--ease);
-}
-.lo-btn-small:disabled {
-  opacity: 0.5;
-}
-.lo-btn-small-on {
-  color: var(--on-accent);
-  background: var(--accent);
-  border-color: var(--accent);
-  font-weight: 500;
-}
-.lo-tag {
-  align-self: flex-start;
-  padding: 2px 8px;
-  font-size: 11px;
-  color: var(--accent);
-  background: var(--accent-fill);
-  border-radius: var(--radius-pill);
-}
-.lo-list-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) 0;
-}
-.lo-list-text {
-  flex: 1;
-  font-size: 14px;
-  color: var(--text);
-}
-.lo-msg-copy {
-  flex: none;
-  padding: 4px 10px;
-  font-size: 12px;
-  font-family: inherit;
-  color: var(--text-dim);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-.lo-msg-image {
-  display: block;
-  max-width: min(100%, 560px);
-  margin-top: var(--space-3);
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-  cursor: zoom-in;
-}
-.lo-msg-image img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-.lo-image-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-5);
-  background: rgba(0, 0, 0, 0.82);
-}
-.lo-image-lightbox-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  max-width: min(94vw, 1180px);
-  max-height: 94vh;
-}
-.lo-image-lightbox-toolbar {
-  display: flex;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
-  padding: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-.lo-image-lightbox-action {
-  min-height: 34px;
-  padding: 0 var(--space-3);
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: 12px;
-  text-decoration: none;
-  cursor: pointer;
-}
-.lo-image-lightbox-close {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  color: var(--text);
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-size: 22px;
-  cursor: pointer;
-}
-.lo-image-lightbox-image {
-  display: block;
-  max-width: 94vw;
-  max-height: 82vh;
-  object-fit: contain;
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-2);
-}
-.lo-bar-action {
-  min-height: 34px;
-  padding: 0 12px;
-  font-size: 13px;
-  font-family: inherit;
-  font-weight: 500;
-  color: var(--accent);
-  background: transparent;
-  border: 1px solid rgba(var(--accent-rgb), 0.4);
-  border-radius: var(--radius-pill);
-  cursor: pointer;
-}
-.lo-row-nav {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  width: 100%;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
-  font-family: inherit;
-  text-align: left;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.lo-row-text {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.lo-row-label {
-  font-size: 14px;
-  font-weight: 500;
-}
-.lo-row-go {
-  color: var(--text-faint);
-  font-size: 18px;
-}
-.lo-figure-sessions {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: var(--space-2) 0;
-}
-.lo-figure-session {
-  padding: 6px 10px;
-  font-size: 13px;
-  font-family: inherit;
-  text-align: left;
-  color: var(--text-dim);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-}
-
-/* ── La barre de progression, comme celle de la mise à jour mobile ── */
-
-/* ═══════════════════════════════════════════════════════════
-   La mémoire — un texte continu, un paragraphe par souvenir
-
-   Au repos, rien ne délimite quoi que ce soit. Pas de survol ici :
-   c'est la touche qui ouvre un souvenir, révèle sa métadonnée et
-   propose de l'oublier.
-   ═══════════════════════════════════════════════════════════ */
-.lo-memory-document {
-  display: flex;
-  flex-direction: column;
-  margin: var(--space-5) 0;
-  color: var(--text);
-  font-size: var(--text-md);
-  line-height: 1.7;
-}
-.lo-memory-para {
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
-    opacity var(--dur-slow) var(--ease), transform var(--dur-slow) var(--ease);
-}
-.lo-memory-para.is-open {
-  background: var(--surface-2);
-  border-color: var(--border-strong);
-}
-.lo-memory-text {
-  display: block;
-  width: 100%;
-  /* Une cible tactile de la hauteur du paragraphe : le texte EST le bouton. */
-  min-height: 44px;
+  width: min(420px, calc(100vw - 32px));
   padding: var(--space-3) var(--space-4);
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-.lo-memory-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  padding: 0 var(--space-4) var(--space-3);
-}
-.lo-memory-meta {
-  color: var(--text-faint);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
-/* Oublié : il s'efface, puis seulement après il quitte la liste. */
-.lo-memory-para.is-forgetting {
-  opacity: 0;
-  transform: scale(0.97);
-  pointer-events: none;
-}
-
-/* Une famille du Marketplace : le texte, puis une tuile par variante. */
-.lo-offre {
-  flex-direction: column;
-  align-items: stretch;
-}
-.lo-offre-variantes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-.lo-offre-variante {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  min-width: 88px;
-  min-height: 44px;
-  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.1s ease;
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
 }
-.lo-offre-variante strong {
-  font-size: 13px;
+.web-installer > div {
+  flex: 1 1 200px;
+}
+.web-installer strong {
   font-weight: 500;
 }
-.lo-offre-variante span {
-  font-size: 12px;
+.web-installer p {
+  margin: 0;
   color: var(--text-dim);
-}
-.lo-offre-variante:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-.lo-offre-variante:active:not(:disabled) {
-  transform: scale(0.97);
-}
-.lo-offre-variante:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.lo-offre-variante:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-.lo-offre-recherche {
-  width: 100%;
-  margin: var(--space-2) 0;
+  font-size: var(--text-sm);
 }
 
-/* ── Choix segmenté (permissions, portée d'un accord) ─────── */
-.lo-segmented {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.lo-segmented > button {
-  flex: 1 1 auto;
-  min-height: 44px;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 14px;
-  color: var(--text-dim);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: calc(var(--radius) - 4px);
-  cursor: pointer;
-}
-.lo-segmented > button:hover:not(:disabled) {
-  color: var(--text);
-  background: var(--surface-3);
-}
-.lo-segmented > button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.lo-segmented > button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.lo-segmented > .lo-segment-on {
-  color: var(--text);
-  background: var(--surface);
-  border-color: var(--border);
-}
-
-/* ── Demande d'approbation d'un outil ─────────────────────── */
-.lo-approval-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.5);
-}
-.lo-approval {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  max-width: 520px;
-  max-height: calc(100dvh - 32px);
-  overflow-y: auto;
-  padding: 20px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-@media (min-width: 640px) {
-  .lo-approval-backdrop {
-    align-items: center;
+/* ── Au doigt : rien ne se cache derrière un survol, et tout se vise ── */
+@media (hover: none) and (pointer: coarse) {
+  .web-icone {
+    width: 44px;
+    height: 44px;
+  }
+  .lc-ligne,
+  .lo-rail-entree,
+  .lo-choix-option,
+  .locaryn-reglage-bouton,
+  .locaryn-outil-ligne,
+  .locaryn-reason-head,
+  .locaryn-cmd-bouton,
+  .locaryn-cmd-saisie input,
+  .locaryn-ilot-passer,
+  .locaryn-ilot-libre input,
+  .locaryn-msg-action {
+    min-height: 44px;
+  }
+  .locaryn-msg-action {
+    min-width: 44px;
+  }
+  .lo-precision > summary {
+    min-height: 44px;
+  }
+  /* Toujours visible, la barre passe sous la bulle, qui reprend sa largeur. */
+  .locaryn-msg-user-cadre {
+    flex-direction: column-reverse;
+    max-width: 88%;
+  }
+  .locaryn-msg-barre {
+    position: static;
+    min-height: 0;
+    padding: 0;
+  }
+  /* À cette taille, le pied ne tient plus dans l'intervalle : il prend sa
+     place dans le fil, l'icône à l'aplomb du texte. */
+  .locaryn-msg-pied {
+    position: static;
+    height: 44px;
+    max-width: none;
+    margin: 0 0 calc(-1 * var(--space-4)) -14px;
+  }
+  .lo-teinte {
+    width: 44px;
+    height: 44px;
+  }
+  .lc-replier,
+  .lc-ligne-plus,
+  .locaryn-msg-barre,
+  .locaryn-msg-pied {
+    opacity: 1;
+  }
+  .lc-ligne-plus {
+    width: 44px;
+    height: 44px;
+    right: 0;
+    background: none;
+  }
+  .lc-session > .lc-ligne {
+    padding-right: 48px;
+  }
+  .lo-icone {
+    width: 44px;
+    height: 44px;
+  }
+  /* Sous 16 px, iOS agrandit la page à chaque champ touché. */
+  .locaryn-composer-input,
+  .locaryn-input,
+  .locaryn-select,
+  .locaryn-ilot-libre input,
+  .locaryn-cmd-saisie input,
+  .lo-recherche input,
+  .lc-recherche input {
+    font-size: 16px;
   }
 }
-.lo-approval-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.lo-approval-title {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-}
-.lo-approval-risk {
-  padding: 2px 8px;
-  font-size: 12px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  color: var(--text-dim);
-}
-.lo-approval-risk.is-high,
-.lo-approval-risk.is-critical {
-  color: var(--danger);
-  border-color: rgba(var(--danger-rgb), 0.5);
-}
-.lo-approval-risk.is-medium {
-  color: var(--warn);
-  border-color: rgba(var(--warn-rgb), 0.5);
-}
-.lo-approval-tool {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-.lo-approval-args {
-  margin: 0;
-  max-height: 200px;
-  overflow: auto;
-  padding: 12px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  background: var(--surface-2);
-  border-radius: var(--radius);
-}
-.lo-approval-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.lo-btn:focus-visible,
-.lo-btn-ghost:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+
+@media (prefers-reduced-motion: reduce) {
+  .web-colonne {
+    transition: none;
+  }
+  .web-voile,
+  .web-page,
+  .web-fenetre,
+  .web-connexion > *,
+  .web-installer {
+    animation: none;
+  }
 }

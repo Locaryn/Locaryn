@@ -62,13 +62,18 @@ export function ExtensionSlot({
   const toutes = getSlotContributions(extensions, name);
   const contributions = filter ? toutes.filter(filter) : toutes;
 
+  // Le composeur ne se laisse pas déplacer : chaque élément d'extension y tient
+  // dans une case de taille fixe, quoi qu'il dessine (voir `.locaryn-extension-case`).
+  const compact = name.startsWith("composer.");
+
   if (contributions.length === 0) {
     return children ? <>{children}</> : null;
   }
 
   return (
     <div
-      className={`locaryn-extension-slot ${className || ""}`.trim()}
+      className={`locaryn-extension-slot ${compact ? "locaryn-extension-slot--borne" : ""} ${className || ""}`.trim()}
+      data-slot={name}
       style={{
         display: "inline-flex",
         alignItems: "center",
@@ -82,6 +87,7 @@ export function ExtensionSlot({
           contribution={c}
           context={context}
           className={itemClassName}
+          compact={compact}
         />
       ))}
       {children}

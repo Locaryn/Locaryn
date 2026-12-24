@@ -682,6 +682,99 @@ fn vider_temporaires() -> Result<u64, String> {
     Ok(freed)
 }
 
+// ============================================================================
+// Remise à zéro
+// ============================================================================
+
+/// Une catégorie de données de Locaryn, pour l'écran de remise à zéro.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub struct DonneesLocaryn {
+    /// `reglages`, `modeles`, `moteurs`, `creations`.
+    pub cle: String,
+    pub octets: u64,
+    /// Faux : la mesure s'est arrêtée au délai, la vraie taille est plus grande.
+    pub complet: bool,
+    pub dossiers: Vec<String>,
+}
+
+/// Le temps laissé à la mesure des dossiers.
+const DELAI_MESURE: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Ce que Locaryn a posé sur le disque, par catégorie.
+#[tauri::command]
+pub async fn donnees_locaryn() -> Result<Vec<DonneesLocaryn>, String> {
+    use locaryn_config::donnees::{inventaire, taille, Categorie};
+    tauri::async_runtime::spawn_blocking(|| {
+        let elements = inventaire();
+        let echeance = std::time::Instant::now() + DELAI_MESURE;
+        std::thread::scope(|portee| {
+            let fils: Vec<_> = Categorie::TOUTES
+                .into_iter()
+                .map(|c| {
+                    let elements = &elements;
+                    portee.spawn(move || {
+                        let (octets, complet) = taille(c, elements, echeance);
+                        DonneesLocaryn {
+                            cle: c.cle().to_string(),
+                            octets,
+                            complet,
+                            dossiers: elements
+                                .iter()
+                                .filter(|e| e.categorie == c)
+                                .map(|e| e.chemin.display().to_string())
+                                .collect(),
+                        }
+                    })
+                })
+                .collect();
+            fils.into_iter().filter_map(|f| f.join().ok()).collect()
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Effacer les catégories choisies puis relancer l'application.
+///
+/// L'application tient sa base ouverte : elle confie l'effacement à la
+/// commande `locaryn` installée à côté d'elle, qui attend sa fermeture, efface
+/// et la relance. Rien n'est effacé si l'application ne se ferme pas.
+#[tauri::command]
+pub async fn remettre_a_zero(app: AppHandle, categories: Vec<String>) -> Result<(), String> {
+    use locaryn_config::donnees::Categorie;
+    if categories.is_empty() {
+        return Err("Rien à effacer.".into());
+    }
+    if let Some(inconnue) = categories
+        .iter()
+        .find(|c| Categorie::depuis_cle(c).is_none())
+    {
+        return Err(format!("Catégorie inconnue : {inconnue}"));
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let nom = if cfg!(windows) { "locaryn.exe" } else { "locaryn" };
+    let commande = exe
+        .parent()
+        .map(|d| d.join(nom))
+        .filter(|c| c.is_file())
+        .ok_or("La commande « locaryn » manque à côté de l'application : réinstallez-la.")?;
+    let mut lancement = std::process::Command::new(&commande);
+    lancement
+        .arg("__donnees-effacer")
+        .arg(categories.join(","))
+        .args(["--attendre", &std::process::id().to_string()])
+        .arg("--relancer")
+        .arg(&exe)
+        .current_dir(std::env::temp_dir());
+    locaryn_config::hide_console(&mut lancement);
+    lancement
+        .spawn()
+        .map_err(|e| format!("Effacement impossible à lancer : {e}"))?;
+    crate::quitter(&app);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

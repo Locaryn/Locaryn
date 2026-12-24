@@ -1,8 +1,12 @@
-import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { MenuActions } from "../components/reglages/MenuActions";
+import { GroupeReglages, LigneReglage } from "../components/reglages/Reglage";
 import { type Project, type Session, core } from "../lib/core";
+import { dateBreve } from "../lib/dates";
+import { confirmer } from "../lib/dialog";
 
 type Props = {
+  recherche: string;
   /** Rouvrir une conversation sortie des archives. */
   onOpenSession: (s: Session) => void;
 };
@@ -19,12 +23,10 @@ type Rangee = { session: Session; projet: Project };
  * suppression définitive est un second geste, pris ici, confirmé — pas une
  * étourderie possible depuis la liste principale.
  */
-export function ArchivesView({ onOpenSession }: Props) {
+export function ArchivesView({ recherche, onOpenSession }: Props) {
   const [rangees, setRangees] = useState<Rangee[] | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
   const [occupe, setOccupe] = useState<string | null>(null);
-  const [aSupprimer, setASupprimer] = useState<string | null>(null);
-  const [recherche, setRecherche] = useState("");
 
   const recharger = useCallback(async () => {
     try {
@@ -34,7 +36,10 @@ export function ArchivesView({ onOpenSession }: Props) {
       // ici c'est « la conversation d'avant-hier », pas « le projet trois ».
       const listes = await Promise.all(
         projets.map(async (p) => {
-          const sessions = await core.archivedSessions(p.id).catch(() => [] as Session[]);
+          const sessions = await core.archivedSessions(p.id).catch((e): Session[] => {
+            console.warn(`[Archives] projet « ${p.name} » illisible :`, e);
+            return [];
+          });
           return sessions.map((session) => ({ session, projet: p }));
         }),
       );
@@ -53,177 +58,87 @@ export function ArchivesView({ onOpenSession }: Props) {
   }, [recharger]);
 
   const rangeesFiltrees = useMemo(() => {
-    if (!rangees) return [];
     const terme = normaliser(recherche.trim());
-    if (!terme) return rangees;
-    return rangees.filter((r) => {
-      const texte = normaliser(
-        [
-          r.session.title ?? "",
-          r.projet.name,
-          r.session.archived_at ? dateCourte(r.session.archived_at) : "",
-        ].join(" "),
-      );
-      return texte.includes(terme);
+    return (rangees ?? []).filter((r) => {
+      const quand = r.session.archived_at ? dateBreve(r.session.archived_at) : "";
+      return normaliser(`${r.session.title ?? ""} ${r.projet.name} ${quand}`).includes(terme);
     });
   }, [rangees, recherche]);
 
-  const totalArchives = rangees?.length ?? 0;
-  const rechercheActive = recherche.trim().length > 0;
-
-  async function ressortir(r: Rangee) {
+  /** Le geste a lieu dans le cœur, puis la ligne quitte la liste. */
+  async function retirer(r: Rangee, action: () => Promise<unknown>): Promise<boolean> {
     setOccupe(r.session.id);
     try {
-      await core.archiveSession(r.session.id, false);
+      await action();
       setRangees((prev) => prev?.filter((x) => x.session.id !== r.session.id) ?? null);
-      onOpenSession(r.session);
+      return true;
     } catch (e) {
       setErreur(String(e));
+      return false;
     } finally {
       setOccupe(null);
     }
+  }
+
+  async function ressortir(r: Rangee) {
+    if (await retirer(r, () => core.archiveSession(r.session.id, false))) onOpenSession(r.session);
   }
 
   async function supprimer(r: Rangee) {
-    setOccupe(r.session.id);
-    try {
-      await core.deleteSession(r.session.id);
-      setRangees((prev) => prev?.filter((x) => x.session.id !== r.session.id) ?? null);
-      setASupprimer(null);
-    } catch (e) {
-      setErreur(String(e));
-    } finally {
-      setOccupe(null);
-    }
+    const nom = r.session.title || "Sans titre";
+    if (!(await confirmer(`Supprimer définitivement « ${nom} » ?`))) return;
+    await retirer(r, () => core.deleteSession(r.session.id));
   }
 
   return (
-    <div className="locaryn-archives">
-      <div className="locaryn-archives-intro">
-        <div>
-          <span className="locaryn-account-eyebrow">CONVERSATIONS</span>
-          <h3>Archives</h3>
-          <p>
-            Rien n'est perdu ici. Une conversation en ressort telle qu'elle était ; la supprimer est
-            un geste séparé, et définitif.
-          </p>
-        </div>
-        <Icon name="archive" size={22} />
-      </div>
-
-      {erreur && <p className="locaryn-error">{erreur}</p>}
-
-      {rangees !== null && (
-        <div className="locaryn-archives-toolbar">
-          <label className="locaryn-archives-search" htmlFor="locaryn-archives-search">
-            <span className="locaryn-archives-search-icon" aria-hidden="true">
-              <Icon name="search" size={15} />
-            </span>
-            <span className="sr-only">Rechercher dans les archives</span>
-            <input
-              id="locaryn-archives-search"
-              className="locaryn-input"
-              type="search"
-              value={recherche}
-              placeholder="Rechercher une conversation ou un projet…"
-              onChange={(e) => setRecherche(e.target.value)}
-            />
-            {recherche && (
-              <button
-                type="button"
-                className="locaryn-archives-search-clear"
-                aria-label="Effacer la recherche"
-                onClick={() => setRecherche("")}
-              >
-                <Icon name="close" size={14} />
-              </button>
-            )}
-          </label>
-          <span className="locaryn-archives-counter" aria-live="polite">
-            {rechercheActive
-              ? `${rangeesFiltrees.length} résultat${rangeesFiltrees.length === 1 ? "" : "s"} sur ${totalArchives} archive${totalArchives === 1 ? "" : "s"}`
-              : `${totalArchives} archive${totalArchives === 1 ? "" : "s"}`}
-          </span>
-        </div>
-      )}
-
-      {rangees === null && <p className="locaryn-archives-empty">Lecture des archives…</p>}
-
-      {rangees?.length === 0 && (
-        <p className="locaryn-archives-empty">
-          {rechercheActive
-            ? "Aucune archive à rechercher pour le moment."
+    <GroupeReglages titre="Archives">
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+      {rangees === null && <p className="lo-vide">Lecture des archives…</p>}
+      {rangees !== null && rangeesFiltrees.length === 0 && (
+        <p className="lo-vide">
+          {recherche.trim() && rangees.length > 0
+            ? "Aucune archive à ce nom."
             : "Aucune conversation archivée. Glissez-en une sur la corbeille pour la ranger ici."}
         </p>
       )}
-
-      {rangees && rangees.length > 0 && rangeesFiltrees.length === 0 && (
-        <p className="locaryn-archives-empty">
-          Aucune archive ne correspond à « {recherche.trim()} ».
-        </p>
-      )}
-
-      <ul className="locaryn-archives-list">
-        {rangeesFiltrees.map((r) => (
-          <li key={r.session.id} className="locaryn-archives-row">
-            <div className="locaryn-archives-text">
-              <span className="locaryn-archives-title">{r.session.title || "Sans titre"}</span>
-              <span className="locaryn-archives-meta">
-                {r.projet.name}
-                {r.session.archived_at && ` · archivée le ${dateCourte(r.session.archived_at)}`}
-              </span>
-            </div>
-
-            {aSupprimer === r.session.id ? (
-              <div className="locaryn-archives-actions">
-                <span className="locaryn-archives-warn">Supprimer définitivement ?</span>
-                <button
-                  type="button"
-                  className="locaryn-btn-danger"
-                  disabled={occupe === r.session.id}
-                  onClick={() => supprimer(r)}
-                >
-                  Supprimer
-                </button>
-                <button type="button" onClick={() => setASupprimer(null)}>
-                  Annuler
-                </button>
-              </div>
-            ) : (
-              <div className="locaryn-archives-actions">
-                <button
-                  type="button"
-                  disabled={occupe === r.session.id}
-                  onClick={() => ressortir(r)}
-                  title="Remettre la conversation dans sa liste"
-                >
-                  <Icon name="refresh" size={14} /> Ressortir
-                </button>
-                <button
-                  type="button"
-                  className="locaryn-archives-del"
-                  disabled={occupe === r.session.id}
-                  onClick={() => setASupprimer(r.session.id)}
-                  title="Supprimer définitivement"
-                >
-                  <Icon name="trash" size={14} />
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-    </div>
+      {rangeesFiltrees.map((r) => (
+        <LigneReglage
+          key={r.session.id}
+          nom={r.session.title || "Sans titre"}
+          aide={
+            <>
+              <span data-no-translate>{r.projet.name}</span>
+              {r.session.archived_at && ` · ${dateBreve(r.session.archived_at)}`}
+            </>
+          }
+        >
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={occupe === r.session.id}
+            title="Remettre la conversation dans sa liste"
+            onClick={() => void ressortir(r)}
+          >
+            Ressortir
+          </button>
+          <MenuActions
+            label="Autres actions"
+            actions={[
+              {
+                icon: "trash",
+                label: "Supprimer définitivement",
+                danger: true,
+                disabled: occupe === r.session.id,
+                onClick: () => void supprimer(r),
+              },
+            ]}
+          />
+        </LigneReglage>
+      ))}
+    </GroupeReglages>
   );
 }
 
-/** « 14 mars » plutôt qu'un horodatage : on cherche un souvenir, pas une trace. */
 function normaliser(value: string): string {
   return value.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
-}
-
-function dateCourte(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString(undefined, { day: "numeric", month: "long" });
 }

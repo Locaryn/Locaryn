@@ -35,6 +35,8 @@
 //! Windows, ni « Démarrer » une passerelle installée par npm. D'où
 //! [`programme`], et le lancement direct du script du paquet par `node`.
 
+use crate::node::{self, Node, Trouve};
+use crate::pannes::{self, Genre, Panne};
 use crate::{set_key, stored_key, DeclaredProvider, Host};
 use locaryn_extensions::manifest::{CloudLocalInstall, CloudLocalRuntime};
 use serde::Serialize;
@@ -62,41 +64,70 @@ pub struct CloudProviderStatus {
 // Démarrages en cours
 // ============================================================================
 
-/// Les passerelles dont un démarrage est en cours, quel qu'en soit l'auteur :
-/// le lancement de l'application, un clic, une mise à jour du morph.
-fn en_demarrage() -> &'static std::sync::Mutex<std::collections::HashSet<String>> {
-    static EN_COURS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
-        std::sync::OnceLock::new();
-    EN_COURS.get_or_init(Default::default)
+/// Ce que l'hôte est en train de faire pour une passerelle.
+#[derive(Debug, Clone)]
+pub struct Activite {
+    /// L'étape de l'écran concernée (`node`, `installation`, `demarrage`).
+    pub etape: &'static str,
+    pub detail: String,
+    pub debut: std::time::Instant,
 }
 
-fn ensemble_en_demarrage() -> std::sync::MutexGuard<'static, std::collections::HashSet<String>> {
-    match en_demarrage().lock() {
-        Ok(g) => g,
-        Err(empoisonne) => empoisonne.into_inner(),
-    }
+/// Les passerelles en préparation, quel qu'en soit l'auteur : le lancement de
+/// l'application, un clic, une mise à jour du morph.
+fn activites() -> std::sync::MutexGuard<'static, std::collections::HashMap<String, Activite>> {
+    static EN_COURS: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, Activite>>,
+    > = std::sync::OnceLock::new();
+    EN_COURS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
-/// Un démarrage tant que cette valeur vit : la sortie de `start`, par
-/// n'importe quel chemin, le retire.
+/// Une préparation tant que cette valeur vit : la sortie de `start` ou
+/// d'`install`, par n'importe quel chemin, la retire.
 struct Demarrage(String);
 
 impl Demarrage {
     fn inscrire(id: &str) -> Self {
-        ensemble_en_demarrage().insert(id.to_string());
+        noter_activite(id, "demarrage", "Vérification…");
         Self(id.to_string())
     }
 }
 
 impl Drop for Demarrage {
     fn drop(&mut self) {
-        ensemble_en_demarrage().remove(&self.0);
+        activites().remove(&self.0);
     }
+}
+
+/// Dire où en est la préparation. L'heure de début suit l'étape : elle ne
+/// repart pas à chaque avancée d'un téléchargement.
+fn noter_activite(id: &str, etape: &'static str, detail: &str) {
+    let mut en_cours = activites();
+    let debut = en_cours
+        .get(id)
+        .filter(|a| a.etape == etape)
+        .map_or_else(std::time::Instant::now, |a| a.debut);
+    en_cours.insert(
+        id.to_string(),
+        Activite {
+            etape,
+            detail: detail.to_string(),
+            debut,
+        },
+    );
+}
+
+/// Ce que l'hôte fait pour cette passerelle en ce moment.
+pub fn activite(id: &str) -> Option<Activite> {
+    activites().get(id).cloned()
 }
 
 /// Un démarrage de cette passerelle est-il en cours ?
 pub fn demarrage_en_cours(id: &str) -> bool {
-    ensemble_en_demarrage().contains(id)
+    activites().contains_key(id)
 }
 
 // ============================================================================
@@ -129,7 +160,7 @@ static DOSSIERS_DES_MORPHS: std::sync::LazyLock<
 > = std::sync::LazyLock::new(Default::default);
 
 /// Le dossier de la passerelle de `p`, en retenant celui de son morph.
-fn dossier_de(p: &DeclaredProvider) -> PathBuf {
+pub(crate) fn dossier_de(p: &DeclaredProvider) -> PathBuf {
     let dir = gateway_dir(&p.id);
     if let Ok(mut m) = DOSSIERS_DES_MORPHS.lock() {
         m.insert(dir.clone(), p.plugin_root.clone());
@@ -192,6 +223,53 @@ fn script_du_paquet(dir: &Path, install: &CloudLocalInstall) -> Option<PathBuf> 
     script.is_file().then_some(script)
 }
 
+/// Le dossier d'installation est-il complet ?
+///
+/// npm écrit `node_modules/.package-lock.json` en tout dernier : son absence
+/// trahit une installation coupée. Sans cette vérification, elle passait pour
+/// faite — l'exécutable y est, ses dépendances non — et la passerelle mourait
+/// au démarrage sur un module introuvable. Notre propre repère couvre une
+/// version d'npm qui ne l'écrirait pas.
+fn installation_complete(dir: &Path) -> bool {
+    dir.join("node_modules/.package-lock.json").is_file() || dir.join(REPERE).is_file()
+}
+
+/// Posé quand l'installation a réussi jusqu'au bout.
+const REPERE: &str = ".installee";
+
+/// Une installation commencée, jamais finie.
+pub fn installation_partielle(dir: &Path, local: &CloudLocalRuntime) -> bool {
+    local
+        .install
+        .as_ref()
+        .is_some_and(|i| i.kind == "npm" && !script_present_et_complet(dir, i))
+        && dir.join("node_modules").is_dir()
+}
+
+fn script_present_et_complet(dir: &Path, install: &CloudLocalInstall) -> bool {
+    script_du_paquet(dir, install).is_some() && installation_complete(dir)
+}
+
+/// La version du paquet installé.
+pub fn version_installee(dir: &Path, local: &CloudLocalRuntime) -> Option<String> {
+    let paquet = local.install.as_ref()?.package.as_deref()?.trim();
+    let texte =
+        std::fs::read_to_string(dir.join("node_modules").join(paquet).join("package.json")).ok()?;
+    serde_json::from_str::<serde_json::Value>(&texte)
+        .ok()?
+        .get("version")?
+        .as_str()
+        .map(str::to_string)
+}
+
+/// Le Node qui convient à cette passerelle, s'il y en a un.
+fn node_de(local: &CloudLocalRuntime, dir: &Path) -> Option<Node> {
+    match node::chercher(&node::exigence(local, dir)) {
+        Trouve::Convient(n) => Some(n),
+        Trouve::Refuse(_) | Trouve::Absent => None,
+    }
+}
+
 /// Le nom sous lequel lancer un programme.
 ///
 /// Sous Windows, npm et consorts sont des scripts `.cmd` que la bibliothèque
@@ -232,8 +310,53 @@ fn resoudre(
     Some((programme(&interpoler(tete, dir)), args))
 }
 
+/// La commande prête à lancer : `node` y est remplacé par celui qui convient à
+/// la passerelle, mis aussi en tête du `PATH` pour ce qu'elle lance elle-même.
+fn preparer(
+    programme_: &str,
+    arguments: &[String],
+    env: &[(String, String)],
+    local: &CloudLocalRuntime,
+    dir: &Path,
+) -> Command {
+    let node = node::necessaire(local)
+        .then(|| node_de(local, dir))
+        .flatten();
+    let mut command = match &node {
+        Some(n) if programme_ == "node" => Command::new(&n.programme),
+        _ => Command::new(programme_),
+    };
+    command.args(arguments);
+    if dir.is_dir() {
+        command.current_dir(dir);
+    }
+    for (k, v) in env {
+        command.env(k, v);
+    }
+    if let Some(n) = &node {
+        node::en_tete_du_path(&mut command, n);
+    }
+    quiet(&mut command);
+    command
+}
+
+/// Lancer une commande du manifeste et attendre sa sortie.
+async fn executer(
+    commande: (String, Vec<String>),
+    env: Vec<(String, String)>,
+    local: &CloudLocalRuntime,
+    dir: &Path,
+) -> std::io::Result<std::process::Output> {
+    let (local, dir) = (local.clone(), dir.to_path_buf());
+    tokio::task::spawn_blocking(move || {
+        preparer(&commande.0, &commande.1, &env, &local, &dir).output()
+    })
+    .await
+    .map_err(std::io::Error::other)?
+}
+
 /// Empêcher une console noire d'apparaître derrière chaque commande.
-fn quiet(command: &mut Command) {
+pub(crate) fn quiet(command: &mut Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -304,7 +427,7 @@ pub fn is_installed(dir: &Path, local: &CloudLocalRuntime) -> bool {
     if local
         .install
         .as_ref()
-        .is_some_and(|i| script_du_paquet(dir, i).is_some())
+        .is_some_and(|i| script_present_et_complet(dir, i))
     {
         return true;
     }
@@ -474,9 +597,12 @@ pub async fn status(host: &Host<'_>, p: &DeclaredProvider) -> CloudProviderStatu
         format!("{} répond sur {}.", p.label(), p.manifest.api_url)
     } else if starting {
         format!(
-            "{} démarre. La première fois après le lancement, elle peut mettre quelques minutes              à répondre : vous pouvez quitter cette page, le démarrage continue.",
+            "{} démarre. La première fois après le lancement, elle peut mettre quelques minutes \
+             à répondre : vous pouvez quitter cette page, le démarrage continue.",
             p.label()
         )
+    } else if let Some(panne) = pannes::derniere(&p.id) {
+        panne.message
     } else if !installed {
         match local.install.as_ref().filter(|i| i.is_runnable()) {
             Some(_) => format!(
@@ -523,18 +649,61 @@ fn queue(sortie: &[u8]) -> String {
     lignes[lignes.len().saturating_sub(6)..].join("\n")
 }
 
+/// Le cache d'npm pendant l'installation. À côté de la passerelle plutôt que
+/// dans le profil de la personne : des centaines de mégaoctets y passent, et
+/// le disque système est souvent plus petit que celui des données. Gardé après
+/// un échec, il évite de tout retélécharger.
+const CACHE_NPM: &str = ".npm-cache";
+
 /// Installer la passerelle avec la commande déclarée par le manifeste.
 ///
-/// Bloquante et longue — une passerelle Node met plusieurs minutes. La sortie est
-/// renvoyée en cas d'échec : c'est elle qui dit qu'il manque Node, les droits,
-/// ou le réseau.
+/// Bloquante et longue — une passerelle Node met plusieurs minutes. L'échec
+/// dit quoi faire ; la sortie complète reste dans `install.log`.
 pub async fn install(host: &Host<'_>, p: &DeclaredProvider) -> Result<String, String> {
-    let _ = host;
-    let local = p
-        .manifest
-        .local
-        .clone()
-        .ok_or_else(|| format!("{} est un service distant : rien à installer.", p.label()))?;
+    let verrou = verrou_de_demarrage(&p.id);
+    let _garde = verrou.lock().await;
+    let _demarrage = Demarrage::inscrire(&p.id);
+    pannes::oublier(&p.id);
+    poser(host, p).await.map_err(|panne| {
+        pannes::retenir(&p.id, &panne);
+        panne.message
+    })
+}
+
+/// Le Node de la passerelle, posé s'il manque et si elle en a besoin.
+async fn assurer_node(
+    host: &Host<'_>,
+    p: &DeclaredProvider,
+    local: &CloudLocalRuntime,
+    dir: &Path,
+) -> Result<Option<Node>, Panne> {
+    if !node::necessaire(local) {
+        return Ok(None);
+    }
+    noter_activite(&p.id, "node", "Recherche de Node.js…");
+    let id = p.id.clone();
+    let avancement = move |recus: u64, total: Option<u64>| {
+        let mo = |o: u64| o / 1_000_000;
+        let detail = match total {
+            Some(t) => format!("Téléchargement de Node.js : {} Mo sur {}", mo(recus), mo(t)),
+            None => format!("Téléchargement de Node.js : {} Mo", mo(recus)),
+        };
+        noter_activite(&id, "node", &detail);
+    };
+    node::obtenir(host.http, &node::exigence(local, dir), &avancement)
+        .await
+        .map(Some)
+}
+
+/// Installer, une fois le verrou pris.
+async fn poser(host: &Host<'_>, p: &DeclaredProvider) -> Result<String, Panne> {
+    let autre = |message: String| Panne::nouvelle(Genre::Autre, message, "");
+    let local = p.manifest.local.clone().ok_or_else(|| {
+        autre(format!(
+            "{} est un service distant : rien à installer.",
+            p.label()
+        ))
+    })?;
     let dir = dossier_de(p);
 
     if is_installed(&dir, &local) {
@@ -543,65 +712,73 @@ pub async fn install(host: &Host<'_>, p: &DeclaredProvider) -> Result<String, St
 
     let install = local.install.clone().unwrap_or_default();
     let cmd = install.command_line(&dir).ok_or_else(|| {
-        local.install_hint.clone().unwrap_or_else(|| {
+        autre(local.install_hint.clone().unwrap_or_else(|| {
             format!(
                 "{} ne déclare pas comment s'installer. Installez-la à la main.",
                 p.label()
             )
-        })
+        }))
     })?;
-
-    // Un paquet npm a besoin de Node. Le dire avant de lancer npm donne un
-    // message qu'on comprend, au lieu d'un « program not found » sur npm.
-    if install.kind == "npm" && !on_path("node") {
-        return Err(format!(
-            "{} a besoin de Node.js, qui n'est pas installé sur cette machine. Installez Node 22 \
-             ou plus récent depuis nodejs.org, puis recommencez.",
-            p.label()
-        ));
-    }
-
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Le dossier {} n'a pas pu être créé : {e}", dir.display()))?;
+    std::fs::create_dir_all(&dir).map_err(|e| Panne::ecriture(&dir, &e))?;
+    assurer_node(host, p, &local, &dir).await?;
 
     // Une installation interrompue laisse un `node_modules` à moitié posé, que
     // npm n'arrive plus à remplacer (« ENOTEMPTY: directory not empty, rmdir »).
     // Il ne contient rien d'autre que ce que npm va reposer : on repart propre.
-    if install.kind == "npm" {
+    let npm = install.kind == "npm";
+    if npm {
         retirer_installation_partielle(&dir);
     }
 
+    noter_activite(
+        &p.id,
+        "installation",
+        &format!("Installation de {} : quelques minutes…", p.label()),
+    );
     tracing::info!(fournisseur = %p.id, commande = %cmd.join(" "), "installation de la passerelle");
     let mut sortie = lancer_installation(&cmd, &dir, &local).await?;
     // Sous Windows, un antivirus ou un indexeur tient parfois un fichier le
     // temps que npm veuille le déplacer : une seconde tentative, sur un dossier
     // remis à plat, passe.
-    if !sortie.status.success()
-        && install.kind == "npm"
-        && queue(&sortie.stderr).contains("ENOTEMPTY")
-    {
-        tracing::warn!(fournisseur = %p.id, "npm bloqué par un dossier non vide : nouvelle tentative");
-        retirer_installation_partielle(&dir);
-        sortie = lancer_installation(&cmd, &dir, &local).await?;
+    if npm && !sortie.status.success() {
+        let erreurs = String::from_utf8_lossy(&sortie.stderr).into_owned();
+        if ["ENOTEMPTY", "EPERM", "EBUSY"]
+            .iter()
+            .any(|c| erreurs.contains(c))
+        {
+            tracing::warn!(fournisseur = %p.id, "npm bloqué par un fichier tenu : nouvelle tentative");
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            retirer_installation_partielle(&dir);
+            sortie = lancer_installation(&cmd, &dir, &local).await?;
+        }
     }
 
     if !sortie.status.success() {
-        return Err(format!(
-            "L'installation de {} a échoué ({}).\n{}",
-            p.label(),
-            sortie.status,
-            queue(&sortie.stderr)
-        ));
+        let erreurs = String::from_utf8_lossy(&sortie.stderr);
+        return Err(pannes::expliquer(&erreurs).unwrap_or_else(|| {
+            Panne::nouvelle(
+                Genre::Autre,
+                format!(
+                    "L'installation de {} a échoué. Réessayez ; si cela recommence, copiez le \
+                     diagnostic.",
+                    p.label()
+                ),
+                &format!("{}\n{}", sortie.status, pannes::fin(&erreurs, 12)),
+            )
+        }));
+    }
+    if npm {
+        terminer_installation(&dir);
     }
     if !is_installed(&dir, &local) {
         // npm peut sortir en succès sans avoir posé l'exécutable attendu —
         // un paquet renommé, un `bin` changé. Le dire vaut mieux qu'un
         // « installée » suivi d'un démarrage impossible.
-        return Err(format!(
+        return Err(autre(format!(
             "L'installation de {} s'est terminée, mais son exécutable est introuvable dans {}.",
             p.label(),
             dir.display()
-        ));
+        )));
     }
     Ok(format!(
         "{} est installée dans {}.",
@@ -610,49 +787,86 @@ pub async fn install(host: &Host<'_>, p: &DeclaredProvider) -> Result<String, St
     ))
 }
 
+/// Une installation réussie : la marquer, et rendre la place du cache.
+fn terminer_installation(dir: &Path) {
+    if let Err(e) = std::fs::write(dir.join(REPERE), "") {
+        tracing::warn!(erreur = %e, "repère d'installation non posé");
+    }
+    let cache = dir.join(CACHE_NPM);
+    if cache.is_dir() {
+        if let Err(e) = std::fs::remove_dir_all(&cache) {
+            tracing::warn!(chemin = %cache.display(), erreur = %e, "cache d'npm non retiré");
+        }
+    }
+}
+
 /// Lancer la commande d'installation dans le dossier de la passerelle.
 async fn lancer_installation(
     cmd: &[String],
-    dir: &std::path::Path,
-    local: &locaryn_extensions::manifest::CloudLocalRuntime,
-) -> Result<std::process::Output, String> {
-    let programme_ = programme(&cmd[0]);
-    let arguments: Vec<String> = cmd[1..].to_vec();
-    let dossier = dir.to_path_buf();
+    dir: &Path,
+    local: &CloudLocalRuntime,
+) -> Result<std::process::Output, Panne> {
     let npm = local.install.as_ref().is_some_and(|i| i.kind == "npm");
-    tokio::task::spawn_blocking(move || {
-        let mut command = Command::new(&programme_);
-        command.args(&arguments).current_dir(&dossier);
-        if npm {
-            // Sur un réseau lent, un paquet mettait plus de cinq minutes, le
-            // délai de npm : l'installation de plusieurs centaines de
-            // mégaoctets s'arrêtait au bout de huit minutes, à recommencer.
-            command
-                .env("npm_config_fetch_timeout", "600000")
-                .env("npm_config_fetch_retries", "5")
-                .env("npm_config_fetch_retry_maxtimeout", "180000");
+    let mut env: Vec<(String, String)> = Vec::new();
+    let mut commande = (programme(&cmd[0]), cmd[1..].to_vec());
+    if npm {
+        // Sur un réseau lent, un paquet mettait plus de cinq minutes, le
+        // délai de npm : l'installation de plusieurs centaines de
+        // mégaoctets s'arrêtait au bout de huit minutes, à recommencer.
+        // Les reprises, elles, sont rapprochées : celles d'npm faisaient
+        // attendre onze minutes avant de dire que le réseau est coupé.
+        // `NODE_USE_SYSTEM_CA` : croire les autorités du système, dont celle
+        // d'un antivirus ou d'un proxy d'entreprise qui inspecte le trafic.
+        let cache = dir.join(CACHE_NPM).display().to_string();
+        for (nom, valeur) in [
+            ("npm_config_fetch_timeout", "600000"),
+            ("npm_config_fetch_retries", "4"),
+            ("npm_config_fetch_retry_factor", "3"),
+            ("npm_config_fetch_retry_mintimeout", "2000"),
+            ("npm_config_fetch_retry_maxtimeout", "60000"),
+            ("npm_config_cache", cache.as_str()),
+            ("NODE_USE_SYSTEM_CA", "1"),
+        ] {
+            env.push((nom.into(), valeur.into()));
         }
-        quiet(&mut command);
-        command.output()
-    })
-    .await
-    .map_err(|e| format!("l'installation n'a pas pu être lancée : {e}"))?
-    .map_err(|e| {
-        format!(
-            "« {} » n'a pas pu être lancé ({e}). {}",
-            cmd.join(" "),
+        if let Some(script) = node_de(local, dir).as_ref().and_then(node::script_npm) {
+            commande.0 = "node".into();
+            commande.1.insert(0, script.display().to_string());
+        }
+    }
+    let sortie = executer(commande, env, local, dir).await.map_err(|e| {
+        Panne::nouvelle(
+            Genre::Autre,
             local
                 .install_hint
                 .clone()
-                .unwrap_or_else(|| "Le gestionnaire de paquets est-il installé ?".into())
+                .unwrap_or_else(|| "Le gestionnaire de paquets est-il installé ?".into()),
+            &format!("« {} » n'a pas pu être lancé : {e}", cmd.join(" ")),
         )
-    })
+    })?;
+    let journal = [
+        cmd.join(" ").as_bytes(),
+        b"\n",
+        &sortie.stdout,
+        b"\n",
+        &sortie.stderr,
+    ]
+    .concat();
+    if let Err(e) = std::fs::write(dir.join(JOURNAL_INSTALLATION), journal) {
+        tracing::warn!(erreur = %e, "journal d'installation non écrit");
+    }
+    Ok(sortie)
 }
+
+/// Ce qu'a dit le gestionnaire de paquets, à côté de `gateway.log`.
+pub const JOURNAL_INSTALLATION: &str = "install.log";
+/// Ce que dit la passerelle depuis son dernier démarrage.
+pub const JOURNAL: &str = "gateway.log";
 
 /// Retirer ce qu'une installation npm interrompue a laissé (le programme, pas
 /// les données de la passerelle, qui vivent dans `data`).
 fn retirer_installation_partielle(dir: &std::path::Path) {
-    for nom in ["node_modules", "package-lock.json"] {
+    for nom in [REPERE, "node_modules", "package-lock.json"] {
         let chemin = dir.join(nom);
         if !chemin.exists() {
             continue;
@@ -680,7 +894,13 @@ fn retirer_installation_partielle(dir: &std::path::Path) {
 pub async fn uninstall(host: &Host<'_>, p: &DeclaredProvider) -> Result<(), String> {
     let _ = stop(host, p).await;
     let dir = dossier_de(p);
-    for nom in ["node_modules", "package.json", "package-lock.json"] {
+    for nom in [
+        REPERE,
+        "node_modules",
+        "package.json",
+        "package-lock.json",
+        CACHE_NPM,
+    ] {
         let chemin = dir.join(nom);
         let resultat = if chemin.is_dir() {
             std::fs::remove_dir_all(&chemin)
@@ -691,7 +911,24 @@ pub async fn uninstall(host: &Host<'_>, p: &DeclaredProvider) -> Result<(), Stri
         };
         resultat.map_err(|e| format!("{} n'a pas pu être retiré : {e}", chemin.display()))?;
     }
+    pannes::oublier(&p.id);
+    retirer_node_inutile();
     Ok(())
+}
+
+/// Retirer le Node posé par Locaryn quand plus aucune passerelle n'est
+/// installée : il ne sert qu'à elles.
+fn retirer_node_inutile() {
+    let encore = std::fs::read_dir(locaryn_config::gateways_dir())
+        .map(|d| d.flatten().any(|e| e.path().join("node_modules").is_dir()))
+        .unwrap_or(true);
+    let dossier = node::dossier_prive();
+    if encore || !dossier.is_dir() {
+        return;
+    }
+    if let Err(e) = std::fs::remove_dir_all(&dossier) {
+        tracing::warn!(chemin = %dossier.display(), erreur = %e, "Node des passerelles non retiré");
+    }
 }
 
 // ============================================================================
@@ -700,10 +937,11 @@ pub async fn uninstall(host: &Host<'_>, p: &DeclaredProvider) -> Result<(), Stri
 
 /// Démarrer la passerelle.
 ///
-/// Installe d'abord si le programme manque : demander à l'utilisateur de
+/// Installe d'abord ce qui manque, Node compris : demander à l'utilisateur de
 /// cliquer deux fois pour un enchaînement qui n'a qu'une issue possible ne
 /// rendrait service à personne. Une fois qu'elle répond, sa clé est obtenue si
-/// le manifeste sait comment.
+/// le manifeste sait comment. L'échec est retenu : l'écran l'explique, même
+/// quand le démarrage venait du lancement de l'application.
 pub async fn start(host: &Host<'_>, p: &DeclaredProvider) -> Result<CloudProviderStatus, String> {
     let local = p
         .manifest
@@ -720,59 +958,55 @@ pub async fn start(host: &Host<'_>, p: &DeclaredProvider) -> Result<CloudProvide
     // Un seul démarrage à la fois par passerelle : deux clics, ou le
     // démarrage automatique plus un clic, en lançaient deux sur le même port.
     let verrou = verrou_de_demarrage(&p.id);
-    let _demarrage = Demarrage::inscrire(&p.id);
     let _garde = verrou.lock().await;
+    let demarrage = Demarrage::inscrire(&p.id);
+    pannes::oublier(&p.id);
 
+    let issue = match demarrer(host, p, &local).await {
+        // Des fichiers manquants se réparent sans rien demander, une fois.
+        Err(panne) if panne.genre == Genre::Incomplete && local.install.is_some() => {
+            tracing::warn!(fournisseur = %p.id, technique = %panne.technique, "passerelle incomplète : réinstallation");
+            retirer_installation_partielle(&dossier_de(p));
+            demarrer(host, p, &local).await
+        }
+        autre => autre,
+    };
+    drop(demarrage);
+    match issue {
+        Ok(()) => Ok(status(host, p).await),
+        Err(panne) => {
+            pannes::retenir(&p.id, &panne);
+            Err(panne.message)
+        }
+    }
+}
+
+/// Un démarrage, une fois le verrou pris.
+async fn demarrer(
+    host: &Host<'_>,
+    p: &DeclaredProvider,
+    local: &CloudLocalRuntime,
+) -> Result<(), Panne> {
     let dir = dossier_de(p);
-    let url = health_url(p, &local);
+    let url = health_url(p, local);
     let cle = stored_key(host, &p.id);
     if probe_patient(host, &url, cle.as_deref(), SONDE_DEMARRAGE).await {
-        obtenir_cle(host, p, &local, &dir).await;
-        return Ok(status(host, p).await);
+        obtenir_cle(host, p, local, &dir).await;
+        verifier_cle(host, p, local, &dir).await;
+        return Ok(());
     }
-    if !is_installed(&dir, &local) {
-        install(host, p).await?;
+    liberer_le_port(p, &url, &dir).await?;
+    assurer_node(host, p, local, &dir).await?;
+    if !is_installed(&dir, local) {
+        poser(host, p).await?;
     }
-
-    let (programme_, arguments) = resoudre(&local.start, &local, &dir)
-        .ok_or_else(|| format!("{} ne déclare aucune commande de démarrage.", p.label()))?;
-    let env = environnement(host, p, &local, &dir)?;
-
-    // Le journal plutôt que le néant : une passerelle qui meurt au démarrage
-    // n'a que sa sortie pour dire pourquoi.
-    std::fs::create_dir_all(&dir)
-        .map_err(|e| format!("Le dossier {} n'a pas pu être créé : {e}", dir.display()))?;
-    let journal = dir.join("gateway.log");
-    let fichier = std::fs::File::create(&journal).map_err(|e| {
-        format!(
-            "Le journal {} n'a pas pu être créé : {e}",
-            journal.display()
-        )
-    })?;
-    let erreurs = fichier.try_clone().map_err(|e| {
-        format!(
-            "Le journal {} n'a pas pu être ouvert : {e}",
-            journal.display()
-        )
-    })?;
-
-    let mut command = Command::new(&programme_);
-    command.args(&arguments).current_dir(&dir);
-    for (k, v) in &env {
-        command.env(k, v);
-    }
-    quiet(&mut command);
-    command.stdout(fichier).stderr(erreurs);
-
-    let mut enfant = command.spawn().map_err(|e| {
-        format!(
-            "« {programme_} » n'a pas pu être lancé ({e}). {}",
-            local
-                .install_hint
-                .clone()
-                .unwrap_or_else(|| "La passerelle est-elle installée ?".into())
-        )
-    })?;
+    noter_activite(
+        &p.id,
+        "demarrage",
+        "La première fois, elle prépare sa base de données : quelques minutes.",
+    );
+    let journal = dir.join(JOURNAL);
+    let mut enfant = lancer(host, p, local, &dir, &journal)?;
 
     // Rendre la main avant qu'elle réponde ferait afficher « éteinte » à
     // l'écran qui vient de la démarrer.
@@ -780,26 +1014,198 @@ pub async fn start(host: &Host<'_>, p: &DeclaredProvider) -> Result<CloudProvide
     match attendre_reponse(host, p, &url, &mut enfant, delai).await {
         Attente::Repond => {
             tracing::info!(fournisseur = %p.id, "passerelle locale démarrée");
-            obtenir_cle(host, p, &local, &dir).await;
-            apres_demarrage(host, p, &local, &dir).await;
-            Ok(status(host, p).await)
+            obtenir_cle(host, p, local, &dir).await;
+            verifier_cle(host, p, local, &dir).await;
+            apres_demarrage(host, p, local, &dir).await;
+            Ok(())
         }
-        Attente::Morte(code) => Err(format!(
-            "{} s'est arrêtée au démarrage ({code}).\n{}",
-            p.label(),
-            queue(&std::fs::read(&journal).unwrap_or_default())
-        )),
-        Attente::Muette => {
-            let mut etat = status(host, p).await;
-            etat.detail = format!(
-                "{} a été lancée mais ne répond toujours pas après {} min. Son journal dit pourquoi : {}",
+        Attente::Morte(code) => {
+            let dit = std::fs::read(&journal).unwrap_or_default();
+            let dit = String::from_utf8_lossy(&dit);
+            // Le port pris entre-temps : dire par qui.
+            if pannes::expliquer(&dit).is_some_and(|p| p.genre == Genre::Port) {
+                liberer_le_port(p, &url, &dir).await?;
+            }
+            Err(pannes::expliquer(&dit).unwrap_or_else(|| {
+                Panne::nouvelle(
+                    Genre::Autre,
+                    format!(
+                        "{} s'est arrêtée au démarrage. Réessayez ; si cela recommence, copiez le \
+                         diagnostic.",
+                        p.label()
+                    ),
+                    &format!("{code}\n{}", pannes::fin(&dit, 12)),
+                )
+            }))
+        }
+        Attente::Muette => Err(Panne::nouvelle(
+            Genre::Autre,
+            format!(
+                "{} a été lancée mais ne répond toujours pas après {} min. Arrêtez-la puis \
+                 redémarrez-la ; si cela recommence, copiez le diagnostic.",
                 p.label(),
-                PATIENCE_MAX.as_secs() / 60,
-                journal.display()
-            );
-            Ok(etat)
-        }
+                PATIENCE_MAX.as_secs() / 60
+            ),
+            &pannes::fin(
+                &String::from_utf8_lossy(&std::fs::read(&journal).unwrap_or_default()),
+                12,
+            ),
+        )),
     }
+}
+
+/// Lancer le processus de la passerelle, sa sortie dans son journal.
+fn lancer(
+    host: &Host<'_>,
+    p: &DeclaredProvider,
+    local: &CloudLocalRuntime,
+    dir: &Path,
+    journal: &Path,
+) -> Result<std::process::Child, Panne> {
+    let autre = |message: String| Panne::nouvelle(Genre::Autre, message, "");
+    let (programme_, arguments) = resoudre(&local.start, local, dir).ok_or_else(|| {
+        autre(format!(
+            "{} ne déclare aucune commande de démarrage.",
+            p.label()
+        ))
+    })?;
+    let env = environnement(host, p, local, dir).map_err(autre)?;
+
+    // Le journal plutôt que le néant : une passerelle qui meurt au démarrage
+    // n'a que sa sortie pour dire pourquoi.
+    std::fs::create_dir_all(dir).map_err(|e| Panne::ecriture(dir, &e))?;
+    let fichier = std::fs::File::create(journal).map_err(|e| Panne::ecriture(journal, &e))?;
+    let erreurs = fichier
+        .try_clone()
+        .map_err(|e| Panne::ecriture(journal, &e))?;
+
+    let mut command = preparer(&programme_, &arguments, &env, local, dir);
+    command.stdout(fichier).stderr(erreurs);
+    command.spawn().map_err(|e| {
+        Panne::nouvelle(
+            Genre::Autre,
+            local
+                .install_hint
+                .clone()
+                .unwrap_or_else(|| "La passerelle est-elle installée ?".into()),
+            &format!("« {programme_} » n'a pas pu être lancé : {e}"),
+        )
+    })
+}
+
+/// Le port de la boucle locale que vise une adresse.
+fn port_de(url: &str) -> Option<u16> {
+    let u = reqwest::Url::parse(url).ok()?;
+    matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
+        .then(|| u.port_or_known_default())
+        .flatten()
+}
+
+/// Quelque chose écoute-t-il sur ce port ? S'y connecter ne suffit pas : un
+/// programme figé, sa file d'attente pleine, refuse les connexions et garde le
+/// port. L'ouvrir non plus : Windows laisse ouvrir `127.0.0.1` à côté d'un
+/// programme qui écoute partout.
+fn port_occupe(port: u16) -> bool {
+    let adresse = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    std::net::TcpStream::connect_timeout(&adresse, Duration::from_millis(500)).is_ok()
+        || std::net::TcpListener::bind(adresse).is_err()
+}
+
+/// Le port de cette passerelle est-il libre ? L'écran s'en sert pour
+/// redémarrer seul quand le programme gênant s'est fermé.
+pub fn port_libre(p: &DeclaredProvider) -> bool {
+    p.manifest
+        .local
+        .as_ref()
+        .and_then(|l| port_de(&health_url(p, l)))
+        .is_some_and(|port| !port_occupe(port))
+}
+
+/// Le processus qui écoute sur ce port, d'après l'outil du système.
+fn processus_du_port(port: u16) -> Option<u32> {
+    let mut command = if cfg!(windows) {
+        let mut c = Command::new("netstat");
+        c.args(["-ano", "-p", "TCP"]);
+        c
+    } else {
+        let mut c = Command::new("lsof");
+        c.args(["-nP", "-t", "-sTCP:LISTEN"])
+            .arg(format!("-iTCP:{port}"));
+        c
+    };
+    quiet(&mut command);
+    let sortie = command.output().ok()?;
+    let texte = String::from_utf8_lossy(&sortie.stdout);
+    if cfg!(windows) {
+        pid_dans_netstat(&texte, port)
+    } else {
+        texte.lines().next()?.trim().parse().ok()
+    }
+}
+
+/// La colonne d'état de `netstat` est traduite ; l'adresse distante d'un port
+/// en écoute, elle, finit toujours par `:0`.
+fn pid_dans_netstat(texte: &str, port: u16) -> Option<u32> {
+    let fin = format!(":{port}");
+    texte.lines().find_map(|l| {
+        let colonnes: Vec<&str> = l.split_whitespace().collect();
+        let [_, locale, distante, .., pid] = colonnes[..] else {
+            return None;
+        };
+        (locale.ends_with(&fin) && distante.ends_with(":0"))
+            .then(|| pid.parse().ok())
+            .flatten()
+    })
+}
+
+/// La passerelle ne répond pas, mais son port est pris : par qui ?
+///
+/// Par une passerelle de Locaryn restée d'une session précédente, figée : elle
+/// est arrêtée. Par un autre programme : on le nomme, et on n'y touche pas.
+async fn liberer_le_port(p: &DeclaredProvider, url: &str, dir: &Path) -> Result<(), Panne> {
+    let Some(port) = port_de(url) else {
+        return Ok(());
+    };
+    let dossier = dir.to_path_buf();
+    let occupant = tokio::task::spawn_blocking(move || {
+        if !port_occupe(port) {
+            return None;
+        }
+        let pid = processus_du_port(port);
+        let qui = pid.and_then(|pid| locaryn_mcp::arbre::decrire(pid, &dossier));
+        if qui.as_ref().is_some_and(|(_, a_nous)| *a_nous) {
+            locaryn_mcp::arbre::liberer_dossier(&dossier);
+            if !port_occupe(port) {
+                return None;
+            }
+        }
+        Some((pid, qui.map(|(nom, _)| nom)))
+    })
+    .await
+    .map_err(|e| {
+        Panne::nouvelle(
+            Genre::Autre,
+            "Le port de la passerelle n'a pas pu être vérifié.",
+            &e.to_string(),
+        )
+    })?;
+    let Some((pid, nom)) = occupant else {
+        return Ok(());
+    };
+    let qui = match (nom, pid) {
+        (Some(nom), Some(pid)) => format!("« {nom} » (processus {pid})"),
+        (None, Some(pid)) => format!("le processus {pid}"),
+        _ => "un autre programme".into(),
+    };
+    Err(Panne::nouvelle(
+        Genre::Port,
+        format!(
+            "Le port {port}, celui de {}, est déjà pris par {qui}. Fermez ce programme : la \
+             passerelle démarrera ensuite toute seule.",
+            p.label()
+        ),
+        "",
+    ))
 }
 
 /// Ce qu'a donné l'attente d'une passerelle qu'on vient de lancer.
@@ -870,31 +1276,52 @@ fn verrou_de_demarrage(id: &str) -> std::sync::Arc<tokio::sync::Mutex<()>> {
     carte.entry(id.to_string()).or_default().clone()
 }
 
+/// Un compte branché sur la passerelle, tel que son morph le rapporte.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, serde::Deserialize)]
+pub struct Compte {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub label: String,
+    /// `ok`, `pending` ou `error`.
+    #[serde(default)]
+    pub state: String,
+    /// Où il en est, en une phrase montrée telle quelle.
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub models: u64,
+}
+
+/// Ce que rend la commande `available_models`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Disponibles {
+    pub ids: std::collections::HashSet<String>,
+    /// Ceux que le morph dit gratuits : un catalogue ne publie pas toujours
+    /// de prix, et sans prix un modèle gratuit ne se voyait pas comme tel.
+    pub gratuits: std::collections::HashSet<String>,
+    /// Les modèles dont l'essai n'est pas terminé.
+    pub en_attente: u64,
+    /// `None` : le morph ne parle pas des comptes.
+    pub comptes: Option<Vec<Compte>>,
+}
+
 /// Les identifiants des modèles que la passerelle sert vraiment, d'après la
 /// commande `available_models` du manifeste. `None` : pas de commande, ou
 /// une sortie illisible — l'appelant ne marque alors rien.
-pub async fn modeles_disponibles(
-    host: &Host<'_>,
-    p: &DeclaredProvider,
-) -> Option<std::collections::HashSet<String>> {
+pub async fn modeles_disponibles(host: &Host<'_>, p: &DeclaredProvider) -> Option<Disponibles> {
     let local = p.manifest.local.clone()?;
     let decl = local.available_models.clone()?;
     let dir = dossier_de(p);
-    let (programme_, arguments) = resoudre(&decl.command, &local, &dir)?;
+    let commande = resoudre(&decl.command, &local, &dir)?;
     let env = environnement(host, p, &local, &dir).ok()?;
-    let dossier = dir.clone();
-    let sortie = tokio::task::spawn_blocking(move || {
-        let mut command = Command::new(&programme_);
-        command.args(&arguments).current_dir(&dossier);
-        for (k, v) in &env {
-            command.env(k, v);
+    let sortie = match executer(commande, env, &local, &dir).await {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!(fournisseur = %p.id, erreur = %e, "commande du morph non lancée");
+            return None;
         }
-        quiet(&mut command);
-        command.output()
-    })
-    .await
-    .ok()?
-    .ok()?;
+    };
     let texte = String::from_utf8_lossy(&sortie.stdout);
     let liste = lire_disponibles(&texte, &decl);
     if liste.is_none() {
@@ -914,21 +1341,15 @@ pub async fn usage_par_commande(
         return None;
     }
     let dir = dossier_de(p);
-    let (programme_, arguments) = resoudre(&local.usage_command, &local, &dir)?;
+    let commande = resoudre(&local.usage_command, &local, &dir)?;
     let env = environnement(host, p, &local, &dir).ok()?;
-    let dossier = dir.clone();
-    let sortie = tokio::task::spawn_blocking(move || {
-        let mut command = Command::new(&programme_);
-        command.args(&arguments).current_dir(&dossier);
-        for (k, v) in &env {
-            command.env(k, v);
+    let sortie = match executer(commande, env, &local, &dir).await {
+        Ok(s) => s,
+        Err(e) => {
+            tracing::warn!(fournisseur = %p.id, erreur = %e, "commande du morph non lancée");
+            return None;
         }
-        quiet(&mut command);
-        command.output()
-    })
-    .await
-    .ok()?
-    .ok()?;
+    };
     let texte = String::from_utf8_lossy(&sortie.stdout);
     let valeur = premier_objet_json(&texte);
     if valeur.is_none() {
@@ -956,7 +1377,7 @@ fn premier_objet_json(sortie: &str) -> Option<serde_json::Value> {
 fn lire_disponibles(
     sortie: &str,
     decl: &locaryn_extensions::manifest::CloudAvailableModels,
-) -> Option<std::collections::HashSet<String>> {
+) -> Option<Disponibles> {
     // Une ligne de commande colore ses messages : `\x1b[2m` contient un `[`
     // qui n'ouvre aucun JSON. On essaie chaque début possible, jusqu'au
     // premier document qui se lit.
@@ -974,19 +1395,39 @@ fn lire_disponibles(
         Some(champ) => valeur.get(champ)?.as_array()?.clone(),
         None => valeur.as_array()?.clone(),
     };
-    Some(
-        entrees
+    let retenues: Vec<(&serde_json::Value, String)> = entrees
+        .iter()
+        .filter(|e| {
+            decl.flag_field
+                .as_deref()
+                .and_then(|f| e.get(f))
+                .and_then(serde_json::Value::as_bool)
+                != Some(false)
+        })
+        .filter_map(|e| Some((e, e.get(&decl.id_field)?.as_str()?.to_string())))
+        .collect();
+    let comptes = valeur
+        .get("connections")
+        .and_then(|c| match serde_json::from_value(c.clone()) {
+            Ok(comptes) => Some(comptes),
+            Err(e) => {
+                tracing::warn!(erreur = %e, "comptes de la passerelle illisibles");
+                None
+            }
+        });
+    Some(Disponibles {
+        gratuits: retenues
             .iter()
-            .filter(|e| {
-                decl.flag_field
-                    .as_deref()
-                    .and_then(|f| e.get(f))
-                    .and_then(serde_json::Value::as_bool)
-                    != Some(false)
-            })
-            .filter_map(|e| e.get(&decl.id_field)?.as_str().map(str::to_string))
+            .filter(|(e, _)| e.get("free").and_then(serde_json::Value::as_bool) == Some(true))
+            .map(|(_, id)| id.clone())
             .collect(),
-    )
+        ids: retenues.into_iter().map(|(_, id)| id).collect(),
+        en_attente: valeur
+            .get("pending")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0),
+        comptes,
+    })
 }
 
 /// Les commandes `after_start` du manifeste, l'une après l'autre. Un échec
@@ -1008,29 +1449,18 @@ async fn apres_demarrage(
         }
     };
     for commande in &local.after_start {
-        let Some((programme_, arguments)) = resoudre(commande, local, dir) else {
+        let Some(prete) = resoudre(commande, local, dir) else {
             continue;
         };
-        let (dossier, env) = (dir.to_path_buf(), env.clone());
-        let sortie = tokio::task::spawn_blocking(move || {
-            let mut command = Command::new(&programme_);
-            command.args(&arguments).current_dir(&dossier);
-            for (k, v) in &env {
-                command.env(k, v);
-            }
-            quiet(&mut command);
-            command.output()
-        })
-        .await;
-        match sortie {
-            Ok(Ok(s)) if s.status.success() => {
+        match executer(prete, env.clone(), local, dir).await {
+            Ok(s) if s.status.success() => {
                 tracing::info!(fournisseur = %p.id, commande = %commande.join(" "), "réglage d'après démarrage appliqué")
             }
-            Ok(Ok(s)) => {
+            Ok(s) => {
                 tracing::warn!(fournisseur = %p.id, commande = %commande.join(" "), erreurs = %queue(&s.stderr), "réglage d'après démarrage en échec")
             }
-            _ => {
-                tracing::warn!(fournisseur = %p.id, commande = %commande.join(" "), "réglage d'après démarrage non lancé")
+            Err(e) => {
+                tracing::warn!(fournisseur = %p.id, commande = %commande.join(" "), erreur = %e, "réglage d'après démarrage non lancé")
             }
         }
     }
@@ -1043,25 +1473,10 @@ async fn commande_d_arret(
     local: &CloudLocalRuntime,
     dir: &std::path::Path,
 ) -> Result<(), String> {
-    let (programme_, arguments) = resoudre(&local.stop, local, dir)
+    let commande = resoudre(&local.stop, local, dir)
         .ok_or_else(|| format!("{} ne déclare pas comment s'arrêter.", p.label()))?;
     let env = environnement(host, p, local, dir)?;
-    let dossier = dir.to_path_buf();
-    let sortie = tokio::task::spawn_blocking(move || {
-        let mut command = Command::new(&programme_);
-        command.args(&arguments);
-        if dossier.is_dir() {
-            command.current_dir(&dossier);
-        }
-        for (k, v) in &env {
-            command.env(k, v);
-        }
-        quiet(&mut command);
-        command.output()
-    })
-    .await
-    .map_err(|e| format!("l'arrêt n'a pas pu être lancé : {e}"))?
-    .map_err(|e| {
+    let sortie = executer(commande, env, local, dir).await.map_err(|e| {
         format!(
             "La commande d'arrêt de {} n'a pas pu être lancée : {e}",
             p.label()
@@ -1136,69 +1551,147 @@ fn extraire_cle(sortie: &str, champ: &str) -> Option<String> {
 /// Obtenir la clé de la passerelle quand il n'y en a pas encore.
 ///
 /// Jamais bloquant : une clé qu'on n'a pas pu obtenir ne doit pas faire
-/// échouer un démarrage réussi. Le dossier dira qu'elle manque.
+/// échouer un démarrage réussi. L'écran dira qu'elle manque.
 async fn obtenir_cle(host: &Host<'_>, p: &DeclaredProvider, local: &CloudLocalRuntime, dir: &Path) {
-    if stored_key(host, &p.id).is_some() {
-        return;
+    if stored_key(host, &p.id).is_none() {
+        demander_cle(host, p, local, dir).await;
     }
-    let Some(prov) = local.provision_key.clone() else {
+}
+
+/// La passerelle accepte-t-elle encore la clé gardée ?
+///
+/// Ses données effacées, restaurées ou déplacées, la clé du trousseau ne vaut
+/// plus rien : chaque lecture répondait 401, et rien ne la redemandait
+/// puisqu'il y en avait une.
+async fn verifier_cle(
+    host: &Host<'_>,
+    p: &DeclaredProvider,
+    local: &CloudLocalRuntime,
+    dir: &Path,
+) {
+    let Some(cle) = stored_key(host, &p.id).filter(|_| local.provision_key.is_some()) else {
         return;
     };
-    let Some((programme_, arguments)) = resoudre(&prov.command, local, dir) else {
-        return;
+    let reponse = host
+        .http
+        .get(p.manifest.effective_models_url())
+        .timeout(SONDE_DEMARRAGE)
+        .bearer_auth(cle)
+        .send()
+        .await;
+    match reponse {
+        Ok(r) if matches!(r.status().as_u16(), 401 | 403) => {
+            tracing::warn!(fournisseur = %p.id, "clé gardée refusée par la passerelle : nouvelle demande");
+            demander_cle(host, p, local, dir).await;
+        }
+        Ok(_) => {}
+        Err(e) => {
+            tracing::info!(fournisseur = %p.id, erreur = %e, "clé non vérifiée : la passerelle n'a pas répondu")
+        }
+    }
+}
+
+/// Remplacer une clé que la passerelle vient de refuser. Vrai : une nouvelle
+/// est gardée.
+pub async fn renouveler_cle(host: &Host<'_>, p: &DeclaredProvider) -> bool {
+    let Some(local) = p
+        .manifest
+        .local
+        .clone()
+        .filter(|l| l.provision_key.is_some())
+    else {
+        return false;
+    };
+    demande_permise(&p.id) && demander_cle(host, p, &local, &dossier_de(p)).await
+}
+
+/// Les passerelles qui n'ont pas donné de clé à la dernière demande.
+static SANS_CLE: std::sync::Mutex<std::collections::BTreeSet<String>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+/// La dernière demande de clé a-t-elle échoué ? L'écran cesse alors de dire
+/// « en cours » et propose un redémarrage.
+pub fn cle_non_obtenue(id: &str) -> bool {
+    SANS_CLE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .contains(id)
+}
+
+/// Demander une clé à la passerelle, et retenir si elle est venue.
+async fn demander_cle(
+    host: &Host<'_>,
+    p: &DeclaredProvider,
+    local: &CloudLocalRuntime,
+    dir: &Path,
+) -> bool {
+    let obtenue = recevoir_cle(host, p, local, dir).await;
+    let mut sans = SANS_CLE.lock().unwrap_or_else(|e| e.into_inner());
+    if obtenue {
+        sans.remove(&p.id);
+    } else {
+        sans.insert(p.id.clone());
+    }
+    obtenue
+}
+
+/// Lancer la commande de clé jusqu'à ce qu'elle en rende une, et la garder.
+async fn recevoir_cle(
+    host: &Host<'_>,
+    p: &DeclaredProvider,
+    local: &CloudLocalRuntime,
+    dir: &Path,
+) -> bool {
+    let Some(prov) = local.provision_key.clone() else {
+        return false;
+    };
+    let Some(commande) = resoudre(&prov.command, local, dir) else {
+        return false;
     };
     let env = match environnement(host, p, local, dir) {
         Ok(env) => env,
         Err(e) => {
             tracing::warn!(fournisseur = %p.id, erreur = %e, "clé non obtenue");
-            return;
+            return false;
         }
     };
     // La passerelle répond (401) avant que son API de clés soit prête : la
     // première demande échouait, et rien ne la refaisait — la clé restait « en
     // attente » pour toujours. On réessaie le temps qu'elle finisse de démarrer.
     for essai in 1..=TENTATIVES_CLE {
-        let dossier = dir.to_path_buf();
-        let (programme_, arguments, env) = (programme_.clone(), arguments.clone(), env.clone());
-        let sortie = tokio::task::spawn_blocking(move || {
-            let mut command = Command::new(&programme_);
-            command.args(&arguments).current_dir(&dossier);
-            for (k, v) in &env {
-                command.env(k, v);
+        let sortie = match executer(commande.clone(), env.clone(), local, dir).await {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!(fournisseur = %p.id, erreur = %e, "la commande de clé n'a pas pu être lancée");
+                return false;
             }
-            quiet(&mut command);
-            command.output()
-        })
-        .await;
-        let Ok(Ok(sortie)) = sortie else {
-            tracing::warn!(fournisseur = %p.id, "la commande de clé n'a pas pu être lancée");
-            return;
         };
         let texte = String::from_utf8_lossy(&sortie.stdout);
-        match extraire_cle(&texte, &prov.field) {
-            Some(cle) => {
-                match set_key(host, &p.id, &cle) {
-                    Ok(()) => {
-                        tracing::info!(fournisseur = %p.id, essai, "clé obtenue auprès de la passerelle")
-                    }
-                    Err(e) => {
-                        tracing::warn!(fournisseur = %p.id, erreur = %e, "clé obtenue mais non gardée")
-                    }
+        if let Some(cle) = extraire_cle(&texte, &prov.field) {
+            return match set_key(host, &p.id, &cle) {
+                Ok(()) => {
+                    tracing::info!(fournisseur = %p.id, essai, "clé obtenue auprès de la passerelle");
+                    true
                 }
-                return;
-            }
-            None => tracing::warn!(
-                fournisseur = %p.id,
-                essai,
-                sortie = %queue(&sortie.stdout),
-                erreurs = %queue(&sortie.stderr),
-                "la passerelle n'a pas rendu de clé"
-            ),
+                Err(e) => {
+                    tracing::warn!(fournisseur = %p.id, erreur = %e, "clé obtenue mais non gardée");
+                    false
+                }
+            };
         }
+        // La sortie standard peut porter la clé sous une forme non reconnue :
+        // elle ne va pas au journal.
+        tracing::warn!(
+            fournisseur = %p.id,
+            essai,
+            erreurs = %queue(&sortie.stderr),
+            "la passerelle n'a pas rendu de clé"
+        );
         if essai < TENTATIVES_CLE {
             tokio::time::sleep(Duration::from_secs(5)).await;
         }
     }
+    false
 }
 
 /// Combien de fois demander la clé à une passerelle qui finit de démarrer.
@@ -1222,17 +1715,23 @@ async fn rattraper_cle(
     if local.provision_key.is_none() || stored_key(host, &p.id).is_some() {
         return;
     }
-    {
-        let mut dernieres = DERNIERE_DEMANDE.lock().unwrap_or_else(|e| e.into_inner());
-        if dernieres
-            .get(&p.id)
-            .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
-        {
-            return;
-        }
-        dernieres.insert(p.id.clone(), std::time::Instant::now());
+    // Un démarrage en cours demande déjà la clé : deux demandes en créaient deux.
+    if !demarrage_en_cours(&p.id) && demande_permise(&p.id) {
+        obtenir_cle(host, p, local, dir).await;
     }
-    obtenir_cle(host, p, local, dir).await;
+}
+
+/// Une demande de clé par minute au plus, par passerelle.
+fn demande_permise(id: &str) -> bool {
+    let mut dernieres = DERNIERE_DEMANDE.lock().unwrap_or_else(|e| e.into_inner());
+    if dernieres
+        .get(id)
+        .is_some_and(|t| t.elapsed() < Duration::from_secs(60))
+    {
+        return false;
+    }
+    dernieres.insert(id.to_string(), std::time::Instant::now());
+    true
 }
 
 #[cfg(test)]
@@ -1282,6 +1781,27 @@ mod tests {
         )
         .unwrap();
         std::fs::write(racine.join("bin").join("cli.mjs"), "").unwrap();
+        std::fs::write(dir.join("node_modules/.package-lock.json"), "{}").unwrap();
+    }
+
+    /// Une installation coupée a déjà posé l'exécutable, pas ses dépendances :
+    /// elle ne passe pas pour faite.
+    #[test]
+    fn une_installation_coupee_n_est_pas_installee() {
+        let dir = dossier_d_essai("partielle");
+        poser_paquet(
+            &dir,
+            "paquet-inexistant-42",
+            serde_json::json!("bin/cli.mjs"),
+        );
+        let local = CloudLocalRuntime {
+            install: Some(npm("paquet-inexistant-42")),
+            ..Default::default()
+        };
+        assert!(is_installed(&dir, &local) && !installation_partielle(&dir, &local));
+        std::fs::remove_file(dir.join("node_modules/.package-lock.json")).unwrap();
+        assert!(!is_installed(&dir, &local) && installation_partielle(&dir, &local));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Un paquet npm s'installe dans le dossier de la passerelle, jamais
@@ -1496,14 +2016,19 @@ mod tests {
             list: Some("models".into()),
             id_field: "fullModel".into(),
             flag_field: Some("available".into()),
+            checked: false,
         };
         // Les codes couleur ANSI d'une ligne de commande contiennent un `[`.
         let sortie = "\u{1b}[2m📋 chargement\u{1b}[0m\n{\"models\":[\
                       {\"fullModel\":\"f/a\",\"available\":true},\
                       {\"fullModel\":\"f/b\",\"available\":false},\
-                      {\"fullModel\":\"f/c\"}]}\n";
-        let ids = lire_disponibles(sortie, &decl).expect("liste lisible");
-        assert!(ids.contains("f/a") && ids.contains("f/c") && !ids.contains("f/b"));
+                      {\"fullModel\":\"f/c\",\"free\":true}],\"pending\":2,\
+                      \"connections\":[{\"label\":\"F\",\"state\":\"error\",\"detail\":\"clé refusée\"}]}\n";
+        let lus = lire_disponibles(sortie, &decl).expect("liste lisible");
+        assert!(lus.ids.contains("f/a") && lus.ids.contains("f/c") && !lus.ids.contains("f/b"));
+        assert_eq!(lus.gratuits.iter().collect::<Vec<_>>(), ["f/c"]);
+        assert_eq!(lus.en_attente, 2);
+        assert_eq!(lus.comptes.expect("comptes")[0].state, "error");
         assert!(lire_disponibles("pas de json", &decl).is_none());
     }
 }

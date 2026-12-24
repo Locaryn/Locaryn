@@ -1,7 +1,7 @@
-import { Icon } from "@locaryn/ui-core";
 import { useState } from "react";
 import { type ExtensionPermission, type InstalledExtension, core } from "../lib/core";
 import { ExtensionPermissionsModal } from "./ExtensionPermissionsModal";
+import { LigneReglage } from "./reglages/Reglage";
 
 type Props = {
   /** L'extension du serveur, marquée `device_install_pending`. */
@@ -38,38 +38,32 @@ export function DeviceCompanionCard({ extension }: Props) {
   }
 
   return (
-    <div className="locaryn-card" style={{ padding: 20, maxWidth: 640 }}>
-      <div
-        className="locaryn-field-label"
-        style={{ display: "flex", alignItems: "center", gap: 8 }}
+    <>
+      <LigneReglage
+        nom="À installer aussi sur cet appareil"
+        aide={
+          <>
+            <span>
+              Le serveur auquel ce poste est connecté utilise cette extension, et elle agit sur
+              chaque machine.
+            </span>{" "}
+            {extension.description}
+          </>
+        }
       >
-        <Icon name="extensions" size={16} />
-        {extension.display_name || extension.name} doit aussi être installé ici
-      </div>
-      <p className="locaryn-field-hint" style={{ marginTop: 8 }}>
-        Le serveur auquel ce poste est connecté utilise cette extension, et elle agit sur chaque
-        machine : elle a besoin de tourner sur celle-ci pour s'en occuper.
-        {extension.description ? ` ${extension.description}` : ""}
-      </p>
-      <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
         <button
           type="button"
           className="locaryn-btn-primary"
-          style={{ minHeight: 40 }}
           disabled={busy}
           onClick={() => void install()}
         >
-          {busy ? "Installation…" : "Installer sur cet appareil"}
+          {busy ? "Installation…" : "Installer ici"}
         </button>
-      </div>
-      {error && (
-        <div className="locaryn-vp-error" style={{ marginTop: 12 }}>
-          {error}
-        </div>
-      )}
-
+      </LigneReglage>
+      {error && <div className="locaryn-vp-error">{error}</div>}
       {toAuthorize && (
         <ExtensionPermissionsModal
+          onFermer={() => setToAuthorize(null)}
           extension={toAuthorize}
           initialGrants={
             new Set<ExtensionPermission>(toAuthorize.permissions.map((p) => p.permission))
@@ -80,6 +74,6 @@ export function DeviceCompanionCard({ extension }: Props) {
           }}
         />
       )}
-    </div>
+    </>
   );
 }

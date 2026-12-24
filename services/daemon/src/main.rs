@@ -32,6 +32,7 @@ mod fournisseur_actif;
 mod adresse_locale;
 mod auth;
 mod chat_gpu;
+mod commandes_ouvertes;
 mod connexions;
 mod frein_connexion;
 mod live;
@@ -39,6 +40,8 @@ mod media;
 mod mtls;
 mod port_forward;
 mod port_strict;
+mod questions;
+mod sous_agents;
 mod tls;
 mod travel;
 
@@ -197,6 +200,7 @@ fn handled_informational_flag() -> bool {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    locaryn_config::reseau::ecarter_la_boucle_locale_du_proxy();
     if handled_informational_flag() {
         return Ok(());
     }
@@ -391,6 +395,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/sessions/:id/cancel", post(cancel_session))
         .route("/v1/sessions/:id/mailbox", post(chat_gpu::deposer))
         .route("/v1/sessions/:id/live", get(live::suivre))
+        .route("/v1/sessions/:id/agents", get(sous_agents::lister))
+        // Une commande que le modèle a laissée ouverte : la lire, y répondre.
+        .route(
+            "/v1/sessions/:id/commands/:commande",
+            get(commandes_ouvertes::lire)
+                .post(commandes_ouvertes::repondre)
+                .delete(commandes_ouvertes::arreter),
+        )
         .route("/v1/sessions/:id/rewind", post(chat_gpu::revenir))
         .route("/v1/documents/text", post(chat_gpu::texte_document))
         .route("/v1/suggestions", post(chat_gpu::suggestions))
@@ -439,6 +451,11 @@ async fn main() -> anyhow::Result<()> {
         .route("/v1/tasks/:id/cancel", post(cancel_task))
         .route("/v1/tasks/:id/approve", post(approve_task))
         .route("/v1/approvals", post(answer_approval))
+        .route("/v1/attention", get(questions::lister))
+        .route(
+            "/v1/attention/:id",
+            post(questions::repondre).delete(questions::passer),
+        )
         .route("/v1/artifacts/:id", get(get_artifact))
         .route("/v1/artifacts/:id/raw", get(get_artifact_raw))
         // Extension routes
@@ -1268,6 +1285,11 @@ async fn cancel_session(State(s): State<Arc<DaemonState>>, Path(id): Path<String
         }
     }
 
+    questions::abandonner_la_session(session_uuid);
+    sous_agents::arreter(session_uuid);
+    // Une commande silencieuse retenait la réponse jusqu'à son prochain mot.
+    locaryn_agent_runtime::commande::interrompre(session_uuid);
+
     // Cancel any pending/running tasks for this session in storage.
     if let Ok(tasks) = s.storage.tasks.list_for_session(session_uuid).await {
         for task in tasks {
@@ -1640,11 +1662,12 @@ async fn send_message(
         approval: Some(locaryn_agent_runtime::approval::ApprovalHandle::new(
             s.approval_gate.clone(),
         )),
-        // Et personne à qui poser une question : le démon sert des clients qui
-        // n'ont pas encore de canal pour la remonter. `ask_user` répond donc
-        // qu'il n'a pas d'interlocuteur, ce que le modèle dit dans sa réponse
-        // au lieu de deviner en silence.
-        question: None,
+        // Une question du modèle ne se pose que si le client sait l'afficher
+        // (voir `questions`). Sinon `ask_user` répond qu'il n'a pas
+        // d'interlocuteur, ce que le modèle dit dans sa réponse.
+        question: body.questions.then(|| {
+            locaryn_agent_runtime::question::QuestionHandle::new(questions::PorteDuClient)
+        }),
         host_tools: None,
         trust_source: None,
         // « Envoyer maintenant » depuis le téléphone ou le web.
@@ -1695,6 +1718,7 @@ async fn send_message(
         match &active_provider {
             Some(p) if parle_openai(&p.engine) && supervisor_ok => {
                 tracing::info!(endpoint = %p.endpoint, model = ?model, "using OpenAiCompatAgent");
+                input.host_tools = sous_agents::pour(&input, &p.endpoint);
                 let agent = OpenAiCompatAgent::with_defaults(Some(&p.endpoint), model.as_deref());
                 match agent.run(input.clone()).await {
                     Ok(stream) => stream,
@@ -1763,6 +1787,11 @@ async fn send_message(
                     tool,
                     args,
                 } => {
+                    // Ce que le modèle dit avant et après un outil fait deux
+                    // paragraphes, pas une phrase collée à l'autre.
+                    if !full_text.is_empty() && !full_text.ends_with('\n') {
+                        full_text.push_str("\n\n");
+                    }
                     tool_calls.push(ToolCall {
                         call_id,
                         tool,
@@ -1923,6 +1952,9 @@ struct SendMessageBody {
     images: Option<Vec<String>>,
     #[serde(default)]
     documents: Option<Vec<JointDocumentIn>>,
+    /// Le client sait poser les questions du modèle (`GET /v1/attention`).
+    #[serde(default)]
+    questions: bool,
 }
 
 /// Réponse rendue quand aucun modèle de conversation n'est joignable.

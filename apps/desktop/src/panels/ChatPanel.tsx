@@ -1,25 +1,32 @@
-import { Icon, LoProgress } from "@locaryn/ui-core";
+import { CommandesOuvertes } from "@locaryn/ui-chat";
+import { INTERROMPU, Icon, suiteEnDirect } from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttentionStrip } from "../components/AttentionStrip";
 import { EnvoyerJournauxBouton } from "../components/EnvoyerJournauxBouton";
 import { ModalShell } from "../components/ModalShell";
 import { MODELE_ANNULE, MODELE_FORCE, MODELE_REFUSE } from "../components/ModeleTropLourd";
 import { QuickModelSelector } from "../components/QuickModelSelector";
 import { RagPanel } from "../components/RagPanel";
-import { SESSION_TRUST_CHANGED } from "../components/SessionTrustControl";
 import { SousAgentsEnCours } from "../components/SousAgentsEnCours";
+import { formatRate } from "../components/SpeedBadge";
 import { REPONSE_FINIE_EVENT } from "../components/SupportDialog";
 import { ToolApprovalModal } from "../components/ToolApprovalModal";
+import {
+  Attente,
+  AttenteReponse,
+  type PhaseAttente,
+  SqueletteDuFil,
+} from "../components/chat/Attente";
+import { AutorisationPicker } from "../components/chat/AutorisationPicker";
+import { BoutonArret, BoutonEnvoi } from "../components/chat/BoutonEnvoi";
 import { ContextDetails, type ContextUsage } from "../components/chat/ContextDetails";
 import { ConversationMemory } from "../components/chat/ConversationMemory";
 import { FichiersDuTour } from "../components/chat/FichiersDuTour";
-import {
-  type MessageAttachment,
-  MessageBubble,
-  type MessageSpeed,
-} from "../components/chat/MessageBubble";
+import { LigneComptesRendus } from "../components/chat/LigneComptesRendus";
+import type { MessageAttachment, MessageSpeed } from "../components/chat/MessageBubble";
 import type { MediaForge } from "../components/chat/MessageBubble";
+import { type ActionsDuFil, MessageDuFil } from "../components/chat/MessageDuFil";
 import { ProjectSuggestion } from "../components/chat/ProjectSuggestion";
 import { ReasoningPicker } from "../components/chat/ReasoningPicker";
 import { type EtatEtape, type Suivi, TaskTracker } from "../components/chat/TaskTracker";
@@ -27,11 +34,16 @@ import { type Brouillon, ToolDraft } from "../components/chat/ToolDraft";
 import { type ToolEntry, ToolRun } from "../components/chat/ToolRun";
 import { VoiceNote } from "../components/chat/VoiceNote";
 import { WorkspacePicker, type WorkspaceSelection } from "../components/chat/WorkspacePicker";
+import { ExecutionReelle } from "../components/cloud/ExecutionReelle";
 import { ExtensionSlot } from "../components/extensions/ExtensionSlot";
 import { useContextStatus } from "../hooks/useContextStatus";
+import { type FenetreDuFil, useFenetreDuFil } from "../hooks/useFenetreDuFil";
+import { SESSION_TRUST_CHANGED } from "../hooks/useSessionTrust";
 import { ouvrirExtrait } from "../lib/apercuPage";
 import { ATTACH_TEXT_EVENT, type AttachedText } from "../lib/attachText";
 import { attentionPourVue } from "../lib/attention";
+import { avantDelai } from "../lib/avantDelai";
+import { accesCommandes, marquerOuvertes } from "../lib/commandesOuvertes";
 import { FREE_CHAT_PATH } from "../lib/constants";
 import {
   ACTIVE_MODEL_CHANGED,
@@ -58,7 +70,7 @@ import { confirmer, informer, pickSaveFile } from "../lib/dialog";
 import { recordTextGenerationDuration } from "../lib/durationEstimator";
 import { useI18n } from "../lib/i18n";
 import { loadMediaObjectUrl, toMediaUrl } from "../lib/media";
-import { echecJournalise } from "../lib/messages";
+import { echecJournalise, echecVisible } from "../lib/messages";
 import { nomCourt } from "../lib/modelName";
 import { jouerSon, notifierSysteme } from "../lib/osNotify";
 import { pluginBridge } from "../lib/pluginBridge";
@@ -177,6 +189,8 @@ type QueuedMessage = {
   text: string;
   attachments: Attachment[];
   remis?: boolean;
+  /** Écrit par un sous-agent, pas par la personne : la file les regroupe. */
+  compteRendu?: boolean;
 };
 
 /**
@@ -195,6 +209,16 @@ function terminerForge(items: ChatItem[], callId: string | null, echec: string |
     }
     return [];
   });
+}
+
+/** Les appels que l'arrêt a coupés : aucun résultat ne viendra plus. Ce qu'ils
+ *  avaient écrit reste. */
+function cloreLesAppels(items: ChatItem[]): ChatItem[] {
+  return items.map((it) =>
+    it.kind === "tool" && it.status === "running"
+      ? { ...it, status: "error", output: [it.live, INTERROMPU].filter(Boolean).join("\n") }
+      : it,
+  );
 }
 
 /** Identités locales pour les clés React. Rien de ce qui s'affiche dans le fil
@@ -253,7 +277,8 @@ type Props = {
     answer: { choice?: string | null; text?: string | null },
   ) => void;
   onAttentionDismiss?: (id: string) => void;
-  onEtatChange?: (sessionId: string, etat: "attente" | "erreur" | null) => void;
+  /** Un outil de cette conversation attend un accord, ou ne l'attend plus. */
+  onAccordAttendu?: (sessionId: string, attendu: boolean) => void;
   extensions?: InstalledExtension[];
 };
 
@@ -692,7 +717,7 @@ export function ChatPanel({
   attention,
   onAttentionAnswer,
   onAttentionDismiss,
-  onEtatChange,
+  onAccordAttendu,
   extensions = [],
 }: Props) {
   const welcome = useWelcome();
@@ -728,6 +753,7 @@ export function ChatPanel({
   /** Le message de la file affiché en entier (les autres tiennent sur une
    *  ligne). */
   const [fileDeplie, setFileDeplie] = useState<string | null>(null);
+  const [rapportsOuverts, setRapportsOuverts] = useState(false);
   const [streaming, setStreaming] = useState(false);
   // La barre d'état masque le compte à rebours d'éjection pendant une
   // réponse : elle l'apprend ici, sans attendre son sondage.
@@ -751,9 +777,12 @@ export function ChatPanel({
    * `charge` : le modele n'est pas en memoire, il faut l'y mettre — une
    * attente longue, qui merite d'etre annoncee. `attend` : le modele est
    * charge, la reponse arrive — quelques centaines de millisecondes, ou un
-   * curseur suffit. `null` : le texte coule, il se montre tout seul.
+   * fil suffit. `null` : le texte coule, il se montre tout seul.
    */
-  const [attente, setAttente] = useState<"charge" | "lit" | "attend" | null>(null);
+  const [attente, setAttente] = useState<PhaseAttente | null>(null);
+  /** L'historique de la conversation qu'on ouvre est en route : sa place est
+   *  tenue par un squelette, pas par l'accueil d'une conversation vide. */
+  const [ouverture, setOuverture] = useState(false);
   /** La conversation est en cours de compression (résumé par le modèle) :
    *  une onde dans le fil, en attendant que le résumé soit écrit. */
   const [compactage, setCompactage] = useState(false);
@@ -868,6 +897,7 @@ export function ChatPanel({
   /** Le fil suit-il le dernier message ? Faux dès que la personne remonte lire,
    *  même pendant que le modèle écrit. */
   const followRef = useRef(true);
+  const fenetreRef = useRef<FenetreDuFil | null>(null);
   const [detached, setDetached] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -976,6 +1006,9 @@ export function ChatPanel({
     }
   }, [sessionId]);
   const fileVisible = messageQueue.filter((m) => m.sessionId === sessionId);
+  const comptesRendus = fileVisible.filter((m) => m.compteRendu).length;
+  /** Au-delà d'un compte rendu, une seule ligne les tient tous. */
+  const rapportsGroupes = comptesRendus > 1;
 
   // Une question du modèle arrive : un son, parce que la bannière ne part pas
   // quand la fenêtre est devant vous — et qu'une question qui attend sans
@@ -1157,6 +1190,7 @@ export function ChatPanel({
 ${d.texte}`
           : `[Le sous-agent « ${d.nom} » n'a pas abouti : ${d.texte}]`,
         attachments: [],
+        compteRendu: true,
       };
       setMessageQueue((prev) => [...prev, qm]);
       if (d.parent === sessionRef.current && streamingRef.current) {
@@ -1177,6 +1211,9 @@ ${d.texte}`
   /** Session we just created from the home screen: skip the DB reload once so
    *  the optimistic first message isn't wiped by an empty fetch. */
   const skipLoadRef = useRef<string | null>(null);
+  /** La conversation neuve dont la lecture a déjà été sautée : la sauter une
+   *  seconde fois l'ouvrait vide quand on y revenait. */
+  const lectureSauteeRef = useRef<string | null>(null);
   /** Text of the answer being streamed — used to ask for follow-up suggestions. */
   const fullTextRef = useRef<string>("");
 
@@ -1387,6 +1424,7 @@ ${d.texte}`
   }, [sessionId]);
 
   useEffect(() => {
+    setOuverture(false);
     if (!sessionId) {
       setItems([]);
       setFollowups([]);
@@ -1395,11 +1433,17 @@ ${d.texte}`
     setFollowups([]);
     if (creatingRef.current || skipLoadRef.current === sessionId) {
       skipLoadRef.current = null;
+      lectureSauteeRef.current = sessionId;
       return;
     }
+    // Une conversation quittée avant d'être lue ne s'affiche pas dans la
+    // suivante.
+    let quittee = false;
+    setOuverture(true);
     (async () => {
       try {
         const msgs = await core.listMessages(sessionId);
+        if (quittee) return;
         const restored = storedConversationItems(msgs);
         setItems(restored);
         for (const item of restored) {
@@ -1429,9 +1473,16 @@ ${d.texte}`
             });
         }
       } catch (e) {
-        setItems([{ id: nextId("log"), kind: "log", text: `(error loading session: ${e})` }]);
+        if (quittee) return;
+        setItems([
+          { id: nextId("log"), kind: "log", text: `Conversation illisible : ${e}`, erreur: true },
+        ]);
       }
+      setOuverture(false);
     })();
+    return () => {
+      quittee = true;
+    };
   }, [sessionId]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `items` et `streaming` ne sont pas lus, ils datent le rendu — c'est justement leur changement qui doit faire redescendre le fil sur le dernier message.
@@ -1454,6 +1505,7 @@ ${d.texte}`
     const enBas = el.scrollHeight - el.scrollTop - el.clientHeight < SEUIL_DU_BAS;
     followRef.current = enBas;
     setDetached(!enBas);
+    fenetreRef.current?.surDefilement();
   }
 
   /** La molette vers le haut détache aussitôt : sans cela, le jeton suivant
@@ -1476,6 +1528,16 @@ ${d.texte}`
     const nextH = Math.min(el.scrollHeight, 220);
     el.style.height = `${nextH}px`;
   }
+
+  // Le champ prend la hauteur du texte rendu, d'où qu'il vienne : frappe,
+  // correction, extension. Un texte provisoire (dictée en cours) ne change pas
+  // sa hauteur : la zone de saisie ne bouge pas pendant qu'on parle, elle
+  // défile jusqu'aux derniers mots.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `input` et `brouillon` sont le texte rendu, relu dans le champ
+  useLayoutEffect(() => {
+    if (brouillon === null) autoGrow();
+    else if (inputRef.current) inputRef.current.scrollTop = inputRef.current.scrollHeight;
+  }, [input, brouillon]);
 
   handleEventRef.current = handleEvent;
   function handleEvent(ev: StreamEvent) {
@@ -1547,12 +1609,14 @@ ${d.texte}`
         },
       ]);
     } else if (ev.type === "tool_output") {
-      // La sortie d'une commande qui tourne : on garde la fin (une mise à
-      // jour peut écrire des mégaoctets).
+      // Il écrit : son accord a été donné, ici ou ailleurs.
+      setApproval((a) => (a?.call_id === ev.call_id ? null : a));
+      // La sortie d'une commande qui tourne : ce qui s'affiche, pas tout ce
+      // qui est passé (une barre se redessine cinq fois par seconde).
       setItems((prev) =>
         prev.map((it) =>
           it.kind === "tool" && it.callId === ev.call_id
-            ? { ...it, live: `${it.live ?? ""}${ev.text}`.slice(-40000) }
+            ? { ...it, live: suiteEnDirect(it.live ?? "", ev.text) }
             : it,
         ),
       );
@@ -1817,8 +1881,8 @@ ${d.texte}`
   // remonte donc, pour que la liste des conversations la montre.
   useEffect(() => {
     if (!sessionId) return;
-    onEtatChange?.(sessionId, approval ? "attente" : null);
-  }, [sessionId, approval, onEtatChange]);
+    onAccordAttendu?.(sessionId, approval !== null);
+  }, [sessionId, approval, onAccordAttendu]);
 
   async function onPickFiles(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files) return;
@@ -1954,7 +2018,6 @@ ${d.texte}`
   function viderChamp() {
     setInput("");
     setAttachments([]);
-    if (inputRef.current) inputRef.current.style.height = "auto";
   }
 
   /** La bulle d'un message tapé, posée au fil avant que l'envoi soit décidé. */
@@ -2162,7 +2225,7 @@ ${d.texte}`
         return;
       }
       sid = created.id;
-      skipLoadRef.current = created.id;
+      if (lectureSauteeRef.current !== created.id) skipLoadRef.current = created.id;
     }
 
     // Le modèle travaille, ou des messages attendent déjà : celui-ci prend
@@ -2174,7 +2237,6 @@ ${d.texte}`
       if (!textOverride) {
         setInput("");
         setAttachments([]);
-        if (inputRef.current) inputRef.current.style.height = "auto";
       }
       if (!streaming) setFilePause(false);
       return;
@@ -2186,7 +2248,6 @@ ${d.texte}`
       try {
         if (await pluginBridge.dispatchSubmit(text)) {
           setInput("");
-          if (inputRef.current) inputRef.current.style.height = "auto";
           return;
         }
       } catch {
@@ -2406,7 +2467,7 @@ ${d.texte}`
         setStreaming(false);
         setAttente(null);
         setItems((prev) =>
-          terminerForge(prev, null, "Interrompu avant la fin.").filter(
+          cloreLesAppels(terminerForge(prev, null, `${INTERROMPU}.`)).filter(
             (it) => it.kind !== "brouillon",
           ),
         );
@@ -2584,7 +2645,7 @@ ${d.texte}`
   /** Une réponse détachée attend un accord : la carte ne s'affiche qu'en
    *  revenant sur sa conversation, la pastille et la bannière y mènent. */
   function signalerAccordAilleurs(sid: string, outil: string) {
-    onEtatChange?.(sid, "attente");
+    onAccordAttendu?.(sid, true);
     void notifierSysteme(
       "Locaryn attend votre accord",
       `L'outil « ${outil} » ne s'exécutera pas sans votre réponse, dans une autre conversation.`,
@@ -2630,8 +2691,6 @@ ${d.texte}`
         }
         setInput(it.text);
         setAttachments(piecesEnvoyees.current.get(it.id) ?? []);
-        // Le champ prend la hauteur du texte rendu, sans attendre une frappe.
-        requestAnimationFrame(autoGrow);
         setItems((prev) => prev.slice(0, i));
         setFollowups([]);
         setCtxUsage(null);
@@ -2877,7 +2936,6 @@ ${preview}`,
     const raw = input.trim();
     setInput("");
     setSlash(null);
-    if (inputRef.current) inputRef.current.style.height = "auto";
     switch (cmd.action) {
       case "documents":
         if (projectId) setRagOpen(true);
@@ -3248,13 +3306,34 @@ ${preview}`,
     await envoyerNote(note, gravite, echange, activeModel);
   }
 
-  const lastUserIdx = (() => {
+  /** Ce que les messages appellent : l'objet ne change jamais, ses fonctions
+   *  passent par la version courante du panneau. */
+  const versionCourante = useRef<ActionsDuFil>({
+    noter: noterReponse,
+    modifier: () => {},
+    executer: () => {},
+  });
+  versionCourante.current = {
+    noter: noterReponse,
+    modifier: () => void editLastUserMessage(),
+    executer: (code, lang) => void handleRunCode(code, lang),
+  };
+  const actionsDuFil = useMemo<ActionsDuFil>(
+    () => ({
+      noter: (id, note, gravite) => versionCourante.current.noter(id, note, gravite),
+      modifier: () => versionCourante.current.modifier(),
+      executer: (code, lang) => versionCourante.current.executer(code, lang),
+    }),
+    [],
+  );
+
+  const dernierMessageEnvoye = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
-      if (it.kind === "msg" && it.role === "user") return i;
+      if (it.kind === "msg" && it.role === "user") return it.id;
     }
-    return -1;
-  })();
+    return null;
+  }, [items]);
 
   /**
    * Les appels d'outils consecutifs, replies en un seul bloc.
@@ -3280,6 +3359,7 @@ ${preview}`,
         status: it.status,
         output: it.output,
         live: it.live,
+        accord: it.status === "running" && it.callId === approval?.call_id,
       };
       const dernier = sortie[sortie.length - 1];
       if (dernier && dernier.sorte === "outils") {
@@ -3288,40 +3368,62 @@ ${preview}`,
         sortie.push({ sorte: "outils", id: it.id, entrees: [entree] });
       }
     }
+    marquerOuvertes(sortie.flatMap((b) => (b.sorte === "outils" ? b.entrees : [])));
     return sortie;
-  }, [items]);
+  }, [items, approval?.call_id]);
+  const commandes = useMemo(() => accesCommandes(sessionId), [sessionId]);
 
-  const empty = items.length === 0 && !streaming;
+  // Seule la fin d'une longue conversation est dessinée ; le reste vient quand
+  // on remonte.
+  const blocsPeses = useMemo(
+    () =>
+      blocs.map((b) =>
+        b.sorte === "outils"
+          ? { id: b.id, poids: 200 * b.entrees.length }
+          : { id: b.item.id, poids: b.item.kind === "msg" ? b.item.text.length : 200 },
+      ),
+    [blocs],
+  );
+  const fenetre = useFenetreDuFil(blocsPeses, sessionId, streamRef);
+  fenetreRef.current = fenetre;
+
+  const squelette = ouverture && !streaming;
+  const empty = items.length === 0 && !streaming && !squelette;
+  /** La vitesse de la dernière réponse mesurée, pour la ligne sous le champ. */
+  const derniereVitesse = useMemo(() => {
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i];
+      if (it.kind === "msg" && it.speed && it.speed.generation > 0) return it.speed.generation;
+    }
+    return null;
+  }, [items]);
   // On the home screen there is no session yet — sending creates one.
   const canCompose = !!sessionId || !!onCreateSessionForPrompt;
   const canSend = canCompose && !creating && (!!input.trim() || attachments.length > 0);
 
   const sendRef = useRef(send);
   sendRef.current = send;
+  // Le contexte donné aux extensions garde son identité tant que rien n'y
+  // change : le poser à chaque jeton redessinait leurs panneaux sans arrêt.
+  const contexteComposeur = useMemo(
+    () => ({
+      input,
+      setInput,
+      send: (texte?: string) => sendRef.current(texte),
+      canCompose,
+    }),
+    [input, canCompose],
+  );
 
   useEffect(() => {
     pluginBridge.registerChatContext(
       () => input,
-      (txt) => {
-        setInput(txt);
-        if (inputRef.current) {
-          inputRef.current.style.height = "auto";
-          inputRef.current.style.height = `${Math.min(inputRef.current.scrollHeight, 240)}px`;
-        }
-      },
+      setInput,
       () => {
         if (canSend) sendRef.current();
       },
       sessionId,
-      (txt) => {
-        setBrouillon(txt);
-        requestAnimationFrame(() => {
-          const el = inputRef.current;
-          if (!el) return;
-          el.style.height = "auto";
-          el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
-        });
-      },
+      setBrouillon,
     );
     return () => {
       pluginBridge.unregisterChatContext();
@@ -3353,6 +3455,16 @@ ${preview}`,
   // Un modèle distant a sa propre fenêtre, publiée par son catalogue : celle
   // du moteur local resté chargé est celle d'un autre modèle.
   const distant = useCloudContext(activeModel, !isLocalModel);
+  const contexteStatut = useMemo(
+    () => ({
+      model: activeModel,
+      remote: !isLocalModel,
+      provider: distant.fournisseur,
+      generating: streaming,
+      sessionId,
+    }),
+    [activeModel, isLocalModel, distant.fournisseur, streaming, sessionId],
+  );
   const ctxWindow: number | null = isLocalModel
     ? (contextStatus?.running ?? null)
     : distant.fenetre;
@@ -3400,7 +3512,7 @@ ${preview}`,
 
   return (
     <section
-      className={`locaryn-chat${ephemeral ? " locaryn-chat-ephemeral" : ""}${survolDepot ? " is-depot" : ""}`}
+      className={`locaryn-chat${survolDepot ? " is-depot" : ""}`}
       onDragEnter={surEntreeDepot}
       onDragOver={surSurvolDepot}
       onDragLeave={surSortieDepot}
@@ -3416,8 +3528,7 @@ ${preview}`,
         </div>
       )}
       {/*
-        Le mode éphémère se voit, il ne se devine pas. Une bande en tête et un
-        liseré tout autour : on doit savoir sans le chercher que ce qui se dit
+        Le mode éphémère se voit, il ne se devine pas : une bande en tête. On doit savoir sans le chercher que ce qui se dit
         ici ne sera pas gardé.
       */}
       {ephemeral && (
@@ -3440,29 +3551,47 @@ ${preview}`,
         onScroll={onStreamScroll}
         onWheel={onStreamWheel}
       >
-        {empty ? (
-          <div className="locaryn-empty">
-            <div className="locaryn-empty-title">Assistant IA Locaryn</div>
-            <div className="locaryn-empty-sub">{welcome.sub}</div>
-            <div className="locaryn-empty-suggestions">
-              {welcome.suggestions.map((s) => (
+        {squelette ? (
+          <SqueletteDuFil />
+        ) : empty ? (
+          <div className="locaryn-accueil">
+            <h1>Que voulez-vous faire ?</h1>
+            <div className="locaryn-accueil-idees">
+              {welcome.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  className="locaryn-suggestion"
+                  className="locaryn-accueil-idee"
                   disabled={!canCompose}
                   onClick={() => send(s)}
                 >
-                  {s}
+                  <span>{s}</span>
+                  <Icon name="arrow-right" size={16} />
                 </button>
               ))}
             </div>
           </div>
         ) : (
           <div className="locaryn-chat-column">
-            {blocs.map((bloc, i) => {
+            {fenetre.debut > 0 && (
+              <button
+                type="button"
+                className="locaryn-fil-precedents"
+                data-premier-bloc=""
+                onClick={fenetre.montrerPlus}
+              >
+                Afficher les messages précédents
+              </button>
+            )}
+            {blocs.slice(fenetre.debut).map((bloc, decalage) => {
+              const i = decalage + fenetre.debut;
+              const enCours = streaming && i === blocs.length - 1;
               if (bloc.sorte === "outils") {
-                return <ToolRun key={bloc.id} entries={bloc.entrees} />;
+                return (
+                  <CommandesOuvertes.Provider key={bloc.id} value={commandes}>
+                    <ToolRun entries={bloc.entrees} />
+                  </CommandesOuvertes.Provider>
+                );
               }
               const it = bloc.item;
               if (it.kind === "msg") {
@@ -3470,52 +3599,24 @@ ${preview}`,
                   // Une entrée en cascade, comme sur le web et le téléphone :
                   // un historique chargé arrive d'un bloc, chaque message entre
                   // un court instant après le précédent.
-                  <div
+                  <MessageDuFil
                     key={it.id}
-                    className={
-                      it.verification ? "locaryn-msg-anim locaryn-msg-attente" : "locaryn-msg-anim"
+                    message={it}
+                    delai={
+                      i < fenetre.debutInitial
+                        ? null
+                        : Math.min((i - fenetre.debutInitial) * 35, 350)
                     }
-                    style={{ animationDelay: `${Math.min(i * 35, 350)}ms` }}
-                  >
-                    <MessageBubble
-                      role={it.role}
-                      text={it.text}
-                      images={it.images}
-                      imagePaths={it.imagePaths}
-                      enCours={it.role === "assistant" && streaming && i === blocs.length - 1}
-                      speed={it.speed}
-                      attachments={it.attachments}
-                      forge={it.forge}
-                      forged={it.forged}
-                      at={it.at}
-                      onRate={
-                        it.role === "assistant" && !(streaming && i === blocs.length - 1)
-                          ? (note, gravite) => noterReponse(it.id, note, gravite)
-                          : undefined
-                      }
-                      canEdit={i === lastUserIdx && !streaming && !it.verification}
-                      onEdit={() => void editLastUserMessage()}
-                      onRunCode={it.role === "assistant" ? handleRunCode : undefined}
-                      runTarget={
-                        it.role === "assistant" && cibleWsl !== null
-                          ? `WSL${cibleWsl ? ` · ${cibleWsl}` : ""}`
-                          : null
-                      }
-                    />
-                    {it.luEnCours && (
-                      <div className="locaryn-msg-lu">
-                        <Icon name="check" size={12} />
-                        Lu pendant la tâche
-                      </div>
-                    )}
-                    {it.verification && (
-                      <div className="locaryn-msg-lu locaryn-msg-verif" role="status">
-                        {it.verification === "memoire"
-                          ? "Vérification de la mémoire…"
-                          : "En attente de votre choix…"}
-                      </div>
-                    )}
-                  </div>
+                    enCours={it.role === "assistant" && enCours}
+                    notable={it.role === "assistant" && !enCours}
+                    modifiable={it.id === dernierMessageEnvoye && !streaming && !it.verification}
+                    runTarget={
+                      it.role === "assistant" && cibleWsl !== null
+                        ? `WSL${cibleWsl ? ` · ${cibleWsl}` : ""}`
+                        : null
+                    }
+                    actions={actionsDuFil}
+                  />
                 );
               }
               if (it.kind === "brouillon") {
@@ -3551,44 +3652,26 @@ ${preview}`,
               );
             })}
             {/* Rien pendant que le texte coule : le flux est sa propre preuve
-                de vie. Un curseur tant que le premier jeton n'est pas la, et
-                une onde indeterminee — sans coche — quand il faut d'abord
-                monter le modele en memoire, la seule attente assez longue pour
-                meriter d'etre annoncee. */}
-            {(attente === "charge" || attente === "lit") && (
-              <div className="locaryn-chargement" aria-live="polite">
-                <LoProgress value={null} />
-                <span className="locaryn-chargement-label">
-                  {attente === "charge"
-                    ? "Chargement du modèle en mémoire…"
-                    : "Lecture de la conversation…"}
-                </span>
-              </div>
+                de vie. Avant le premier mot, un fil et ce qui se passe. */}
+            {attente && (
+              <AttenteReponse
+                phase={attente}
+                modele={isLocalModel ? nomCourt(activeModel) : activeModel}
+              />
             )}
             {/* La conversation déborde : le modèle écrit un résumé des
                 anciens échanges. Quelques secondes de calcul local, rendues
                 visibles — un contexte qui s'amincit en silence passe pour un
                 modèle qui oublie. */}
-            {compactage && (
-              <div className="locaryn-chargement" aria-live="polite">
-                <LoProgress value={null} />
-                <span className="locaryn-chargement-label">Contexte en cours de compression…</span>
-              </div>
-            )}
-            {attente === "attend" && (
-              <div className="locaryn-attente" aria-live="polite">
-                <span className="locaryn-caret" aria-hidden="true" />
-                <span className="locaryn-sr-only">Le modèle répond</span>
-              </div>
-            )}
+            {compactage && <Attente texte="Résumé des anciens échanges" />}
 
             {sessionId && <SousAgentsEnCours sessionId={sessionId} />}
 
             {/* Next-step suggestions, asked to the model in the background. */}
             {!streaming && (followupsLoading || followups.length > 0) && (
               <div className="locaryn-followups">
-                <span className="locaryn-followups-label">
-                  {followupsLoading ? "Suggestions…" : "Et ensuite ?"}
+                <span className={`locaryn-followups-label${followupsLoading ? " lo-lum" : ""}`}>
+                  {followupsLoading ? "Suggestions" : "Et ensuite ?"}
                 </span>
                 {followups.map((f) => (
                   <button
@@ -3620,7 +3703,7 @@ ${preview}`,
             )}
           </div>
         )}
-        {detached && !empty && (
+        {detached && !empty && !squelette && (
           <button type="button" className="locaryn-jump-bottom" onClick={backToBottom}>
             <Icon name="arrow-down" size={15} />
             {streaming ? "Suivre la réponse" : "Dernier message"}
@@ -3779,24 +3862,6 @@ ${preview}`,
           onMoved={onSessionMoved}
         />
 
-        {/* Le dossier de travail se choisit avant le premier message : une
-            fois la conversation commencée, on ne le déplace plus en plein
-            cours. Sans dossier choisi, la pastille s'efface à l'envoi. */}
-        {!(workspace.kind === "none" && items.some((i) => i.kind === "msg")) &&
-          // La palette ouverte prend la place : les deux menus se chevauchaient.
-          !(slash && slash.items.length > 0) &&
-          !(mention && mention.items.length > 0) && (
-            <div className="locaryn-composer-context">
-              <WorkspacePicker
-                value={workspace}
-                onChange={handleWorkspaceChange}
-                onAddProject={onAddProject}
-                cloudConnected={connectionMode === "remote"}
-                extensions={extensions}
-              />
-            </div>
-          )}
-
         {/* La question du modèle, au-dessus du composeur elle aussi. Elle
             passe derrière la demande d'autorisation : un outil arrêté en plein
             vol attend plus fort qu'un doute. */}
@@ -3821,8 +3886,13 @@ ${preview}`,
               ? () =>
                   void core
                     .setSessionTrust(sessionId, "autonomous")
-                    .then(() => window.dispatchEvent(new Event(SESSION_TRUST_CHANGED)))
-                    .catch((e: unknown) => console.warn("permission non relevée :", e))
+                    .then(() => {
+                      // L'appel part aussitôt : ne plus le dire en attente
+                      // d'accord pendant toute la commande.
+                      setApproval(null);
+                      window.dispatchEvent(new Event(SESSION_TRUST_CHANGED));
+                    })
+                    .catch(echecVisible("Changement des autorisations"))
               : undefined
           }
           onResolve={(decision) => void resolveApproval(decision)}
@@ -3858,7 +3928,10 @@ ${preview}`,
                   {fileVisible.length} message{fileVisible.length > 1 ? "s" : ""}
                 </span>
                 {fileReduite && (
-                  <span className="locaryn-queue-peek">
+                  <span
+                    className="locaryn-queue-peek"
+                    data-no-translate={fileVisible[0].text ? true : undefined}
+                  >
                     {fileVisible[0].text || "pièces jointes"}
                   </span>
                 )}
@@ -3874,7 +3947,15 @@ ${preview}`,
               )}
             </header>
             <ol className="locaryn-queue-list" id="locaryn-queue-list" hidden={fileReduite}>
+              {rapportsGroupes && (
+                <LigneComptesRendus
+                  nombre={comptesRendus}
+                  ouvert={rapportsOuverts}
+                  onBasculer={() => setRapportsOuverts((v) => !v)}
+                />
+              )}
               {fileVisible.map((qm) => {
+                if (qm.compteRendu && rapportsGroupes && !rapportsOuverts) return null;
                 const remettable = qm.attachments.length === 0 && qm.text.trim() !== "";
                 const deplie = fileDeplie === qm.id;
                 const long = qm.text.length > 90 || qm.text.includes("\n");
@@ -3895,7 +3976,10 @@ ${preview}`,
                           {qm.text}
                         </button>
                       ) : (
-                        <span className="locaryn-queue-text">
+                        <span
+                          className="locaryn-queue-text"
+                          data-no-translate={qm.text ? true : undefined}
+                        >
                           {qm.text || `${qm.attachments.length} pièce(s) jointe(s)`}
                         </span>
                       )}
@@ -3909,7 +3993,7 @@ ${preview}`,
                     {!qm.remis && (
                       <button
                         type="button"
-                        className="locaryn-queue-btn locaryn-queue-btn--now"
+                        className="locaryn-queue-btn"
                         disabled={streaming && !remettable}
                         onClick={() => void envoyerMaintenant(qm)}
                         title={
@@ -3988,47 +4072,7 @@ ${preview}`,
               ))}
             </div>
           )}
-          <textarea
-            ref={inputRef}
-            className={
-              brouillon === null
-                ? "locaryn-composer-input"
-                : "locaryn-composer-input locaryn-composer-input--brouillon"
-            }
-            readOnly={brouillon !== null}
-            aria-busy={brouillon !== null}
-            rows={1}
-            placeholder={
-              // Sur l'ecran d'accueil, le premier message cree la conversation
-              // tout seul. L'ancien texte demandait d'en choisir une d'abord :
-              // il decourageait d'ecrire, alors que c'etait la bonne chose a
-              // faire. On ne renvoie a une selection que si rien ne peut etre
-              // cree.
-              sessionId || onCreateSessionForPrompt
-                ? "Posez votre question à Locaryn…"
-                : "Sélectionnez ou créez une conversation"
-            }
-            value={brouillon ?? input}
-            disabled={!canCompose}
-            onChange={(e) => {
-              const val = e.target.value;
-              const cursor = e.target.selectionStart;
-              setInput(val);
-              autoGrow();
-              calculerSlash(val, cursor ?? val.length);
-              setSlashIndex(0);
-              suivreMention(val, cursor);
-            }}
-            onKeyDown={handleComposerKeyDown}
-            onPaste={surCollage}
-          />
-          <div className="locaryn-composer-bar">
-            {/* Slot toolbar pour les extensions (boutons personnalisés, raccourcis) */}
-            <ExtensionSlot
-              name="composer.toolbar"
-              context={{ input, setInput, send, canCompose }}
-            />
-
+          <div className="locaryn-saisie">
             <input
               ref={fileRef}
               type="file"
@@ -4040,11 +4084,11 @@ ${preview}`,
               hidden
               onChange={onPickFiles}
             />
-            {/* Action chips — each states what it does and whether it's ON. */}
             <button
               type="button"
-              className="locaryn-chip-btn"
+              className="locaryn-saisie-joindre"
               title={infobulleJoindre(abilities)}
+              aria-label="Joindre"
               disabled={!canCompose}
               // Le survol precede le clic : c'est le moment ou l'infobulle doit
               // etre juste, y compris si le modele a change depuis l'ouverture
@@ -4057,227 +4101,229 @@ ${preview}`,
               }}
               onClick={() => fileRef.current?.click()}
             >
-              <Icon name="plus" size={15} /> Joindre
+              <Icon name="plus" size={20} />
             </button>
-            <ReasoningPicker value={reasoning} onChange={setReasoning} disabled={!canCompose} />
-
-            <span className="locaryn-composer-hint">
-              Entrée pour envoyer · Shift+Entrée pour saut de ligne
-            </span>
-
-            {/* Slot avant envoi : boutons apportés par les extensions, à côté d'Envoyer */}
-            <ExtensionSlot
-              name="composer.before_send"
-              context={{ input, setInput, send, canCompose }}
+            <textarea
+              ref={inputRef}
+              className={
+                brouillon === null
+                  ? "locaryn-composer-input"
+                  : "locaryn-composer-input locaryn-composer-input--brouillon"
+              }
+              readOnly={brouillon !== null}
+              aria-busy={brouillon !== null}
+              rows={1}
+              placeholder={
+                // Sur l'ecran d'accueil, le premier message cree la conversation
+                // tout seul. L'ancien texte demandait d'en choisir une d'abord :
+                // il decourageait d'ecrire, alors que c'etait la bonne chose a
+                // faire. On ne renvoie a une selection que si rien ne peut etre
+                // cree.
+                sessionId || onCreateSessionForPrompt
+                  ? "Posez votre question à Locaryn…"
+                  : "Sélectionnez ou créez une conversation"
+              }
+              value={brouillon ?? input}
+              disabled={!canCompose}
+              onChange={(e) => {
+                const val = e.target.value;
+                const cursor = e.target.selectionStart;
+                setInput(val);
+                calculerSlash(val, cursor ?? val.length);
+                setSlashIndex(0);
+                suivreMention(val, cursor);
+              }}
+              onKeyDown={handleComposerKeyDown}
+              onPaste={surCollage}
             />
-
-            {streaming && (
-              <button
-                type="button"
-                className="locaryn-send locaryn-send-stopping"
-                onClick={stopGeneration}
-                disabled={stopping}
-                title="Interrompt la generation sans decharger le modele"
-                aria-label="Arreter la generation"
-              >
-                <Icon name="close" size={14} /> {stopping ? "Arret…" : "Stop"}
-              </button>
+            {/* On tape la suite pendant une réponse : l'arrêt passe à gauche des
+                extensions, le rond d'envoi met en file. Rien à droite ne bouge. */}
+            {streaming && canSend && (
+              <BoutonArret arret={stopping} onArreter={() => void stopGeneration()} />
             )}
+            {/* Boutons apportés par les extensions (la dictée, par exemple) */}
+            <ExtensionSlot name="composer.before_send" context={contexteComposeur} />
+            <BoutonEnvoi
+              pret={canSend}
+              creation={creating}
+              reponse={streaming}
+              arret={stopping}
+              onEnvoyer={() => void send()}
+              onArreter={() => void stopGeneration()}
+            />
+          </div>
+        </div>
+
+        <div className="locaryn-composer-ligne">
+          {/* Noyau alternatif : le modèle Locaryn n'a pas la main sur cette
+              conversation — son nom prend la place du sélecteur. */}
+          {coreName ? (
+            <span
+              className="locaryn-reglage-bouton is-fixe"
+              title="Cette conversation est confiée à un noyau alternatif : sa mémoire, ses skills et son fournisseur lui appartiennent."
+            >
+              <Icon name="extensions" size={15} />
+              <span className="locaryn-reglage-valeur">Noyau : {coreName}</span>
+            </span>
+          ) : (
             <button
               type="button"
-              className="locaryn-send"
-              onClick={() => send()}
-              disabled={!canSend}
-              aria-label="Envoyer le message"
-            >
-              {creating ? "Création…" : streaming ? "File +1 ↵" : "Envoyer ↵"}
-            </button>
-          </div>
-
-          {/* Context gauge & In-Chat Model Quick Switcher Bar */}
-          <div
-            className="locaryn-composer-model-row"
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              borderTop: "1px solid var(--border)",
-              paddingTop: "4px",
-              paddingRight: "4px",
-            }}
-          >
-            {/* Noyau alternatif : le modèle Locaryn n'a pas la main sur cette
-                conversation — le badge le dit, à la place du sélecteur. */}
-            {coreName ? (
-              <span
-                className="locaryn-composer-core-badge"
-                style={{
-                  fontSize: "11px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "2px 8px",
-                  color: "var(--text)",
-                  background: "var(--bg)",
-                  border: "1px solid var(--accent)",
-                  borderRadius: "var(--radius-xs)",
-                }}
-                title="Cette conversation est confiée à un noyau alternatif : sa mémoire, ses skills et son fournisseur lui appartiennent."
-              >
-                <span style={{ display: "inline-flex" }}>
-                  <Icon name="extensions" size={14} />
-                </span>
-                <span className="locaryn-composer-model-label" style={{ fontWeight: 700 }}>
-                  Noyau : {coreName}
-                </span>
-              </span>
-            ) : (
-              /* Model Quick Picker pill */
-              <button
-                type="button"
-                className="locaryn-btn-ghost locaryn-model-picker"
-                style={{
-                  fontSize: "11px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  padding: "2px 8px",
-                  color: "var(--text)",
-                  background: "var(--bg)",
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--radius-xs)",
-                }}
-                onClick={() => {
-                  refreshActiveModel();
-                  setQuickModelOpen(true);
-                }}
-                title={
-                  activeModel
-                    ? `Modèle actif : ${activeModel}`
-                    : "Choisir un modèle parmi ceux installés"
-                }
-              >
-                <span style={{ display: "inline-flex" }}>
-                  <Icon name={isLocalModel || distant.appareil ? "cpu" : "cloud"} size={14} />
-                </span>
-                <span className="locaryn-model-picker-label" style={{ fontWeight: 700 }}>
-                  {activeModel
-                    ? isLocalModel
-                      ? nomCourt(activeModel)
-                      : activeModel
-                    : "Choisir un modèle"}
-                </span>
-                <Icon name="caret-down" size={12} />
-              </button>
-            )}
-
-            {/* Mode simplifié : la mémoire de la conversation, dite avec des mots. */}
-            <ConversationMemory
-              used={usedTokens}
-              window={isLocalModel ? ctxUsage?.window || ctxWindow : ctxWindow}
-              compressing={compressing}
-              onCompress={
-                sessionId
-                  ? () =>
-                      void compressConversation().then((refus) =>
-                        direBulle(refus ?? "Conversation résumée", refus ? 5000 : 2600),
-                      )
-                  : undefined
-              }
-              onNewChat={onNewChat}
-            />
-
-            {/* Context gauge — clic : le détail ; maintenir : compresser */}
-            <div className="locaryn-ctx-gauge-zone" data-expert-only>
-              {ctxDetails && (
-                <>
-                  <button
-                    type="button"
-                    className="locaryn-ctx-details-voile"
-                    aria-label="Fermer le détail du contexte"
-                    onClick={() => setCtxDetails(false)}
-                  />
-                  <ContextDetails
-                    usage={ctxUsage}
-                    fenetre={ctxUsage?.window || ctxWindow}
-                    estimeMessages={estimeMessages}
-                  />
-                </>
-              )}
-              <span
-                className={`locaryn-ctx-bulle${ctxBulle || holding ? " is-visible" : ""}`}
-                role="status"
-              >
-                {holding
-                  ? "Continuez… le contexte se compresse au bout"
-                  : (ctxBulle ?? "Maintenir pour compresser le contexte")}
-              </span>
-              <div
-                className={`locaryn-ctx-gauge-wrap${holding ? " is-holding" : ""}${compressing ? " is-compressing" : ""}${ctxWindow === null ? " is-unknown" : ""}`}
-                title={
-                  ctxWindow === null
-                    ? `~${ctxFmt(usedTokens)} jetons utilisés — maximum inconnu tant qu'aucun modèle n'est chargé (maintenir pour compresser)`
-                    : `~${ctxFmt(usedTokens)} / ${ctxFmt(ctxWindow)} tokens utilisés — maintenir pour compresser`
-                }
-                role="button"
-                tabIndex={sessionId ? 0 : -1}
-                aria-label={
-                  ctxWindow === null
-                    ? `Contexte : ~${ctxFmt(usedTokens)} jetons utilisés, maximum inconnu tant qu'aucun modèle n'est chargé. Maintenir pour compresser la conversation.`
-                    : `Contexte : ~${ctxFmt(usedTokens)} sur ${ctxFmt(ctxWindow)} jetons. Maintenir pour compresser la conversation.`
-                }
-                aria-busy={compressing}
-                style={{ "--ctx-pct": ctxPct } as React.CSSProperties}
-                onPointerDown={(e) => {
-                  if (e.button !== 0) return;
-                  e.currentTarget.setPointerCapture(e.pointerId);
-                  commencerAppui();
-                }}
-                onPointerUp={relacherAppui}
-                onPointerCancel={annulerAppui}
-                onLostPointerCapture={annulerAppui}
-                onKeyDown={(e) => {
-                  if ((e.key === " " || e.key === "Enter") && !e.repeat) {
-                    e.preventDefault();
-                    commencerAppui();
-                  }
-                }}
-                onKeyUp={(e) => {
-                  if (e.key === " " || e.key === "Enter") relacherAppui();
-                  if (e.key === "Escape") setCtxDetails(false);
-                }}
-              >
-                <div
-                  className={`locaryn-ctx-gauge-bar locaryn-ctx-gauge-${ctxWarnLevel}`}
-                  style={{ width: `${ctxPct * 100}%` }}
-                />
-                <div className="locaryn-ctx-gauge-hold" aria-hidden="true" />
-                <span className="locaryn-ctx-gauge-label">
-                  <span className={`locaryn-ctx-gauge-used locaryn-ctx-gauge-text-${ctxWarnLevel}`}>
-                    ~{ctxFmt(usedTokens)}
-                  </span>
-                  <span className="locaryn-ctx-gauge-sep">/</span>
-                  <span className="locaryn-ctx-gauge-total">
-                    {ctxWindow === null ? "X" : ctxFmt(ctxWindow)} ctx
-                  </span>
-                </span>
-              </div>
-            </div>
-
-            {/* Pastilles apportées par les extensions, à droite de la jauge de
-                mémoire (un quota d'abonnement, par exemple). L'application ne
-                dessine rien ici : elle donne le modèle actif et son fournisseur. */}
-            <ExtensionSlot
-              name="composer.status"
-              context={{
-                model: activeModel,
-                remote: !isLocalModel,
-                provider: distant.fournisseur,
-                generating: streaming,
-                sessionId,
+              className="locaryn-reglage-bouton locaryn-reglage-modele"
+              onClick={() => {
+                refreshActiveModel();
+                setQuickModelOpen(true);
               }}
+              title={
+                activeModel
+                  ? `Modèle actif : ${activeModel}`
+                  : "Choisir un modèle parmi ceux installés"
+              }
+            >
+              <Icon name={isLocalModel || distant.appareil ? "cpu" : "cloud"} size={15} />
+              <span className="locaryn-reglage-valeur">
+                {activeModel
+                  ? isLocalModel
+                    ? nomCourt(activeModel)
+                    : activeModel
+                  : "Choisir un modèle"}
+              </span>
+            </button>
+          )}
+          <ReasoningPicker value={reasoning} onChange={setReasoning} disabled={!canCompose} />
+          {sessionId && (
+            <div className="locaryn-reglage" data-expert-only>
+              <AutorisationPicker sessionId={sessionId} />
+            </div>
+          )}
+          {/* Boutons personnalisés et raccourcis des extensions */}
+          <ExtensionSlot name="composer.toolbar" context={contexteComposeur} />
+          {/* Le dossier de travail se choisit avant le premier message : une
+              fois la conversation commencée, on ne le déplace plus en plein
+              cours. Sans dossier choisi, il s'efface à l'envoi. */}
+          {!(workspace.kind === "none" && items.some((i) => i.kind === "msg")) && (
+            <WorkspacePicker
+              value={workspace}
+              onChange={handleWorkspaceChange}
+              onAddProject={onAddProject}
+              cloudConnected={connectionMode === "remote"}
+              extensions={extensions}
             />
+          )}
+          <span className="locaryn-composer-ligne-espace" />
+
+          {/* Mode simplifié : la mémoire de la conversation, dite avec des mots. */}
+          <ConversationMemory
+            used={usedTokens}
+            window={isLocalModel ? ctxUsage?.window || ctxWindow : ctxWindow}
+            compressing={compressing}
+            onCompress={
+              sessionId
+                ? () =>
+                    void compressConversation().then((refus) =>
+                      direBulle(refus ?? "Conversation résumée", refus ? 5000 : 2600),
+                    )
+                : undefined
+            }
+            onNewChat={onNewChat}
+          />
+
+          {derniereVitesse !== null && (
+            <span
+              className="locaryn-composer-mesure"
+              data-expert-only
+              title="Vitesse de la dernière réponse, mesurée par le moteur"
+            >
+              {formatRate(derniereVitesse)} t/s
+            </span>
+          )}
+
+          {/* Context gauge — clic : le détail ; maintenir : compresser */}
+          <div className="locaryn-ctx-gauge-zone" data-expert-only>
+            {ctxDetails && (
+              <>
+                <button
+                  type="button"
+                  className="locaryn-ctx-details-voile"
+                  aria-label="Fermer le détail du contexte"
+                  onClick={() => setCtxDetails(false)}
+                />
+                <ContextDetails
+                  usage={ctxUsage}
+                  fenetre={ctxUsage?.window || ctxWindow}
+                  estimeMessages={estimeMessages}
+                />
+              </>
+            )}
+            <span
+              className={`locaryn-ctx-bulle${ctxBulle || holding ? " is-visible" : ""}`}
+              role="status"
+            >
+              {holding
+                ? "Continuez… le contexte se compresse au bout"
+                : (ctxBulle ?? "Maintenir pour compresser le contexte")}
+            </span>
+            <div
+              className={`locaryn-ctx-gauge-wrap${holding ? " is-holding" : ""}${compressing ? " is-compressing" : ""}${ctxWindow === null ? " is-unknown" : ""}`}
+              title={
+                ctxWindow === null
+                  ? `~${ctxFmt(usedTokens)} jetons utilisés — maximum inconnu tant qu'aucun modèle n'est chargé (maintenir pour compresser)`
+                  : `~${ctxFmt(usedTokens)} / ${ctxFmt(ctxWindow)} tokens utilisés — maintenir pour compresser`
+              }
+              role="button"
+              tabIndex={sessionId ? 0 : -1}
+              aria-label={
+                ctxWindow === null
+                  ? `Contexte : ~${ctxFmt(usedTokens)} jetons utilisés, maximum inconnu tant qu'aucun modèle n'est chargé. Maintenir pour compresser la conversation.`
+                  : `Contexte : ~${ctxFmt(usedTokens)} sur ${ctxFmt(ctxWindow)} jetons. Maintenir pour compresser la conversation.`
+              }
+              aria-busy={compressing}
+              style={{ "--ctx-pct": ctxPct } as React.CSSProperties}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                commencerAppui();
+              }}
+              onPointerUp={relacherAppui}
+              onPointerCancel={annulerAppui}
+              onLostPointerCapture={annulerAppui}
+              onKeyDown={(e) => {
+                if ((e.key === " " || e.key === "Enter") && !e.repeat) {
+                  e.preventDefault();
+                  commencerAppui();
+                }
+              }}
+              onKeyUp={(e) => {
+                if (e.key === " " || e.key === "Enter") relacherAppui();
+                if (e.key === "Escape") setCtxDetails(false);
+              }}
+            >
+              <div
+                className={`locaryn-ctx-gauge-bar locaryn-ctx-gauge-${ctxWarnLevel}`}
+                style={{ width: `${ctxPct * 100}%` }}
+              />
+              <div className="locaryn-ctx-gauge-hold" aria-hidden="true" />
+              <span className="locaryn-ctx-gauge-label">
+                <span className={`locaryn-ctx-gauge-used locaryn-ctx-gauge-text-${ctxWarnLevel}`}>
+                  ~{ctxFmt(usedTokens)}
+                </span>
+                {ctxWindow !== null && <span className="locaryn-ctx-gauge-sep">/</span>}
+                <span className="locaryn-ctx-gauge-total">
+                  {ctxWindow === null ? "ctx" : `${ctxFmt(ctxWindow)} ctx`}
+                </span>
+              </span>
+            </div>
           </div>
+
+          {/* Où tourne le modèle, quand son moteur le rapporte. */}
+          <ExecutionReelle
+            fournisseur={distant.fournisseur}
+            modele={activeModel}
+            enCours={streaming}
+          />
+
+          {/* Mesures apportées par les extensions, au bout de la ligne (un quota d'abonnement, par exemple). L'application ne
+                dessine rien ici : elle donne le modèle actif et son fournisseur. */}
+          <ExtensionSlot name="composer.status" context={contexteStatut} />
         </div>
       </div>
 
@@ -4286,11 +4332,12 @@ ${preview}`,
   );
 }
 
-/** Dire aux extensions qu'une réponse est finie, avec son texte. Rien si le
- *  dernier message n'est pas une réponse (arrêt avant le premier mot). */
+/** Dire aux extensions qu'une réponse est finie, avec son texte. Sans réponse
+ *  (moteur en panne, arrêt avant le premier mot), `chat.no_reply` : une
+ *  extension qui l'attend ne saurait sinon jamais qu'elle ne viendra pas. */
 function annoncerReponse(sessionId: string, items: ChatItem[]): void {
   const dernier = [...items].reverse().find((it) => it.kind === "msg");
-  if (!dernier || dernier.kind !== "msg" || dernier.role !== "assistant") return;
-  const text = dernier.text.trim();
+  const text = dernier?.kind === "msg" && dernier.role === "assistant" ? dernier.text.trim() : "";
   if (text) pluginBridge.emit("chat.reply", { sessionId, text });
+  else pluginBridge.emit("chat.no_reply", { sessionId });
 }

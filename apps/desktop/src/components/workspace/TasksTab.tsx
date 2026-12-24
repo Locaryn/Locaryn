@@ -1,128 +1,218 @@
-import { Icon } from "@locaryn/ui-core";
-import { useEffect, useState } from "react";
+import { Icon, LoProgress } from "@locaryn/ui-core";
+import { useEffect, useRef, useState } from "react";
+import { dureeEnClair, useHorloge } from "../../lib/duree";
+import {
+  type Equipe,
+  equipesDe,
+  oublierEquipe,
+  ouvrirAgent,
+  useAgentOuvert,
+  useEquipes,
+  useSousAgents,
+} from "../../lib/equipesAgents";
 import { type AppTask, TASK_META, taskCenter, useTasks } from "../../lib/taskCenter";
-
-/** Depuis combien de temps, en clair : « 42 s », « 3 min ». */
-function duree(depuis: number, jusqua: number): string {
-  const s = Math.max(0, Math.round((jusqua - depuis) / 1000));
-  if (s < 60) return `${s} s`;
-  const m = Math.round(s / 60);
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
-}
+import { Plan } from "../TaskCenter";
+import { ConversationAgent } from "../sousAgents/ConversationAgent";
+import { Bilan, EquipeVue } from "../sousAgents/EquipeVue";
+import { titreEquipe } from "../sousAgents/mots";
 
 function Tache({ t, maintenant }: { t: AppTask; maintenant: number }) {
   const [ouvert, setOuvert] = useState(false);
   const meta = TASK_META[t.type];
   const fin = t.status === "running" ? maintenant : t.updatedAt;
   const etapes = t.steps?.length ?? 0;
-  const avecFil = !!t.transcript;
   return (
     <li className={`lt-tache is-${t.status}`}>
       <button
         type="button"
         className="lt-tete"
-        aria-expanded={avecFil ? ouvert : undefined}
-        onClick={() => avecFil && setOuvert((v) => !v)}
+        aria-expanded={etapes > 0 ? ouvert : undefined}
+        disabled={etapes === 0}
+        onClick={() => setOuvert((v) => !v)}
       >
-        <span className="lt-icone" style={{ color: meta.color }} aria-hidden>
-          <Icon name={meta.icon} size={16} />
-        </span>
+        <Icon name={meta.icon} size={16} />
         <span className="lt-corps">
           <span className="lt-libelle">{t.label}</span>
           <span className="lt-detail">
             {meta.label}
-            {t.model ? ` · ${t.model}` : t.detail ? ` · ${t.detail}` : ""}
+            {t.detail ? ` · ${t.detail}` : ""}
             {etapes > 0 &&
               ` · étape ${Math.min((t.stepIndex ?? 0) + (t.status === "running" ? 1 : 0), etapes)}/${etapes}`}
-            {t.tools && t.tools.length > 0 && ` · ${t.tools.length} outil(s)`}
           </span>
         </span>
         <span className="lt-etat">
-          {t.status === "running" ? (
-            <span className="lt-pouls" aria-label="En cours" />
-          ) : t.status === "done" ? (
-            <Icon name="check" size={14} title="Terminé" />
-          ) : (
-            <Icon name="warning" size={14} title="Échec" />
-          )}
-          <span className="lt-duree">{duree(t.createdAt, fin)}</span>
+          {t.status === "done" && <Icon name="check" size={14} title="Terminé" />}
+          {t.status === "error" && <Icon name="warning" size={14} title="Échec" />}
+          <span className="la-temps">{dureeEnClair(fin - t.createdAt)}</span>
         </span>
       </button>
       {typeof t.progress === "number" && t.status === "running" && (
-        <div className="lt-barre" aria-hidden>
-          <span style={{ width: `${t.progress}%` }} />
-        </div>
+        <LoProgress value={t.progress / 100} label={t.label} />
       )}
       {t.error && <p className="lt-erreur">{t.error}</p>}
-      {ouvert && avecFil && <pre className="lt-fil">{t.transcript}</pre>}
+      {ouvert && <Plan t={t} />}
     </li>
   );
 }
 
-/**
- * L'onglet « Tâches » : tout ce qui tourne en arrière-plan pendant que la
- * conversation continue — sous-agents (avec leur fil), plans, téléchargements,
- * générations. Ce qui tourne d'abord, le reste ensuite.
- */
-export function TasksTab() {
-  const taches = useTasks();
-  const [maintenant, setMaintenant] = useState(Date.now());
-  const enCours = taches.filter((t) => t.status === "running");
-  const finies = taches.filter((t) => t.status !== "running");
+/** Une équipe d'avant, ou celle d'une autre conversation : une ligne. */
+function LigneEquipe({ equipe, onOuvrir }: { equipe: Equipe; onOuvrir: () => void }) {
+  const maintenant = useHorloge(equipe.fin === null);
+  return (
+    <li className="lt-tache">
+      <button type="button" className="lt-tete" onClick={onOuvrir}>
+        <Icon name={TASK_META.subagent.icon} size={16} />
+        <span className="lt-corps">
+          <span
+            className="lt-libelle"
+            data-no-translate={equipe.agents.length === 1 ? "" : undefined}
+          >
+            {titreEquipe(equipe)}
+          </span>
+          <span className="lt-detail">
+            <Bilan equipe={equipe} />
+          </span>
+        </span>
+        <span className="lt-etat">
+          <span className="la-temps">
+            {dureeEnClair((equipe.fin ?? maintenant) - equipe.debut)}
+          </span>
+          <Icon name="caret-right" size={14} />
+        </span>
+      </button>
+    </li>
+  );
+}
 
-  // Les durées avancent tant que quelque chose tourne.
+/** Les équipes au travail pour d'autres conversations que celle affichée. */
+function useEquipesAilleurs(sessionId: string | null): Equipe[] {
+  const tous = useSousAgents();
+  const parents = [...new Set(tous.map((a) => a.parent))].filter((p) => p !== sessionId);
+  return parents.flatMap((p) => equipesDe(tous, p)).filter((e) => e.fin === null);
+}
+
+function TachesDeFond({ taches }: { taches: AppTask[] }) {
+  const maintenant = useHorloge(taches.some((t) => t.status === "running"));
+  if (taches.length === 0) return null;
+  const parEtat = [...taches].sort(
+    (a, b) => Number(b.status === "running") - Number(a.status === "running"),
+  );
+  return (
+    <ul className="lt-liste" aria-label="Tâches de fond">
+      {parEtat.map((t) => (
+        <Tache key={t.id} t={t} maintenant={maintenant} />
+      ))}
+    </ul>
+  );
+}
+
+/** Au retour de la conversation d'un agent, le clavier reprend sur son point ou sa ligne. */
+function rendreLeFocus(panneau: HTMLElement | null, agent: string) {
+  const cible =
+    panneau?.querySelector<HTMLElement>(`[data-agent="${CSS.escape(agent)}"]`) ??
+    panneau?.querySelector<HTMLElement>("button");
+  cible?.focus({ preventScroll: true });
+}
+
+function useFocusAuRetour(ouvert: string | null) {
+  const panneau = useRef<HTMLDivElement>(null);
+  const quitte = useRef<string | null>(null);
   useEffect(() => {
-    if (enCours.length === 0) return;
-    const minuterie = window.setInterval(() => setMaintenant(Date.now()), 1000);
-    return () => window.clearInterval(minuterie);
-  }, [enCours.length]);
+    if (ouvert) quitte.current = ouvert;
+    else if (quitte.current) {
+      rendreLeFocus(panneau.current, quitte.current);
+      quitte.current = null;
+    }
+  }, [ouvert]);
+  return panneau;
+}
 
-  if (taches.length === 0) {
+/** Retirer les équipes et les tâches finies ; ce qui tourne reste. */
+function Vider({ equipes, taches }: { equipes: Equipe[]; taches: AppTask[] }) {
+  const finies = equipes.filter((e) => e.fin !== null);
+  const tachesFinies = taches.filter((t) => t.status !== "running");
+  if (finies.length === 0 && tachesFinies.length === 0) return null;
+  return (
+    <button
+      type="button"
+      className="lt-vider"
+      onClick={() => {
+        for (const e of finies) oublierEquipe(e);
+        for (const t of tachesFinies) taskCenter.remove(t.id);
+      }}
+    >
+      Effacer ce qui est terminé
+    </button>
+  );
+}
+
+function RienEnCours() {
+  return (
+    <div className="lw-empty">
+      <p>Aucune tâche pour l'instant.</p>
+      <p>
+        Les sous-agents que le modèle lance, les plans et les téléchargements apparaissent ici
+        pendant qu'ils tournent.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * L'onglet « Tâches » : ce qui tourne en arrière-plan pendant que la
+ * conversation continue. L'équipe de sous-agents d'abord, dont chaque point
+ * ouvre une conversation ; puis les équipes d'avant, celles des autres
+ * conversations, les plans, les téléchargements et les générations.
+ */
+export function TasksTab({ sessionId }: { sessionId: string | null }) {
+  const taches = useTasks().filter((t) => t.type !== "subagent");
+  const equipes = useEquipes(sessionId);
+  const ailleurs = useEquipesAilleurs(sessionId);
+  const ouvert = useAgentOuvert(sessionId);
+  const [choisie, setChoisie] = useState<string | null>(null);
+
+  const affichee = equipes.find((e) => e.id === choisie) ?? equipes.at(-1);
+  const sienne = [...equipes, ...ailleurs].find((e) => e.agents.some((a) => a.id === ouvert));
+  const agent = sienne?.agents.find((a) => a.id === ouvert);
+  const ouvrir = (id: string | null) => {
+    if (sessionId) ouvrirAgent(sessionId, id);
+  };
+  const panneau = useFocusAuRetour(ouvert);
+  if (agent && sienne) {
     return (
-      <div className="lt-vide">
-        <Icon name="list-bullets" size={24} />
-        <p>Aucune tâche pour l'instant.</p>
-        <p className="lt-vide-aide">
-          Les sous-agents que le modèle lance, les plans et les téléchargements apparaissent ici
-          pendant qu'ils tournent.
-        </p>
-      </div>
+      <ConversationAgent
+        agent={agent}
+        equipe={sienne.agents}
+        onRetour={() => ouvrir(null)}
+        onOuvrir={ouvrir}
+      />
     );
   }
 
+  const autres = equipes.filter((e) => e !== affichee).reverse();
+  if (!affichee && ailleurs.length === 0 && taches.length === 0) return <RienEnCours />;
   return (
-    <div className="lt-panneau">
-      {enCours.length > 0 && (
-        <section>
-          <h3 className="lt-titre">En cours · {enCours.length}</h3>
+    <div className="lt-panneau" ref={panneau}>
+      {affichee && <EquipeVue key={affichee.id} equipe={affichee} onOuvrir={ouvrir} />}
+      {autres.length > 0 && (
+        <ul className="lt-liste" aria-label="Équipes précédentes">
+          {autres.map((e) => (
+            <LigneEquipe key={e.id} equipe={e} onOuvrir={() => setChoisie(e.id)} />
+          ))}
+        </ul>
+      )}
+      {ailleurs.length > 0 && (
+        <>
+          <h3 className="lt-titre">Dans d'autres conversations</h3>
           <ul className="lt-liste">
-            {enCours.map((t) => (
-              <Tache key={t.id} t={t} maintenant={maintenant} />
+            {ailleurs.map((e) => (
+              <LigneEquipe key={e.id} equipe={e} onOuvrir={() => ouvrir(e.agents[0].id)} />
             ))}
           </ul>
-        </section>
+        </>
       )}
-      {finies.length > 0 && (
-        <section>
-          <h3 className="lt-titre">
-            Terminées · {finies.length}
-            <button
-              type="button"
-              className="lt-vider"
-              onClick={() => {
-                for (const t of finies) taskCenter.remove(t.id);
-              }}
-            >
-              Vider
-            </button>
-          </h3>
-          <ul className="lt-liste">
-            {finies.map((t) => (
-              <Tache key={t.id} t={t} maintenant={maintenant} />
-            ))}
-          </ul>
-        </section>
-      )}
+      <TachesDeFond taches={taches} />
+      <Vider equipes={equipes} taches={taches} />
     </div>
   );
 }

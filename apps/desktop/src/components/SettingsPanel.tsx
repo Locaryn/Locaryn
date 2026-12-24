@@ -1,26 +1,18 @@
 import { Icon } from "@locaryn/ui-core";
 import { useState } from "react";
 import type { UseThemeReturn } from "../hooks/useTheme";
-import {
-  type InstalledExtension,
-  type Project,
-  type Session,
-  type TrustLevel,
-  core,
-} from "../lib/core";
+import { type Project, type Session, type TrustLevel, core } from "../lib/core";
 import { TRUST_LEVELS, trustInfo } from "../lib/trust";
+import { ModalShell } from "./ModalShell";
 import { PerformancePanel } from "./PerformancePanel";
 import { SessionTrustControl } from "./SessionTrustControl";
+import { ChoixReglage, GroupeReglages, LigneReglage } from "./reglages/Reglage";
 
 import { confirmer, informer } from "../lib/dialog";
 type Props = {
   theme: UseThemeReturn;
-  /** Called after the active provider/model changes, so the app can refresh. */
-  onProviderChanged?: () => void;
   /** Open the full-page application settings (everything, not just this chat). */
   onOpenFullSettings?: () => void;
-  activeCapabilities?: string[];
-  activeExtensions?: InstalledExtension[];
   /** Le projet de la conversation en cours, quand il y en a un. */
   activeProject?: Project | null;
   /** La conversation ouverte : ses permissions se règlent dans l'onglet
@@ -32,6 +24,10 @@ type Props = {
 };
 
 type Tab = "performance" | "permissions";
+const ONGLETS: { value: Tab; label: string }[] = [
+  { value: "performance", label: "Performance" },
+  { value: "permissions", label: "Autorisations" },
+];
 
 export function SettingsPanel({
   theme,
@@ -65,131 +61,91 @@ export function SettingsPanel({
 
   if (!settingsOpen) return null;
 
+  const fermer = () => setSettingsOpen(false);
   return (
-    <>
-      {/* Ce fond n'a aucun enfant : le panneau est positionné à part. Il ferme
-          au clic, et Échap ferme quel que soit l'élément qui a le focus. */}
-      <div
-        className="locaryn-settings-backdrop"
-        role="presentation"
-        onClick={() => setSettingsOpen(false)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setSettingsOpen(false);
-        }}
-      />
-      <dialog
-        open
-        className="locaryn-settings-modal"
-        aria-modal="true"
-        aria-label="Paramètres du chat"
-      >
-        <div className="locaryn-settings-header">
-          <span className="locaryn-settings-title">Paramètres du chat</span>
+    <ModalShell label="Réglages de la conversation" onClose={fermer} style={{ width: 720 }}>
+      <header className="lo-page-tete">
+        <h3 className="lo-groupe-titre lo-regle-texte">Réglages de la conversation</h3>
+        <button type="button" className="lo-icone" aria-label="Fermer" onClick={fermer}>
+          <Icon name="close" size={16} />
+        </button>
+      </header>
+      <div className="lo-barre">
+        <ChoixReglage
+          label="Réglages de la conversation"
+          valeur={tab}
+          options={ONGLETS}
+          onChange={setTab}
+        />
+        {onOpenFullSettings && (
           <button
             type="button"
-            className="locaryn-settings-close"
-            onClick={() => setSettingsOpen(false)}
-            aria-label="Fermer les paramètres"
+            className="lo-suite"
+            onClick={() => {
+              fermer();
+              onOpenFullSettings();
+            }}
           >
-            <Icon name="close" size={16} />
+            Tous les réglages <Icon name="forward" size={14} />
           </button>
-        </div>
+        )}
+      </div>
 
-        <div className="locaryn-settings-main">
-          <nav className="locaryn-settings-nav">
-            <button
-              type="button"
-              className={`locaryn-nav-item${tab === "performance" ? " locaryn-active" : ""}`}
-              onClick={() => setTab("performance")}
+      {tab === "performance" && <PerformancePanel />}
+      {tab === "permissions" && (
+        <>
+          <GroupeReglages titre="Cette conversation">
+            {activeSession ? (
+              <SessionTrustControl sessionId={activeSession.id} />
+            ) : (
+              <p className="lo-vide">
+                Envoyez un premier message : ses droits se règlent ensuite ici.
+              </p>
+            )}
+          </GroupeReglages>
+          {activeProject && (
+            <GroupeReglages
+              titre="Projet"
+              aide={<span data-no-translate>{activeProject.name}</span>}
             >
-              <Icon name="speed" size={15} /> Performance
-            </button>
-            <button
-              type="button"
-              className={`locaryn-nav-item${tab === "permissions" ? " locaryn-active" : ""}`}
-              onClick={() => setTab("permissions")}
-            >
-              <Icon name="shield" size={15} /> Permissions
-            </button>
-            {onOpenFullSettings && (
-              <button
-                type="button"
-                className="locaryn-settings-all"
-                onClick={() => {
-                  setSettingsOpen(false);
-                  onOpenFullSettings();
-                }}
-                title="Moteur, projets, extensions, apparence, stockage…"
+              <LigneReglage
+                nom="Ce que l'agent peut faire seul"
+                aide={trustInfo(activeProject.trust_level).hint}
+                pour="perm-trust"
               >
-                Tous les paramètres →
-              </button>
-            )}
-          </nav>
-
-          <div className="locaryn-settings-pane">
-            {tab === "performance" && <PerformancePanel />}
-
-            {tab === "permissions" && (
-              <>
-                <div className="locaryn-field">
-                  <div className="locaryn-field-label">Cette conversation</div>
-                  {activeSession ? (
-                    <SessionTrustControl sessionId={activeSession.id} />
-                  ) : (
-                    <p className="locaryn-field-hint">
-                      Aucune conversation ouverte. Envoyez un premier message : elle est créée, et
-                      ses permissions se règlent ici. Les nouvelles conversations démarrent avec le
-                      réglage de Réglages → Compte.
-                    </p>
-                  )}
-                </div>
-
-                {activeProject && (
-                  <>
-                    <div className="locaryn-field">
-                      <label htmlFor="perm-trust" className="locaryn-field-label">
-                        Niveau de confiance du projet — {activeProject.name}
-                      </label>
-                      <select
-                        id="perm-trust"
-                        className="locaryn-select"
-                        value={activeProject.trust_level}
-                        onChange={(e) => onTrustLevelChange?.(e.target.value as TrustLevel)}
-                      >
-                        {TRUST_LEVELS.map((n) => (
-                          <option key={n.value} value={n.value}>
-                            {n.label}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="locaryn-field-hint">
-                        {trustInfo(activeProject.trust_level).hint} C'est le réglage des
-                        conversations de ce projet, sauf exception posée sur l'une d'elles.
-                      </p>
-                    </div>
-
-                    <div className="locaryn-settings-danger-zone">
-                      <div className="locaryn-field-label">Zone dangereuse</div>
-                      <p className="locaryn-field-hint">
-                        Archiver retire le projet de la liste ; ses conversations restent sur le
-                        disque et rien n'est supprimé.
-                      </p>
-                      <button
-                        type="button"
-                        className="locaryn-btn-ghost locaryn-btn-danger"
-                        disabled={archiving}
-                        onClick={() => void archive()}
-                      >
-                        <Icon name="archive" size={15} /> Archiver « {activeProject.name} »
-                      </button>
-                    </div>
-                  </>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </dialog>
-    </>
+                <select
+                  id="perm-trust"
+                  className="locaryn-select"
+                  value={activeProject.trust_level}
+                  onChange={(e) => {
+                    const choisi = TRUST_LEVELS.find((n) => n.value === e.target.value);
+                    if (choisi) onTrustLevelChange?.(choisi.value);
+                  }}
+                >
+                  {TRUST_LEVELS.map((n) => (
+                    <option key={n.value} value={n.value}>
+                      {n.label}
+                    </option>
+                  ))}
+                </select>
+              </LigneReglage>
+              <LigneReglage
+                nom="Archiver le projet"
+                aide="Il quitte la liste ; ses conversations restent sur le disque."
+              >
+                <button
+                  type="button"
+                  className="locaryn-btn-ghost"
+                  disabled={archiving}
+                  onClick={() => void archive()}
+                >
+                  Archiver
+                </button>
+              </LigneReglage>
+            </GroupeReglages>
+          )}
+        </>
+      )}
+    </ModalShell>
   );
 }

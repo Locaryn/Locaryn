@@ -146,6 +146,7 @@ impl Machine {
                 ..Default::default()
             }],
             format: locaryn_cloud_providers::catalog::FORMAT_CATALOGUE,
+            ..Default::default()
         }
         .save(&self.data_dir, "passerelle")
         .expect("catalogue écrit");

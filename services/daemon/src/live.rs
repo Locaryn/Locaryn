@@ -89,6 +89,20 @@ pub fn publier(session: Uuid, ev: &StreamEvent) {
         (Some(StreamEvent::Token { text: deja }), StreamEvent::Token { text }) => {
             deja.push_str(text)
         }
+        (
+            Some(StreamEvent::ToolOutput {
+                call_id: deja_a,
+                text: deja,
+            }),
+            StreamEvent::ToolOutput { call_id, text },
+        ) if deja_a == call_id => locaryn_agent_runtime::commande::recoller(deja, text),
+        // Le résultat remplace la sortie en direct de son appel.
+        (_, StreamEvent::ToolResult { call_id, .. }) => {
+            direct.tampon.retain(
+                |e| !matches!(e, StreamEvent::ToolOutput { call_id: c, .. } if c == call_id),
+            );
+            direct.tampon.push(ev.clone());
+        }
         _ => direct.tampon.push(ev.clone()),
     }
     // Personne ne suit : l'envoi échoue, c'est attendu.

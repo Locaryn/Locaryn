@@ -1,238 +1,155 @@
 import { Icon } from "@locaryn/ui-core";
+import { useState } from "react";
+import { useBranche } from "../hooks/useBranche";
 import type { ConnectionMode, ProviderSummary } from "../lib/core";
+import { useSimpleUi } from "../lib/profile";
+import { openTab } from "../lib/workspace";
+import { SignalerProbleme } from "./SignalerProbleme";
+import { TaskCenter } from "./TaskCenter";
+import { type EntreeDeMenu, MenuDeLaBarre } from "./coque/MenuDeLaBarre";
 import { ExtensionSlot } from "./extensions/ExtensionSlot";
 
 type Props = {
-  activeView: string;
-  onSelectView: (view: string) => void;
+  /** Le chat est affiché ; les actions de conversation n'existent que là. */
+  chat: boolean;
+  /** Le titre de la conversation ou de l'écran ouvert. */
+  titre: string;
+  sessionId: string | null;
   mode: ConnectionMode;
   demo: boolean;
-  conversationTitle: string | null;
   provider: ProviderSummary | null;
-  showPreview: boolean;
-  showBottom: boolean;
-  showModelConfig: boolean;
-  /** Replier ou déplier le rail, qui porte toute la navigation. */
-  onToggleRail: () => void;
-  onTogglePreview: () => void;
-  onToggleBottom: () => void;
-  onToggleModelConfig: () => void;
-  /** Chat-scoped settings popup (performance, permissions). */
-  onChatSettingsClick?: () => void;
-  /** Start an ephemeral conversation. */
-  onNewEphemeralChat?: () => void;
-  /** True when current conversation is ephemeral. */
-  isEphemeral?: boolean;
+  ephemere: boolean;
+  /** La colonne est repliée : la barre porte de quoi la rouvrir. */
+  replie: boolean;
+  espaceOuvert: boolean;
+  terminalOuvert: boolean;
+  onDeplier: () => void;
+  onEspace: () => void;
+  onTerminal: () => void;
+  onParametresModele: () => void;
+  /** Les réglages propres au chat : performance, permissions. */
+  onReglagesDuChat: () => void;
+  /** Ouvrir une conversation éphémère, ou en sortir. */
+  onEphemere: () => void;
+  onAnnulerTelechargement: () => void;
 };
 
-const VIEW_TITLES: Record<string, string> = {
-  models: "Marketplace",
-  installed: "Mes Modèles Installés",
-  batch: "Batch API Studio (-50%)",
-  training: "Entraînement & Oblitération",
-  connectors: "Connecteurs & MCP",
-  extensions: "Extensions & Skills",
-  settings: "Paramètres Système",
-  account: "Compte Utilisateur",
-};
+/** Ce que le menu propose pour la conversation affichée. */
+function actionsDuChat(p: Props, simple: boolean): EntreeDeMenu[] {
+  const expert: EntreeDeMenu[] = [
+    {
+      nom: p.terminalOuvert ? "Masquer le terminal" : "Terminal et journaux",
+      icone: "terminal-window",
+      faire: p.onTerminal,
+    },
+    { nom: "Paramètres de génération", icone: "sliders", faire: p.onParametresModele },
+  ];
+  return [
+    ...(simple
+      ? [{ nom: "Espace de travail", icone: "sidebar-simple" as const, faire: p.onEspace }]
+      : expert),
+    { nom: "Performance et permissions", icone: "shield-check", faire: p.onReglagesDuChat },
+    {
+      nom: p.ephemere ? "Quitter la conversation éphémère" : "Conversation éphémère",
+      icone: "private",
+      faire: p.onEphemere,
+    },
+  ];
+}
 
-export function TopBar({
-  activeView,
-  mode,
-  demo,
-  conversationTitle,
-  provider,
-  showPreview,
-  showBottom,
-  showModelConfig,
-  onToggleRail,
-  onTogglePreview,
-  onToggleBottom,
-  onToggleModelConfig,
-  onChatSettingsClick,
-  onNewEphemeralChat,
-  isEphemeral = false,
-}: Props) {
-  const isChatView = activeView === "chat";
-  const chatTitle = conversationTitle?.trim() || "Nouvelle conversation";
-  const viewTitle = VIEW_TITLES[activeView] || "Navigation";
+/** Travailler sur un autre ordinateur se rappelle ; sur le sien, rien à dire. */
+function ServeurDistant({ provider }: { provider: ProviderSummary | null }) {
+  return (
+    <span className="lc-distant" title={provider?.endpoint ?? "Serveur distant"}>
+      <i className="la-pt" data-etat={provider ? "fini" : "attente"} aria-hidden="true" />
+      <span className="lc-large">Serveur distant</span>
+    </span>
+  );
+}
+
+/** La branche du dossier : un clic montre ce qui a changé. */
+function Branche({ nom }: { nom: string }) {
+  return (
+    <button
+      type="button"
+      className="lc-branche"
+      title="Voir les modifications"
+      onClick={() => openTab("changes")}
+    >
+      <Icon name="git-branch" size={14} />
+      <span className="lc-large" data-no-translate>
+        {nom}
+      </span>
+    </button>
+  );
+}
+
+function BoutonEspace({ ouvert, onClick }: { ouvert: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={`lw-icon-btn lc-espace${ouvert ? " lw-icon-btn-active" : ""}`}
+      title="Espace de travail"
+      aria-label="Ouvrir l'espace de travail : navigateur, fichiers, terminal, modifications"
+      aria-pressed={ouvert}
+      onClick={onClick}
+    >
+      <Icon name="sidebar-simple" size={18} />
+    </button>
+  );
+}
+
+/**
+ * La barre du haut : le titre à gauche ; à droite, la branche, l'activité en
+ * cours, le panneau de travail et un menu pour le reste.
+ */
+export function TopBar(props: Props) {
+  const { chat, titre, demo, mode, provider, replie, espaceOuvert } = props;
+  const simple = useSimpleUi();
+  const branche = useBranche(props.sessionId, chat && !simple);
+  const [activite, setActivite] = useState(false);
+  const [probleme, setProbleme] = useState(false);
 
   return (
-    <header className="locaryn-topbar">
-      <div className="locaryn-topbar-left">
+    <header className="lc-barre">
+      {replie && (
         <button
           type="button"
-          className="locaryn-icon-btn locaryn-topbar-action locaryn-menu-btn"
-          title="Replier ou déplier le panneau latéral"
-          aria-label="Replier ou déplier le panneau latéral"
-          onClick={onToggleRail}
+          className="lw-icon-btn"
+          title="Afficher la colonne"
+          aria-label="Afficher la colonne"
+          onClick={props.onDeplier}
         >
-          <Icon name="menu" size={18} />
+          <Icon name="sidebar-simple" size={18} />
         </button>
-
-        <span className="locaryn-logo">
-          <span className="locaryn-logo-dot" aria-hidden="true" />
-          Locaryn
-        </span>
-        <span className="locaryn-sep" aria-hidden="true">
-          /
-        </span>
-        <span className="locaryn-conversation-title" title={isChatView ? chatTitle : viewTitle}>
-          {isChatView ? chatTitle : viewTitle}
-        </span>
-        {demo && <span className="locaryn-demo-badge">demo</span>}
-      </div>
-
-      {/* Render chat-specific right controls ONLY when in Chat view */}
-      {isChatView && (
-        <div className="locaryn-topbar-right">
-          {onNewEphemeralChat && (
-            <button
-              type="button"
-              className={`locaryn-ephemeral-topbar-btn${isEphemeral ? " locaryn-ephemeral-active" : ""}`}
-              onClick={onNewEphemeralChat}
-              title={
-                isEphemeral
-                  ? "Quitter le mode éphémère et ouvrir une conversation normale"
-                  : "Démarrer une conversation éphémère (rien ne sera conservé)"
-              }
-              style={
-                isEphemeral
-                  ? {
-                      background: "rgba(239, 68, 68, 0.18)",
-                      borderColor: "var(--danger)",
-                      color: "var(--danger)",
-                    }
-                  : undefined
-              }
-            >
-              <Icon name="private" size={13} />
-              <span>{isEphemeral ? "Éphémère actif (cliquer pour quitter)" : "Éphémère"}</span>
-            </button>
-          )}
-
-          {/* « Auto · modèle » répétait le modèle déjà affiché sous le champ de
-              saisie, avec un mot interne (« Auto ») qui ne disait rien. Le
-              badge ne sert plus qu'à rappeler qu'on travaille sur un serveur. */}
-          {mode === "remote" && (
-            <span
-              className="locaryn-provider-badge"
-              title={provider?.endpoint ?? "Serveur distant"}
-            >
-              <span
-                className={`locaryn-health-dot ${provider ? "locaryn-health-ok" : "locaryn-health-off"}`}
-                aria-hidden="true"
-              />
-              <span className="locaryn-provider-label">Serveur distant</span>
-            </span>
-          )}
-
-          <div className="locaryn-topbar-toggles">
-            {/* Slot pour les actions ajoutées par les extensions en haut à droite */}
-            <ExtensionSlot name="topbar.actions" />
-
-            {/* Terminal / Logs icon */}
-            <button
-              type="button"
-              className={`locaryn-icon-btn locaryn-topbar-action${showBottom ? " locaryn-icon-btn-active" : ""}`}
-              data-expert-only
-              title="Terminal / Journaux"
-              aria-label="Ouvrir le terminal et les journaux"
-              aria-pressed={showBottom}
-              onClick={onToggleBottom}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <polyline points="4 17 10 11 4 5" />
-                <line x1="12" y1="19" x2="20" y2="19" />
-              </svg>
-            </button>
-
-            {/* L'espace de travail : navigateur, fichiers, terminaux, aperçu */}
-            <button
-              type="button"
-              className={`locaryn-icon-btn locaryn-topbar-action${showPreview ? " locaryn-icon-btn-active" : ""}`}
-              title="Espace de travail"
-              aria-label="Ouvrir l'espace de travail : navigateur, fichiers, terminal, modifications"
-              aria-pressed={showPreview}
-              onClick={onTogglePreview}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-                <line x1="15" y1="3" x2="15" y2="21" />
-              </svg>
-            </button>
-
-            {/* Performance & Permissions icon */}
-            <button
-              type="button"
-              className="locaryn-icon-btn locaryn-topbar-action"
-              title="Performance et permissions"
-              aria-label="Ouvrir les réglages de performance et de permissions"
-              onClick={onChatSettingsClick}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
-            </button>
-
-            {/* Model generation parameters icon (temperature, contexte, pénalité de répétition…) */}
-            <button
-              type="button"
-              className={`locaryn-icon-btn locaryn-topbar-action${showModelConfig ? " locaryn-icon-btn-active" : ""}`}
-              data-expert-only
-              title="Paramètres de génération du modèle"
-              aria-label="Ouvrir les paramètres de génération du modèle actif"
-              aria-pressed={showModelConfig}
-              onClick={onToggleModelConfig}
-            >
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                aria-hidden="true"
-              >
-                <line x1="4" y1="21" x2="4" y2="14" />
-                <line x1="4" y1="10" x2="4" y2="3" />
-                <line x1="12" y1="21" x2="12" y2="12" />
-                <line x1="12" y1="8" x2="12" y2="3" />
-                <line x1="20" y1="21" x2="20" y2="16" />
-                <line x1="20" y1="12" x2="20" y2="3" />
-                <line x1="1" y1="14" x2="7" y2="14" />
-                <line x1="9" y1="8" x2="15" y2="8" />
-                <line x1="17" y1="16" x2="23" y2="16" />
-              </svg>
-            </button>
-          </div>
-        </div>
       )}
+      <h1 className="lc-titre" title={titre}>
+        {titre}
+      </h1>
+      {demo && <span className="lc-demo lc-large">Démo</span>}
+
+      <div className="lc-actions">
+        {chat && mode === "remote" && <ServeurDistant provider={provider} />}
+        {branche && <Branche nom={branche} />}
+        {/* Les actions ajoutées par les extensions. */}
+        {chat && <ExtensionSlot name="topbar.actions" />}
+        <TaskCenter
+          ouvert={activite}
+          onOuvrir={setActivite}
+          onAnnulerTelechargement={props.onAnnulerTelechargement}
+        />
+        {chat && !simple && <BoutonEspace ouvert={espaceOuvert} onClick={props.onEspace} />}
+        <MenuDeLaBarre
+          groupes={[
+            chat ? actionsDuChat(props, simple) : [],
+            [
+              { nom: "Activité", icone: "bell", faire: () => setActivite(true) },
+              { nom: "J'ai un problème", icone: "question", faire: () => setProbleme(true) },
+            ],
+          ]}
+        />
+      </div>
+      <SignalerProbleme ouvert={probleme} onFermer={() => setProbleme(false)} />
     </header>
   );
 }

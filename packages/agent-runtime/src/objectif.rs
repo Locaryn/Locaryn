@@ -86,13 +86,11 @@ pub async fn juger(
     };
     let mut req = client
         .post(&url)
-        .timeout(std::time::Duration::from_secs(60))
-        .json(&corps);
+        .timeout(std::time::Duration::from_secs(60));
     if let Some(cle) = cle {
         req = req.bearer_auth(cle);
     }
-    let resp = req
-        .send()
+    let resp = crate::petite_tache::envoyer(req, corps)
         .await
         .map_err(|e| format!("le juge n'a pas pu être joint : {e}"))?;
     if !resp.status().is_success() {

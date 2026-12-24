@@ -1,8 +1,9 @@
 import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { type UserLoginQr as LoginQr, core } from "../lib/core";
 import { useModeAcces } from "../lib/modeAcces";
+import { ModalShell } from "./ModalShell";
+import { ChoixReglage } from "./reglages/Reglage";
 
 type Props = {
   userId: string;
@@ -102,90 +103,56 @@ export function UserLoginQr({ userId, username, distant, onClose }: Props) {
     };
   }, [demander, renouveler]);
 
-  useEffect(() => {
-    const echap = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", echap);
-    return () => window.removeEventListener("keydown", echap);
-  }, [onClose]);
-
-  return createPortal(
-    <dialog open className="locaryn-qr-overlay" aria-label={`QR de connexion de ${username}`}>
-      <button
-        type="button"
-        className="locaryn-qr-overlay-veil"
-        aria-label="Fermer"
-        onClick={onClose}
-      />
-      <div className="locaryn-qr-overlay-card">
-        <div className="locaryn-qr-overlay-head">
-          <div>
-            <h3>Connexion de {username}</h3>
-            <span className="locaryn-field-hint">Sans identifiant ni mot de passe</span>
-          </div>
-          <button type="button" className="locaryn-icon-btn" onClick={onClose} aria-label="Fermer">
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-        {deuxVoies && (
-          <div className="locaryn-segmented locaryn-login-qr-voies" role="radiogroup">
-            {(
-              [
-                ["distant", distant],
-                ["local", "Réseau local"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                role="radio"
-                aria-checked={voie === id}
-                className={`locaryn-segment${voie === id ? " locaryn-segment-on" : ""}`}
-                onClick={() => {
-                  setQr(null);
-                  setVoie(id);
-                }}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        {distant && !transport && (
-          <p className="locaryn-field-hint">
-            Le code {distant} n'est pas encore prêt : ce QR porte l'adresse du réseau local.
-          </p>
-        )}
+  return (
+    <ModalShell label={`Connexion de ${username}`} onClose={onClose} style={{ width: 400 }}>
+      <header className="lo-page-tete">
+        <h3 className="lo-groupe-titre lo-regle-texte">{`Connexion de ${username}`}</h3>
+        <button type="button" className="lo-icone" onClick={onClose} aria-label="Fermer">
+          <Icon name="close" size={16} />
+        </button>
+      </header>
+      {deuxVoies && (
+        <ChoixReglage
+          label="Adresse portée par le code"
+          valeur={voie}
+          options={[
+            { value: "distant", label: distant ?? "" },
+            { value: "local", label: "Réseau local" },
+          ]}
+          onChange={(v) => {
+            setQr(null);
+            setVoie(v);
+          }}
+        />
+      )}
+      {distant && !transport && (
+        <p className="lo-regle-aide">{`${distant} n'est pas encore prêt : ce code vaut sur le réseau local.`}</p>
+      )}
+      <div className="lo-connexion">
         {qr?.qr_svg ? (
           <div
-            className="locaryn-qr-overlay-code"
+            className="lo-qr"
             // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG produit par le service local, sans entrée extérieure
             dangerouslySetInnerHTML={{ __html: qr.qr_svg }}
           />
         ) : (
-          <div className="locaryn-login-qr-attente">{erreur ?? "Préparation du code…"}</div>
+          <p className="lo-vide">{erreur ?? "Préparation du code…"}</p>
         )}
         {qr && (
           <>
-            <div className="locaryn-login-qr-code" aria-label="Code de connexion">
-              {qr.code.split("").map((c, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: un caractère du code n'a pas d'autre identité que sa place.
-                <span key={i}>{c}</span>
-              ))}
-            </div>
-            <div className="locaryn-login-qr-temps" aria-hidden>
-              <span style={{ width: `${(reste / RENOUVELLEMENT_S) * 100}%` }} />
+            <output className="lo-code" aria-label="Code de connexion" data-no-translate>
+              {qr.code}
+            </output>
+            <div className="lo-jauge" aria-hidden="true">
+              <i style={{ width: `${(reste / RENOUVELLEMENT_S) * 100}%` }} />
             </div>
           </>
         )}
-        <p className="locaryn-field-hint">
-          Avec l'appareil photo du téléphone ou « Scanner un QR code » dans l'app Locaryn, puis
-          saisir le code. Nouveau code dans {reste} s.
+        <p className="lo-regle-aide">
+          {`Scannez avec le téléphone, puis tapez ce code. Il change dans ${reste} s.`}
         </p>
-        {erreur && qr && <p className="locaryn-vp-error">{erreur}</p>}
       </div>
-    </dialog>,
-    document.body,
+      {erreur && qr && <div className="locaryn-vp-error">{erreur}</div>}
+    </ModalShell>
   );
 }

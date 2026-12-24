@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type McpServerInfo, type McpToolInfo, core } from "../lib/core";
 import { ModalShell } from "./ModalShell";
+import { ChampRecherche } from "./reglages/ChampRecherche";
+import { LigneBascule } from "./reglages/Reglage";
 
 type Props = {
   server: McpServerInfo;
@@ -94,99 +96,80 @@ export function McpToolsDialog({ server, onClose, onChanged }: Props) {
   const enabledCount = tools?.filter((t) => t.enabled).length ?? 0;
 
   return (
-    <ModalShell label={`Outils de ${server.name}`} onClose={onClose} style={{ maxWidth: 680 }}>
-      <div className="locaryn-mcp-tools">
-        <div>
-          <h3 className="locaryn-mcp-tools-title">Outils de « {server.name} »</h3>
-          <p className="locaryn-field-hint">
-            Le modèle ne voit et n'appelle que les outils cochés. Décochez ceux qu'il ne doit pas
-            pouvoir utiliser, par exemple ceux qui suppriment ou écrasent.
-          </p>
-        </div>
-
-        {error && <div className="locaryn-vp-error">{error}</div>}
-
-        {!server.running && !tools && (
-          <div className="locaryn-mcp-tools-empty">
-            <p className="locaryn-field-hint">
-              Ce connecteur est arrêté : la liste de ses outils vient de lui, il faut le démarrer
-              pour la voir.
-            </p>
-            <button
-              type="button"
-              className="locaryn-btn-primary"
-              disabled={busy}
-              onClick={() => void startAndLoad()}
-            >
-              {busy ? "Démarrage…" : "Démarrer et afficher les outils"}
-            </button>
-          </div>
-        )}
-
-        {server.running && !tools && !error && (
-          <p className="locaryn-field-hint">Lecture des outils…</p>
-        )}
-
-        {tools && (
-          <>
-            <div className="locaryn-mcp-tools-bar">
-              <span className="locaryn-mcp-tools-count" aria-live="polite">
-                {enabledCount} sur {tools.length} activés
-              </span>
-              <input
-                className="locaryn-input locaryn-mcp-tools-search"
-                aria-label="Filtrer les outils"
-                placeholder="Filtrer…"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-              <button type="button" className="locaryn-btn-ghost" onClick={() => setAll(true)}>
-                Tout activer
-              </button>
-              <button type="button" className="locaryn-btn-ghost" onClick={() => setAll(false)}>
-                Tout désactiver
-              </button>
-            </div>
-            <ul className="locaryn-mcp-tools-list">
-              {visible.map((t) => (
-                <li key={t.name}>
-                  <label className={`locaryn-mcp-tool${t.enabled ? "" : " locaryn-mcp-tool-off"}`}>
-                    <input
-                      type="checkbox"
-                      checked={t.enabled}
-                      onChange={() => toggle(t.name)}
-                      aria-label={`Autoriser l'outil ${t.name}`}
-                    />
-                    <span className="locaryn-mcp-tool-body">
-                      <span className="locaryn-mcp-tool-head">
-                        <code className="locaryn-mcp-tool-name">{t.name}</code>
-                        {t.destructive && <span className="locaryn-mcp-tool-flag">destructif</span>}
-                        {t.read_only && (
-                          <span className="locaryn-mcp-tool-flag locaryn-mcp-tool-flag-ro">
-                            lecture seule
-                          </span>
-                        )}
-                      </span>
-                      {t.description && (
-                        <span className="locaryn-mcp-tool-desc">{t.description}</span>
-                      )}
-                    </span>
-                  </label>
-                </li>
-              ))}
-              {visible.length === 0 && (
-                <li className="locaryn-field-hint">Aucun outil ne correspond.</li>
-              )}
-            </ul>
-          </>
-        )}
-
-        <div className="locaryn-mcp-actions">
-          <button type="button" className="locaryn-btn-primary" onClick={onClose}>
-            Fermer
+    <ModalShell label={`Outils de ${server.name}`} onClose={onClose} style={{ width: 640 }}>
+      <h3 className="lo-groupe-titre">{`Outils de ${server.name}`}</h3>
+      <p className="lo-regle-aide">Le modèle ne peut appeler que ceux qui sont allumés.</p>
+      {error && <div className="locaryn-vp-error">{error}</div>}
+      {!server.running && !tools && (
+        <div className="lo-vide">
+          <p>Ce connecteur est arrêté. Sa liste d'outils vient de lui.</p>
+          <button
+            type="button"
+            className="locaryn-btn-primary"
+            disabled={busy}
+            onClick={() => void startAndLoad()}
+          >
+            {busy ? "Démarrage…" : "Démarrer"}
           </button>
         </div>
+      )}
+      {server.running && !tools && !error && (
+        <p className="lo-vide" role="status">
+          Lecture des outils…
+        </p>
+      )}
+      {tools && (
+        <>
+          <div className="lo-barre">
+            <ChampRecherche valeur={filter} libelle="Chercher un outil" onChange={setFilter} />
+            <span className="lo-regle-aide" aria-live="polite">
+              {`${enabledCount} sur ${tools.length} activés`}
+            </span>
+            <button type="button" className="locaryn-btn-ghost" onClick={() => setAll(true)}>
+              Tout activer
+            </button>
+            <button type="button" className="locaryn-btn-ghost" onClick={() => setAll(false)}>
+              Tout couper
+            </button>
+          </div>
+          <div className="lo-choix-liste">
+            {visible.map((t) => (
+              <Outil key={t.name} outil={t} onChange={() => toggle(t.name)} />
+            ))}
+            {visible.length === 0 && <p className="lo-vide">Aucun outil ne correspond.</p>}
+          </div>
+        </>
+      )}
+      <div className="lo-fin">
+        <button type="button" className="locaryn-btn-ghost" onClick={onClose}>
+          Fermer
+        </button>
       </div>
     </ModalShell>
+  );
+}
+
+function Outil({ outil: t, onChange }: { outil: McpToolInfo; onChange: () => void }) {
+  return (
+    <LigneBascule
+      nom={
+        <span title={`Autoriser l'outil ${t.name}`} data-no-translate>
+          {t.name}
+        </span>
+      }
+      aide={
+        <>
+          {t.description && (
+            <span className="lo-une-ligne" title={t.description}>
+              {t.description}
+            </span>
+          )}
+          {t.destructive && <span className="lo-erreur">Peut effacer ou écraser</span>}
+          {t.read_only && <span className="lo-discret">Lecture seule</span>}
+        </>
+      }
+      actif={t.enabled}
+      onChange={onChange}
+    />
   );
 }

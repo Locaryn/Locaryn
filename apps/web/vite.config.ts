@@ -2,6 +2,10 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// Le service auquel le serveur de développement transmet les appels : celui de
+// cette machine, ou un service d'essai.
+const SERVICE = process.env.LOCARYN_WEB_SERVICE ?? "http://127.0.0.1:7474";
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
@@ -13,6 +17,9 @@ export default defineConfig({
       "@locaryn/ui-core": fileURLToPath(
         new URL("../../packages-ui/core/src/index.tsx", import.meta.url),
       ),
+      "@locaryn/ui-chat": fileURLToPath(
+        new URL("../../packages-ui/chat/src/index.tsx", import.meta.url),
+      ),
     },
   },
   clearScreen: false,
@@ -23,6 +30,7 @@ export default defineConfig({
   server: {
     port: 1423,
     strictPort: true,
-    proxy: { "/v1": "http://127.0.0.1:7474" },
+    // `secure: false` : le certificat d'un service local est auto-signé.
+    proxy: { "/v1": { target: SERVICE, changeOrigin: true, secure: false } },
   },
 });

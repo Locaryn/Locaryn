@@ -105,9 +105,23 @@ restent pour une réinstallation. Une installation interrompue (un
 `node_modules` à moitié posé) est retirée avant la suivante.
 
 **Sous Windows**, `npm` est `npm.cmd`, que `Command::new("npm")` ne trouve pas :
-l'hôte appelle `npm.cmd`. Et les commandes qui nomment l'exécutable du paquet
+à défaut de Node connu, l'hôte appelle `npm.cmd`. Et les commandes qui nomment l'exécutable du paquet
 lancent directement son script par `node`, lu dans le `bin` de son
 `package.json` — aucun raccourci `.cmd`, qui casse sur un chemin à parenthèses.
+
+**Node.js.** `install.node` donne les versions acceptées (`">=22.22.2 <23 ||
+>=24"`). Sans ce champ, l'hôte lit `engines.node` du paquet installé. Si la
+machine n'a pas Node, ou pas une version qui convient, l'hôte en pose une dans
+`gateways/.node` — téléchargée depuis nodejs.org (ou `NODEJS_ORG_MIRROR`),
+empreinte SHA-256 vérifiée — et ne s'en sert que pour les passerelles. Elle est
+retirée avec la dernière. `npm` est appelé par le script de ce Node, jamais par
+`npm.cmd`, et `PATH` le met en tête pour ce que la passerelle lance.
+
+**Une installation coupée se reconnaît** à l'absence de
+`node_modules/.package-lock.json`, qu'npm écrit en dernier : elle est refaite au
+démarrage suivant, comme un paquet dont un module manque. Le cache d'npm reste
+dans le dossier de la passerelle le temps de l'installation, et sa sortie dans
+`install.log`.
 
 **Les marqueurs** `{{gateway_dir}}` et `{{data_dir}}` sont remplacés dans les
 commandes et les valeurs d'environnement. La version est épinglée par
@@ -131,11 +145,35 @@ l'utilisateur sur demande, dans la carte de l'hôte — jamais au panneau du mor
 l'hôte lance `provision_key.command` et lit le champ indiqué dans l'objet JSON
 imprimé. Une passerelle répond souvent avant que son API de clés soit prête :
 l'hôte réessaie plusieurs fois, puis la redemande au plus une fois par minute
-tant qu'elle manque.
+tant qu'elle manque. Une clé gardée que la passerelle refuse (401, ses données
+ayant été effacées ou restaurées) est redemandée de la même façon.
+
+**Le port.** Occupé par une ancienne instance de la passerelle, il est libéré ;
+par un autre programme, l'écran le nomme et l'hôte démarre seul une fois le port
+rendu.
+
+**L'état.** `cloud_provider_diagnostic` rend la suite des étapes — autorisation,
+Node, installation, démarrage, accès, fournisseurs, modèles. Une seule porte un
+geste : la première qui bloque. `rapport` est le texte à copier, sans aucune clé.
 
 **L'attente.** `start_timeout_seconds` borne l'attente de la sonde après le
 lancement (un premier démarrage peut appliquer des migrations pendant plus
 d'une minute) ; la sortie de la passerelle va dans `gateways/<id>/gateway.log`.
+
+**Les modèles utilisables.** La commande `available_models` imprime une ligne
+JSON. Au-delà de la liste, trois champs facultatifs :
+
+```json
+{"models":[{"id":"f/a","free":true}],"pending":3,
+ "connections":[{"id":"c1","label":"Fournisseur","state":"error","detail":"Clé refusée.","models":0}]}
+```
+
+`free` marque un modèle gratuit quand `/v1/models` ne publie pas de prix.
+`pending` compte les modèles encore à l'essai : la liste est relue toutes les
+30 secondes tant qu'il en reste. `connections` décrit les comptes branchés
+(`ok`, `pending`, `error`), et `detail` s'affiche tel quel. Un morph qui essaie
+lui-même ses modèles déclare `"checked": true` : l'hôte ne les essaie pas une
+seconde fois, ce qui partagerait le même quota.
 
 **Activer le morph installe la passerelle** : la permission `shell` accordée,
 l'application lance l'installation en tâche de fond, puis démarre la

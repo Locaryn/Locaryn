@@ -7,6 +7,28 @@ use serde_json::json;
 
 const BRANCHE: &str = "git";
 
+/// Le bash de Git pour Windows, s'il est installé. Celui du PATH peut être
+/// celui de WSL, qui ne voit pas le dossier courant de la même façon.
+#[cfg(windows)]
+pub fn bash() -> Option<std::path::PathBuf> {
+    let programmes = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .flat_map(|racine| {
+            let racine = std::path::PathBuf::from(racine);
+            [racine.join("Git"), racine.join("Programs").join("Git")]
+        });
+    // Git installé ailleurs : `git.exe` du PATH est dans son dossier `cmd`.
+    let chemin = std::env::var_os("PATH").unwrap_or_default();
+    let ailleurs = std::env::split_paths(&chemin)
+        .filter(|d| d.join("git.exe").is_file())
+        .filter_map(|d| d.parent().map(std::path::Path::to_path_buf));
+    programmes
+        .chain(ailleurs)
+        .map(|git| git.join("bin").join("bash.exe"))
+        .find(|b| b.is_file())
+}
+
 /// La ligne ajoutée aux commits de l'agent.
 pub const CO_AUTEUR: &str = "Co-Authored-By: Locaryn <noreply@locaryn.dev>";
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { type SecretDeclare, type SecretInfo, core } from "../lib/core";
+import { GroupeReglages, LigneReglage } from "./reglages/Reglage";
 
 /** Le JSON d'une réponse d'outil MCP, qu'il arrive nu ou dans `content[].text`. */
 function lireJson(brut: string): unknown {
@@ -62,7 +63,10 @@ export function ExtensionSecrets({ declares }: { declares: SecretDeclare[] }) {
     void core
       .secretsLister()
       .then(setRanges)
-      .catch(() => setRanges([]));
+      .catch((e) => {
+        console.warn("[Coffre] liste illisible :", e);
+        setRanges([]);
+      });
   }, []);
 
   useEffect(() => {
@@ -105,69 +109,51 @@ export function ExtensionSecrets({ declares }: { declares: SecretDeclare[] }) {
   }
 
   return (
-    <div className="locaryn-coffre">
-      <p className="locaryn-field-hint">
-        Rangés dans le trousseau du système. Le modèle s'en sert sans jamais les voir ; il peut
-        aussi vous les demander dans la conversation, dans un champ masqué.
-      </p>
-      {lignes === null && <p className="locaryn-field-hint">Lecture…</p>}
-      {lignes && lignes.length === 0 && (
-        <p className="locaryn-field-hint">Rien à configurer pour l'instant.</p>
-      )}
-      {lignes && lignes.length > 0 && (
-        <ul className="locaryn-coffre-liste">
-          {lignes.map((l) => {
-            const range = ranges.some((r) => r.nom === l.nom);
-            return (
-              <li key={l.nom} className="locaryn-coffre-ligne">
-                <span className="locaryn-coffre-texte">
-                  <span className="locaryn-coffre-libelle">{l.titre}</span>
-                  <code className="locaryn-coffre-nom">{l.nom}</code>
-                </span>
-                {range ? (
-                  <>
-                    <span className="locaryn-coffre-valeur is-range">Enregistré</span>
-                    <button
-                      type="button"
-                      className="locaryn-btn-ghost"
-                      onClick={() => void effacer(l.nom)}
-                    >
-                      Effacer
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <input
-                      className="locaryn-input locaryn-coffre-champ"
-                      type="password"
-                      autoComplete="off"
-                      placeholder="Mot de passe"
-                      value={saisies[l.nom] ?? ""}
-                      onChange={(e) => setSaisies((s) => ({ ...s, [l.nom]: e.target.value }))}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && saisies[l.nom]) void ranger(l);
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="locaryn-btn-primary"
-                      disabled={!saisies[l.nom]}
-                      onClick={() => void ranger(l)}
-                    >
-                      Ranger
-                    </button>
-                  </>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {erreur && (
-        <p className="locaryn-field-error" role="alert">
-          {erreur}
-        </p>
-      )}
-    </div>
+    <GroupeReglages
+      titre="Mots de passe"
+      aide="Rangés dans le coffre du système. Le modèle s'en sert sans jamais les voir."
+    >
+      {lignes === null && <p className="lo-vide">Lecture…</p>}
+      {lignes?.length === 0 && <p className="lo-vide">Rien à configurer pour l'instant.</p>}
+      {lignes?.map((l) => (
+        <LigneReglage key={l.nom} nom={l.titre} aide={l.description}>
+          {ranges.some((r) => r.nom === l.nom) ? (
+            <>
+              <span className="lo-regle-aide">Enregistré</span>
+              <button
+                type="button"
+                className="locaryn-btn-ghost"
+                onClick={() => void effacer(l.nom)}
+              >
+                Effacer
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                className="locaryn-input"
+                type="password"
+                autoComplete="off"
+                aria-label={l.titre}
+                value={saisies[l.nom] ?? ""}
+                onChange={(e) => setSaisies((s) => ({ ...s, [l.nom]: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && saisies[l.nom]) void ranger(l);
+                }}
+              />
+              <button
+                type="button"
+                className="locaryn-btn-ghost"
+                disabled={!saisies[l.nom]}
+                onClick={() => void ranger(l)}
+              >
+                Ranger
+              </button>
+            </>
+          )}
+        </LigneReglage>
+      ))}
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+    </GroupeReglages>
   );
 }

@@ -3,7 +3,7 @@
 // The interface is a single bundle served by the daemon itself; the worker
 // makes it usable offline once visited, and never touches the API: /v1/*
 // stays strictly network so a stale shell can never mask a server change.
-const CACHE = "locaryn-shell-v1";
+const CACHE = "locaryn-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

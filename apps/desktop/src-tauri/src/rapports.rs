@@ -316,7 +316,7 @@ pub async fn rapports_etat(
     Ok(etat())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rapports_regler(actif: bool) -> Result<EtatRapports, String> {
     std::fs::write(
         locaryn_config::default_data_dir().join(FICHIER_REGLAGE),

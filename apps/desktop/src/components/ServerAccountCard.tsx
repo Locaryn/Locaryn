@@ -1,17 +1,13 @@
 import { useState } from "react";
 import { MACHINE_ACCOUNT_EVENT, type MachineAccount, core } from "../lib/core";
 import { confirmer } from "../lib/dialog";
-
-type Props = {
-  account: MachineAccount;
-  avatarUrl: string | null;
-};
+import { LigneReglage } from "./reglages/Reglage";
 
 /**
- * L'en-tête du compte quand cette machine utilise un compte du serveur : son
- * nom, son rôle, et le retour au profil local.
+ * Le compte du serveur que cette machine utilise : son nom, son rôle, et le
+ * retour au profil local.
  */
-export function ServerAccountCard({ account, avatarUrl }: Props) {
+export function ServerAccountCard({ account }: { account: MachineAccount }) {
   const [busy, setBusy] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -30,31 +26,26 @@ export function ServerAccountCard({ account, avatarUrl }: Props) {
   }
 
   return (
-    <div className="locaryn-account-profile-head">
-      <div
-        className="locaryn-account-avatar"
-        role="img"
-        aria-label={`Avatar de ${account.username}`}
+    <>
+      <LigneReglage
+        nom={<span data-no-translate>{account.username}</span>}
+        repere="Nom affiché"
+        aide={
+          account.role === "admin"
+            ? "Administrateur du serveur Locaryn de cette machine."
+            : "Membre du serveur Locaryn de cette machine."
+        }
       >
-        {avatarUrl ? <img src={avatarUrl} alt="" /> : account.username.slice(0, 1).toUpperCase()}
-      </div>
-      <div className="locaryn-account-profile-copy">
-        <span className="locaryn-account-eyebrow">COMPTE DU SERVEUR</span>
-        <h3>{account.username}</h3>
-        <p>
-          {account.role === "admin" ? "Administrateur" : "Membre"} du serveur Locaryn de cette
-          machine. L'application de ce PC utilise ce compte.
-        </p>
-        {erreur && <div className="locaryn-vp-error">{erreur}</div>}
-      </div>
-      <button
-        type="button"
-        className="locaryn-btn-ghost"
-        disabled={busy}
-        onClick={() => void revenirAuLocal()}
-      >
-        Revenir au profil local
-      </button>
-    </div>
+        <button
+          type="button"
+          className="locaryn-btn-ghost"
+          disabled={busy}
+          onClick={() => void revenirAuLocal()}
+        >
+          Revenir au profil local
+        </button>
+      </LigneReglage>
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+    </>
   );
 }

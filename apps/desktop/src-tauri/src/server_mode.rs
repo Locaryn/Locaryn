@@ -22,24 +22,9 @@ pub fn stop_daemon() {
             let _ = child.wait();
         }
     }
-    // La session Windows se ferme : ne rien lancer (voir `session_se_ferme`).
-    if locaryn_config::session_se_ferme() {
-        return;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt as _;
-        let _ = std::process::Command::new("taskkill")
-            .args(["/F", "/IM", "llama-server.exe"])
-            .creation_flags(0x0800_0000)
-            .output();
-    }
-    #[cfg(unix)]
-    {
-        let _ = std::process::Command::new("pkill")
-            .args(["-9", "-f", "llama-server"])
-            .output();
-    }
+    // Le moteur du service survit parfois à son arrêt (hors de Windows, rien
+    // ne l'y rattache). Seuls ceux de Locaryn : un autre logiciel garde le sien.
+    locaryn_provider_supervisor::moteurs_lances::arreter();
 }
 
 /// The supervised daemon, if we started one.
@@ -366,7 +351,7 @@ pub async fn restart_server() -> Result<ServerStatus, String> {
 }
 
 /// Settings an administrator hands to their users, if this machine has some.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn provisioning() -> Result<Option<locaryn_config::provision::Provisioning>, String> {
     locaryn_config::provision::load()
 }

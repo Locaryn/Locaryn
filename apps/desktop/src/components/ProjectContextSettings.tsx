@@ -1,6 +1,8 @@
 import { Icon, type IconName } from "@locaryn/ui-core";
-import { useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { type ContextAvailability, type ContextEntry, type ContextScope, core } from "../lib/core";
+import { langueDesDates } from "../lib/dates";
+import { ChoixReglage, GroupeReglages, LigneLien, LigneReglage } from "./reglages/Reglage";
 
 /**
  * Ce qu'il faut savoir pour travailler sur ce projet, et qui a le droit de le
@@ -51,7 +53,7 @@ function quandDit(iso: string): string {
   if (jours <= 0) return "aujourd'hui";
   if (jours === 1) return "hier";
   if (jours < 7) return `il y a ${jours} jours`;
-  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  return d.toLocaleDateString(langueDesDates(), { day: "numeric", month: "short" });
 }
 
 export function ProjectContextSettings({ projectId }: { projectId: string }) {
@@ -80,7 +82,8 @@ export function ProjectContextSettings({ projectId }: { projectId: string }) {
     void charger();
   }, [charger]);
 
-  async function ajouter() {
+  async function ajouter(e: FormEvent) {
+    e.preventDefault();
     const t = titre.trim();
     const d = detail.trim();
     if (!t || !d || occupe) return;
@@ -119,45 +122,33 @@ export function ProjectContextSettings({ projectId }: { projectId: string }) {
     }
   }
 
+  // Une portée qui ne peut pas servir ici se dit, plutôt que de s'offrir grisée.
   const utilisables = dispo?.scopes ?? ["machine"];
+  const options = PORTEES.filter((p) => utilisables.includes(p.id)).map((p) => ({
+    value: p.id,
+    label: p.label,
+    icon: p.icon,
+    titre: p.consequence,
+  }));
   const fiche = fiches.find((f) => f.id === ouverte) ?? null;
+  const consequence = (scope: ContextScope) => PORTEES.find((p) => p.id === scope)?.consequence;
 
   return (
-    <div className="locaryn-ctx-settings">
-      <div className="locaryn-memory-intro">
-        <div>
-          <span className="locaryn-account-eyebrow">CONTEXTE DU PROJET</span>
-          <h3>Ce qu'il faut savoir pour travailler ici</h3>
-          <p>
-            Une fiche par chose décidée — un format de rendu, une contrainte de mesure, une exigence
-            de relecture, une commande à lancer. Locaryn les relit avant de répondre, et la portée
-            dit qui les voit.
-          </p>
-        </div>
-        <span className="locaryn-memory-count">
-          {fiches.length} fiche{fiches.length === 1 ? "" : "s"}
-        </span>
-      </div>
-
+    <GroupeReglages
+      titre="Contexte du projet"
+      aide="Ce qui a déjà été décidé ici. Locaryn relit ces fiches avant de répondre."
+    >
       {erreur && <div className="locaryn-vp-error">{erreur}</div>}
-
-      {dispo?.blocker && (
-        <div className="locaryn-ctx-blocage" role="note">
-          <Icon name="info" size={15} />
-          <p>{dispo.blocker}</p>
-        </div>
-      )}
-
+      {dispo?.blocker && <p className="lo-note">{dispo.blocker}</p>}
       {fiche ? (
-        <div className="locaryn-memory-detail">
-          <div className="locaryn-memory-detail-head">
-            <button
-              type="button"
-              className="locaryn-memory-detail-back"
-              onClick={() => setOuverte(null)}
-            >
-              <Icon name="back" size={15} /> Contexte
-            </button>
+        <>
+          <button type="button" className="lo-retour" onClick={() => setOuverte(null)}>
+            <Icon name="back" size={15} /> Contexte
+          </button>
+          <LigneReglage
+            nom={<span data-no-translate>{fiche.title}</span>}
+            aide={fiche.author ? `Posée par ${fiche.author}.` : undefined}
+          >
             <button
               type="button"
               className="locaryn-btn-ghost locaryn-btn-danger"
@@ -165,163 +156,89 @@ export function ProjectContextSettings({ projectId }: { projectId: string }) {
             >
               Supprimer
             </button>
-          </div>
-
-          <h3 className="locaryn-memory-detail-title">{fiche.title}</h3>
-          {fiche.author && <p className="locaryn-field-hint">Posée par {fiche.author}.</p>}
-
-          <div className="locaryn-memory-detail-section">
-            <p className="locaryn-memory-detail-label">Qui la voit</p>
-            <div className="locaryn-ctx-portees">
-              {PORTEES.map((p) => {
-                const permise = utilisables.includes(p.id);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className={`locaryn-ctx-portee${fiche.scope === p.id ? " locaryn-active" : ""}`}
-                    disabled={!permise || fiche.scope === p.id}
-                    title={permise ? p.consequence : (dispo?.blocker ?? "")}
-                    onClick={() => void changerPortee(fiche.id, p.id)}
-                  >
-                    <Icon name={p.icon} size={14} /> {p.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="locaryn-field-hint">
-              {PORTEES.find((p) => p.id === fiche.scope)?.consequence}
-            </p>
-          </div>
-
-          {fiche.details.length > 0 && (
-            <div className="locaryn-memory-detail-section">
-              <p className="locaryn-memory-detail-label">Détails</p>
-              <div className="locaryn-memory-detail-list">
-                {fiche.details.map((d) => (
-                  <div key={d} className="locaryn-memory-detail-item">
-                    <span>{d}</span>
-                    <button
-                      type="button"
-                      className="locaryn-memory-detail-item-remove"
-                      title="Retirer ce détail"
-                      onClick={() => {
-                        void core
-                          .removeContextDetail(fiche.id, d)
-                          .then(charger)
-                          .catch((e) => setErreur(String(e).replace(/^Error:\s*/, "")));
-                      }}
-                    >
-                      <Icon name="close" size={13} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
+          </LigneReglage>
+          <LigneReglage nom="Qui la voit" aide={consequence(fiche.scope)} large>
+            <ChoixReglage
+              label="Qui la voit"
+              valeur={fiche.scope}
+              options={options}
+              onChange={(p) => void changerPortee(fiche.id, p)}
+            />
+          </LigneReglage>
+          {fiche.details.map((d) => (
+            <LigneReglage key={d} compacte nom={<span data-no-translate>{d}</span>}>
+              <button
+                type="button"
+                className="lo-icone"
+                aria-label="Retirer ce détail"
+                onClick={() => {
+                  core
+                    .removeContextDetail(fiche.id, d)
+                    .then(charger)
+                    .catch((e) => setErreur(String(e).replace(/^Error:\s*/, "")));
+                }}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </LigneReglage>
+          ))}
+        </>
       ) : (
         <>
-          {fiches.length === 0 ? (
-            <div className="locaryn-memory-empty">
-              <strong>Aucune fiche pour ce projet.</strong>
-              <span>Ajoutez ce qu'il faut savoir pour y travailler.</span>
-            </div>
-          ) : (
-            <div className="locaryn-memory-group-rows">
-              {fiches.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className="locaryn-memory-row"
-                  onClick={() => setOuverte(f.id)}
-                >
-                  <span className="locaryn-memory-row-main">
-                    <span className="locaryn-memory-row-title">
-                      {f.title}
-                      <span className={`locaryn-ctx-etiquette locaryn-ctx-${f.scope}`}>
-                        {PORTEES.find((p) => p.id === f.scope)?.label}
-                      </span>
-                    </span>
-                    <span className="locaryn-memory-row-summary">{f.summary}</span>
-                  </span>
-                  <span className="locaryn-memory-row-date">{quandDit(f.updated_at)}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
-          <form
-            className="locaryn-ctx-ajout"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void ajouter();
-            }}
-          >
-            <div className="locaryn-field">
-              <label htmlFor="ctx-titre" className="locaryn-field-label">
-                Sujet
-              </label>
+          {fiches.length === 0 && <p className="lo-vide">Aucune fiche pour ce projet.</p>}
+          {fiches.map((f) => (
+            <LigneLien
+              key={f.id}
+              nom={f.title}
+              aide={f.summary}
+              valeur={`${PORTEES.find((p) => p.id === f.scope)?.label} · ${quandDit(f.updated_at)}`}
+              onClick={() => setOuverte(f.id)}
+            />
+          ))}
+          <form className="lo-formulaire" onSubmit={(e) => void ajouter(e)}>
+            <label className="lo-large">
+              Sujet
               <input
-                id="ctx-titre"
                 type="text"
+                className="locaryn-input"
                 value={titre}
-                placeholder="Format de rendu, Contraintes de mesure, Relecture…"
+                placeholder="Format de rendu, relecture…"
                 onChange={(e) => setTitre(e.target.value)}
                 disabled={occupe}
               />
-            </div>
-
-            <div className="locaryn-field">
-              <label htmlFor="ctx-detail" className="locaryn-field-label">
-                Ce qu'il faut savoir
-              </label>
+            </label>
+            <label className="lo-large">
+              Ce qu'il faut savoir
               <textarea
-                id="ctx-detail"
+                className="locaryn-input"
                 rows={2}
                 value={detail}
                 placeholder="Le rendu final est en A2 sur papier grain torchon."
                 onChange={(e) => setDetail(e.target.value)}
                 disabled={occupe}
               />
+            </label>
+            {options.length > 1 && (
+              <ChoixReglage
+                label="Qui doit le voir"
+                valeur={portee}
+                options={options}
+                onChange={setPortee}
+              />
+            )}
+            <p className="lo-regle-aide">{consequence(portee)}</p>
+            <div className="lo-large lo-fin">
+              <button
+                type="submit"
+                className="locaryn-btn-ghost"
+                disabled={occupe || !titre.trim() || !detail.trim()}
+              >
+                Ajouter la fiche
+              </button>
             </div>
-
-            <div className="locaryn-field">
-              <div className="locaryn-field-label">Qui doit le voir</div>
-              <div className="locaryn-ctx-portees">
-                {PORTEES.map((p) => {
-                  const permise = utilisables.includes(p.id);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      className={`locaryn-ctx-portee${portee === p.id ? " locaryn-active" : ""}`}
-                      disabled={!permise}
-                      title={permise ? p.consequence : (dispo?.blocker ?? "")}
-                      onClick={() => setPortee(p.id)}
-                    >
-                      <Icon name={p.icon} size={14} /> {p.label}
-                    </button>
-                  );
-                })}
-              </div>
-              {/* La conséquence du choix, écrite : un nom seul se devine mal, et
-                  se tromper de portée coûte dans les deux sens. */}
-              <p className="locaryn-field-hint">
-                {PORTEES.find((p) => p.id === portee)?.consequence}
-              </p>
-            </div>
-
-            <button
-              type="submit"
-              className="locaryn-btn-primary"
-              disabled={occupe || !titre.trim() || !detail.trim()}
-            >
-              <Icon name="check" size={14} /> Ajouter au contexte
-            </button>
           </form>
         </>
       )}
-    </div>
+    </GroupeReglages>
   );
 }

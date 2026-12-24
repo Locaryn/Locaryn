@@ -307,7 +307,7 @@ fn lancer_vscode(cible: &Path) -> Result<(), String> {
                 .join("Microsoft VS Code")
                 .join("Code.exe");
             if exe.exists() {
-                return std::process::Command::new(exe)
+                return locaryn_config::hide_console(&mut std::process::Command::new(exe))
                     .arg(cible)
                     .spawn()
                     .map(|_| ())
@@ -358,7 +358,9 @@ fn lancer_terminal(dossier: &Path) -> Result<(), String> {
         {
             return Ok(());
         }
-        std::process::Command::new("cmd")
+        // Un terminal visible, demandé par la personne : `start` ouvre sa
+        // fenêtre, le `cmd` qui le lance reste caché.
+        locaryn_config::hide_console(&mut std::process::Command::new("cmd"))
             .args(["/C", "start", "cmd", "/K", "cd", "/d"])
             .arg(dossier)
             .spawn()
@@ -451,8 +453,10 @@ pub async fn workspace_changes(
         // dépôt » et restait vide quel que soit le travail du modèle. Créer
         // le dépôt fait fonctionner les deux onglets sans rien casser — le
         // modèle y écrira ses commits à partir de là.
-        let init = git(&racine, &["init"]).await?;
-        if !init.status.success() {
+        // Sauf si la personne a coupé la création de dépôts dans les réglages.
+        let cree = locaryn_config::git::init_auto()
+            && git(&racine, &["init"]).await?.status.success();
+        if !cree {
             return Ok(Modifications {
                 racine: racine.display().to_string(),
                 depot: false,
@@ -460,18 +464,10 @@ pub async fn workspace_changes(
                 fichiers: Vec::new(),
             });
         }
-        // Le fichier ne peut exister : personne n'a encore écrit ici au
-        // moment où le panneau s'est ouvert. S'il existe (dossier créé
-        // par une autre session), on ne recommit pas par-dessus.
-        let baseline = racine.join(".locaryn-baseline");
-        std::fs::write(
-                &baseline,
-                "Fichier marqueur utilisee par Locaryn pour ancrer le premier commit du depot de cette conversation. Ne pas modifier.\n",
-            )
-            .map_err(|e| format!("ancrage du depot : {e}"))?;
-
         // Un premier commit racine ancre le diff (« HEAD » n'existe pas avant
         // lui). Sans commit, aucun diff ne peut montrer les fichiers nouveaux.
+        // `--allow-empty` : un dossier encore vide s'ancre aussi, sans fichier
+        // marqueur au milieu des siens.
         // L'identité ne vaut que pour ce commit (`-c`) : l'écrire dans la
         // configuration du dépôt attribuerait à Locaryn tous les commits
         // suivants de la personne.
@@ -487,6 +483,7 @@ pub async fn workspace_changes(
                 "-c",
                 "user.email=noreply@locaryn.dev",
                 "commit",
+                "--allow-empty",
                 "-m",
                 "Initial commit - baseline before the chat started",
                 "--author=Locaryn <noreply@locaryn.dev>",
@@ -494,9 +491,13 @@ pub async fn workspace_changes(
         )
         .await?;
         if !commit.status.success() {
-            // Répertoire totalement vide : un commit sans fichier est refusé,
-            // et c'est bien — le diff prendra le fichier nouveau comme « ?? ».
-            tracing::debug!(racine = %racine.display(), "initial commit vide, pas de HEAD");
+            // Sans premier commit, les fichiers nouveaux apparaissent quand
+            // même (« ?? »), mais sans leur diff.
+            tracing::warn!(
+                racine = %racine.display(),
+                erreur = %String::from_utf8_lossy(&commit.stderr),
+                "premier commit du dépôt refusé"
+            );
         }
         statut = git(&racine, &["status", "--porcelain=v1", "-z", "--branch"]).await?;
         if !statut.status.success() {

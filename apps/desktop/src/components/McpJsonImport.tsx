@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type ImportMcpResult, type McpJsonPreview, core } from "../lib/core";
+import { LigneBascule, LigneReglage } from "./reglages/Reglage";
 
 const EXEMPLE = `{
   "mcpServers": {
@@ -58,44 +59,23 @@ export function McpJsonImport({ onDone, onCancel }: Props) {
   if (review) {
     const blocked = review.some((r) => r.exists);
     return (
-      <div className="locaryn-mcp-json">
+      <div className="lo-formulaire">
         {error && <div className="locaryn-vp-error">{error}</div>}
-        <p className="locaryn-field-hint">
-          {review.length > 1
-            ? `${review.length} serveurs seront ajoutés.`
-            : "1 serveur sera ajouté."}{" "}
-          Relisez ce qui sera lancé sur cet ordinateur : rien ne tourne avant votre accord.
+        <p className="lo-regle-aide">
+          Relisez ce qui sera lancé sur cet ordinateur. Rien ne tourne avant votre accord.
         </p>
-        <ul className="locaryn-mcp-review">
+        <div className="lo-large">
           {review.map((r) => (
-            <li key={r.name} className="locaryn-mcp-review-item">
-              <div className="locaryn-mcp-review-head">
-                <strong>{r.name}</strong>
-                <span className="locaryn-box-brand">
-                  {r.transport === "stdio" ? "commande locale" : "adresse HTTP"}
-                </span>
-                {r.exists && <span className="locaryn-mcp-exists">existe déjà</span>}
-              </div>
-              <code className="locaryn-connector-cmd">{r.target}</code>
-              {(r.env_keys.length > 0 || r.header_keys.length > 0) && (
-                <p className="locaryn-field-hint">
-                  {r.env_keys.length > 0 && `Variables : ${r.env_keys.join(", ")}. `}
-                  {r.header_keys.length > 0 && `En-têtes : ${r.header_keys.join(", ")}.`}
-                </p>
-              )}
-            </li>
+            <ServeurRelu key={r.name} serveur={r} />
           ))}
-        </ul>
-        <label className="locaryn-mcp-start">
-          <input type="checkbox" checked={start} onChange={(e) => setStart(e.target.checked)} />
-          <span>Démarrer maintenant après l'ajout</span>
-        </label>
+          <LigneBascule nom="Démarrer dès l'ajout" actif={start} onChange={setStart} />
+        </div>
         {blocked && (
-          <p className="locaryn-field-hint">
-            Un serveur porte déjà ce nom : retirez-le d'abord, ou renommez-le dans le JSON.
+          <p className="lo-regle-aide">
+            Un connecteur porte déjà ce nom : retirez-le, ou changez le nom dans le JSON.
           </p>
         )}
-        <div className="locaryn-mcp-actions">
+        <div className="lo-large lo-fin">
           <button type="button" className="locaryn-btn-ghost" onClick={() => setReview(null)}>
             Retour
           </button>
@@ -113,28 +93,24 @@ export function McpJsonImport({ onDone, onCancel }: Props) {
   }
 
   return (
-    <div className="locaryn-mcp-json">
+    <div className="lo-formulaire">
       {error && <div className="locaryn-vp-error">{error}</div>}
-      <p className="locaryn-field-hint">
-        Collez le bloc <code>mcpServers</code> des instructions du serveur. Il est enregistré dans{" "}
-        <code>~/.locaryn/mcp.json</code>. Rien ne tourne avant que vous l'ayez relu et approuvé.
-      </p>
-      <textarea
-        className="locaryn-textarea locaryn-mcp-json-input"
-        aria-label="JSON des connecteurs MCP"
-        placeholder={EXEMPLE}
-        value={text}
-        spellCheck={false}
-        onChange={(e) => setText(e.target.value)}
-      />
-      <input
-        className="locaryn-input"
-        aria-label="Nom du serveur"
-        placeholder="Nom (seulement si le JSON n'en contient pas)"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-      />
-      <div className="locaryn-mcp-actions">
+      <label className="lo-large">
+        Bloc mcpServers, copié des instructions du serveur
+        <textarea
+          className="locaryn-input"
+          rows={6}
+          placeholder={EXEMPLE}
+          value={text}
+          spellCheck={false}
+          onChange={(e) => setText(e.target.value)}
+        />
+      </label>
+      <label className="lo-large">
+        Nom, seulement si le JSON n'en contient pas
+        <input className="locaryn-input" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="lo-large lo-fin">
         <button type="button" className="locaryn-btn-ghost" onClick={onCancel}>
           Annuler
         </button>
@@ -148,5 +124,26 @@ export function McpJsonImport({ onDone, onCancel }: Props) {
         </button>
       </div>
     </div>
+  );
+}
+
+/** Un connecteur du bloc, tel qu'il sera lancé : la commande entière, jamais
+ *  coupée, puisque c'est elle qu'on approuve. */
+function ServeurRelu({ serveur: r }: { serveur: McpJsonPreview }) {
+  return (
+    <LigneReglage
+      nom={<span data-no-translate>{r.name}</span>}
+      aide={
+        <>
+          <code className="lo-code-ligne">{r.target}</code>
+          {r.env_keys.length > 0 && <span>{`Variables : ${r.env_keys.join(", ")}`}</span>}
+          {r.header_keys.length > 0 && <span>{`En-têtes : ${r.header_keys.join(", ")}`}</span>}
+        </>
+      }
+    >
+      <span className={r.exists ? "lo-erreur" : "lo-regle-aide"}>
+        {r.exists ? "Existe déjà" : r.transport === "stdio" ? "Commande locale" : "Adresse HTTP"}
+      </span>
+    </LigneReglage>
   );
 }

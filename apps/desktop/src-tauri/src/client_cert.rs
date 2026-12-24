@@ -65,7 +65,7 @@ fn common_name(pem: &str) -> Option<String> {
     (!name.is_empty() && name.chars().all(|c| !c.is_control())).then_some(name)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn client_certificate_status() -> Result<CertificateStatus, String> {
     let path = cert_path();
     let installed = path.is_file();
@@ -85,7 +85,7 @@ pub fn client_certificate_status() -> Result<CertificateStatus, String> {
 ///
 /// `source` is the `.pem` bundle; `authority` is the CA file, optional only
 /// because a company using a public certificate authority does not need one.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn install_client_certificate(
     source: String,
     authority: Option<String>,
@@ -217,7 +217,7 @@ fn register_client_certificate(pem: &str, ca: Option<&str>) -> Result<Certificat
     client_certificate_status()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_client_certificate() -> Result<CertificateStatus, String> {
     let _ = std::fs::remove_file(cert_path());
     let _ = std::fs::remove_file(ca_path());
@@ -422,7 +422,7 @@ pub async fn sign_in(
 }
 
 /// The stored session, if the user already signed in.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn current_session() -> Result<Option<Session>, String> {
     let path = token_path();
     if !path.is_file() {
@@ -432,7 +432,7 @@ pub fn current_session() -> Result<Option<Session>, String> {
     Ok(serde_json::from_str(&raw).ok())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sign_out() -> Result<(), String> {
     let _ = std::fs::remove_file(token_path());
     Ok(())

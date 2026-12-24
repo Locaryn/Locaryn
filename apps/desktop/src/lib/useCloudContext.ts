@@ -7,9 +7,15 @@ export interface ModeleDistant {
   fournisseur: string | null;
   /** Sa fenêtre de contexte, publiée par le catalogue. */
   fenetre: number | null;
+  /**
+   * L'appareil de la machine qui l'exécute (« npu », « gpu », « cpu »), quand
+   * un moteur de la machine le déclare : le modèle n'est alors pas dans le
+   * nuage, même s'il passe par une passerelle.
+   */
+  appareil: string | null;
 }
 
-const RIEN: ModeleDistant = { fournisseur: null, fenetre: null };
+const RIEN: ModeleDistant = { fournisseur: null, fenetre: null, appareil: null };
 
 /**
  * Le fournisseur et la fenêtre de contexte d'un modèle distant, lus dans son
@@ -29,11 +35,15 @@ export function useCloudContext(model: string, remote: boolean): ModeleDistant {
         const fournisseurs = await core.cloudProviders();
         const f = fournisseurs.find((p) => p.active_model === model);
         if (!f) return;
-        if (!annule) setInfo({ fournisseur: f.id, fenetre: null });
+        if (!annule) setInfo({ fournisseur: f.id, fenetre: null, appareil: null });
         const modeles = await core.cloudProviderModels(f.id, false);
         const m = modeles.find((x) => x.id === model);
-        if (!annule && m && m.context_length > 0) {
-          setInfo({ fournisseur: f.id, fenetre: m.context_length });
+        if (!annule && m) {
+          setInfo({
+            fournisseur: f.id,
+            fenetre: m.context_length > 0 ? m.context_length : null,
+            appareil: m.device?.trim() || null,
+          });
         }
       } catch (e) {
         console.warn(`[Modèle] catalogue de ${model} illisible :`, e);

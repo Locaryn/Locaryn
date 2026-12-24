@@ -347,7 +347,7 @@ pub fn memory_sort_status() -> crate::memory_gardener::Progression {
 
 /// Les phrases proposées à l'ouverture d'une conversation, écrites pendant les
 /// temps morts d'après ce que la mémoire sait de la personne.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_welcome_suggestions(core: State<'_, Core>) -> crate::memory_gardener::PhrasesAccueil {
     crate::memory_gardener::lire_phrases(&core.data_dir)
 }

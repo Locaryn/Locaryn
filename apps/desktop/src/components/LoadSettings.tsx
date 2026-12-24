@@ -7,6 +7,8 @@
 
 import { useEffect, useState } from "react";
 import { type InferenceConfig, type KvCacheType, core } from "../lib/core";
+import { ChampNombre } from "./reglages/ChampNombre";
+import { GroupeReglages, LigneBascule, LigneReglage } from "./reglages/Reglage";
 
 /** Les modes de décodage spéculatif proposés, tels que le moteur les nomme. */
 const SPECULATIFS: { id: string; libelle: string }[] = [
@@ -49,51 +51,9 @@ function Nombre({
   onChange: (v: number) => void;
 }) {
   return (
-    <div className="lmc-ligne" title={aide}>
-      <label htmlFor={id} className="lmc-label">
-        {libelle}
-      </label>
-      <input
-        id={id}
-        type="number"
-        className="lmc-nombre"
-        value={Number.isFinite(valeur) ? valeur : 0}
-        min={min}
-        max={max}
-        step={pas}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, v)));
-        }}
-      />
-    </div>
-  );
-}
-
-function Bascule({
-  id,
-  libelle,
-  aide,
-  actif,
-  onChange,
-}: {
-  id: string;
-  libelle: string;
-  aide?: string;
-  actif: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <label htmlFor={id} className="lmc-ligne lmc-ligne-bascule" title={aide}>
-      <span className="lmc-label">{libelle}</span>
-      <input
-        id={id}
-        type="checkbox"
-        className="lmc-bascule"
-        checked={actif}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-    </label>
+    <LigneReglage nom={libelle} aide={aide} pour={id} compacte>
+      <ChampNombre id={id} valeur={valeur} min={min} max={max} pas={pas} onChange={onChange} />
+    </LigneReglage>
   );
 }
 
@@ -111,7 +71,7 @@ export function LoadSettings({ onReload, modelLoaded }: Props) {
   }, []);
 
   if (!cfg) {
-    return erreur ? <div className="lmc-error">{erreur}</div> : null;
+    return erreur ? <div className="locaryn-vp-error">{erreur}</div> : null;
   }
 
   const poser = (morceau: Partial<InferenceConfig>) => {
@@ -137,9 +97,7 @@ export function LoadSettings({ onReload, modelLoaded }: Props) {
   const speculatif = cfg.spec_type ?? "none";
 
   return (
-    <div className="lmc-chargement">
-      <div className="lmc-section-titre">Chargement du modèle</div>
-
+    <GroupeReglages titre="Chargement du modèle">
       <Nombre
         id="lmc-gpu"
         libelle="Couches sur la carte graphique"
@@ -197,13 +155,10 @@ export function LoadSettings({ onReload, modelLoaded }: Props) {
         onChange={(v) => poser({ ctx_checkpoints: v })}
       />
 
-      <div className="lmc-ligne">
-        <label htmlFor="lmc-kv" className="lmc-label">
-          Cache KV
-        </label>
+      <LigneReglage nom="Cache KV" pour="lmc-kv" compacte>
         <select
           id="lmc-kv"
-          className="lmc-choix"
+          className="locaryn-select"
           value={cfg.kv_cache_type}
           onChange={(e) => poser({ kv_cache_type: e.target.value as KvCacheType })}
         >
@@ -213,49 +168,46 @@ export function LoadSettings({ onReload, modelLoaded }: Props) {
             </option>
           ))}
         </select>
-      </div>
+      </LigneReglage>
 
-      <Bascule
-        id="lmc-fa"
-        libelle="Flash attention"
+      <LigneBascule
+        compacte
+        nom="Flash attention"
         aide="Moins de mémoire vidéo ; nécessaire pour un cache KV compressé."
         actif={cfg.flash_attention}
         onChange={(v) => poser({ flash_attention: v })}
       />
-      <Bascule
-        id="lmc-kvu"
-        libelle="Cache KV unifié"
+      <LigneBascule
+        compacte
+        nom="Cache KV unifié"
         aide="Un seul cache partagé entre les réponses simultanées."
         actif={cfg.kv_unified ?? false}
         onChange={(v) => poser({ kv_unified: v })}
       />
-      <Bascule
-        id="lmc-kvo"
-        libelle="Cache KV sur la carte graphique"
+      <LigneBascule
+        compacte
+        nom="Cache KV sur la carte graphique"
         actif={cfg.kv_offload ?? true}
         onChange={(v) => poser({ kv_offload: v })}
       />
-      <Bascule
-        id="lmc-mlock"
-        libelle="Garder le modèle en mémoire"
+      <LigneBascule
+        compacte
+        nom="Garder le modèle en mémoire"
         aide="Le système ne le déplace pas vers le disque."
         actif={cfg.keep_in_memory ?? false}
         onChange={(v) => poser({ keep_in_memory: v })}
       />
-      <Bascule
-        id="lmc-mmap"
-        libelle="Chargement par mmap"
+      <LigneBascule
+        compacte
+        nom="Chargement par mmap"
         actif={cfg.use_mmap}
         onChange={(v) => poser({ use_mmap: v })}
       />
 
-      <div className="lmc-ligne">
-        <label htmlFor="lmc-spec" className="lmc-label">
-          Décodage spéculatif
-        </label>
+      <LigneReglage nom="Décodage spéculatif" pour="lmc-spec" compacte>
         <select
           id="lmc-spec"
-          className="lmc-choix"
+          className="locaryn-select"
           value={speculatif}
           onChange={(e) => poser({ spec_type: e.target.value })}
         >
@@ -265,9 +217,9 @@ export function LoadSettings({ onReload, modelLoaded }: Props) {
             </option>
           ))}
         </select>
-      </div>
+      </LigneReglage>
       {speculatif !== "none" && (
-        <div className="lmc-sous-bloc">
+        <>
           <Nombre
             id="lmc-draft-max"
             libelle="Jetons proposés, au plus"
@@ -295,22 +247,24 @@ export function LoadSettings({ onReload, modelLoaded }: Props) {
             pas={0.05}
             onChange={(v) => poser({ spec_draft_p_min: v })}
           />
-        </div>
+        </>
       )}
 
-      {erreur && <div className="lmc-error">{erreur}</div>}
-      <button
-        type="button"
-        className="lmc-save-btn"
-        disabled={occupe || !modifie}
-        onClick={() => void appliquer()}
-      >
-        {occupe
-          ? "Rechargement…"
-          : modelLoaded
-            ? "Appliquer et recharger le modèle"
-            : "Enregistrer pour le prochain chargement"}
-      </button>
-    </div>
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+      <div className="lo-fin">
+        <button
+          type="button"
+          className="locaryn-btn-ghost"
+          disabled={occupe || !modifie}
+          onClick={() => void appliquer()}
+        >
+          {occupe
+            ? "Rechargement…"
+            : modelLoaded
+              ? "Appliquer et recharger le modèle"
+              : "Enregistrer pour le prochain chargement"}
+        </button>
+      </div>
+    </GroupeReglages>
   );
 }

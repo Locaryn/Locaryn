@@ -1101,6 +1101,7 @@ mod api_tests {
                 ..Default::default()
             }],
             format: locaryn_cloud_providers::catalog::FORMAT_CATALOGUE,
+            ..Default::default()
         }
         .save(&data_dir, "passerelle")
         .expect("catalogue");

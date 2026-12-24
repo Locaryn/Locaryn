@@ -9,13 +9,28 @@
 
 import { useEffect, useState } from "react";
 import { CAUTION_LABELS, type CautionLevel, type CautionReserves, core } from "../lib/core";
+import { echecJournalise } from "../lib/messages";
+import { ChoixReglage, LigneReglage } from "./reglages/Reglage";
 
 /** « 1 Go », « 0,5 Go » : une décimale au plus. */
 function go(n: number): string {
   return `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go`;
 }
 
-const ORDER: CautionLevel[] = ["prudent", "equilibre", "risque"];
+const NIVEAUX = (["prudent", "equilibre", "risque"] as const).map((value) => ({
+  value,
+  label: CAUTION_LABELS[value].label,
+  titre: CAUTION_LABELS[value].hint,
+}));
+
+/** Ce que le niveau garde de libre, mesuré sur cette machine. */
+function reserveDe(level: CautionLevel, reserves: CautionReserves | null): string {
+  const r = reserves?.levels.find((l) => l.level === level);
+  if (!r || !reserves) return CAUTION_LABELS[level].hint;
+  return reserves.total_vram_gb > 0 && !reserves.unified_memory
+    ? `Garde libres ${go(r.vram_gb)} de mémoire vidéo et ${go(r.ram_gb)} de mémoire vive.`
+    : `Garde libres ${go(r.ram_gb)} de mémoire.`;
+}
 
 export function CautionSettings() {
   const [level, setLevel] = useState<CautionLevel | null>(null);
@@ -27,9 +42,7 @@ export function CautionSettings() {
     core
       .cautionReserves()
       .then(setReserves)
-      .catch(() => {
-        // Sans mesure de la machine, les niveaux restent décrits en mots.
-      });
+      .catch(echecJournalise("CautionSettings : cautionReserves"));
     void (async () => {
       try {
         setLevel(await core.cautionLevel());
@@ -55,58 +68,27 @@ export function CautionSettings() {
   }
 
   return (
-    <div className="locaryn-field">
-      {/* Un groupe de boutons n'est pas un champ : `label` ne désignerait rien.
-          `fieldset` + `legend` est la forme que les lecteurs d'écran annoncent
-          avant d'égrener les options — obtenir le même effet avec un `div` et
-          `role="group"` marcherait, mais réinventerait un élément qui existe. */}
-      <fieldset className="locaryn-caution-fieldset">
-        <legend className="locaryn-field-label">Prudence au chargement d'un modèle</legend>
-        <p className="locaryn-field-hint">
-          Au moment du chargement, Locaryn regarde la VRAM libre à cet instant — pas la VRAM totale
-          de la carte — et la réserve se calcule sur elle : elle grandit avec la mémoire libre, mais
-          de moins en moins vite. Le modèle doit y tenir en laissant libre cette réserve ; sinon il
-          n'est pas chargé, à tous les niveaux, et une fenêtre explique pourquoi (un jeu ouvert, par
-          exemple). Le contexte s'ajuste ensuite à la VRAM qui reste.
-        </p>
-
-        <div className="locaryn-caution-choices">
-          {ORDER.map((id) => (
-            <button
-              key={id}
-              type="button"
-              className={`locaryn-caution-choice${level === id ? " locaryn-active" : ""}`}
-              onClick={() => void choose(id)}
-              disabled={saving || level === null}
-              aria-pressed={level === id}
-            >
-              <span className="locaryn-caution-name">{CAUTION_LABELS[id].label}</span>
-              <span className="locaryn-caution-desc">{CAUTION_LABELS[id].hint}</span>
-              {(() => {
-                const r = reserves?.levels.find((l) => l.level === id);
-                if (!r || !reserves) return null;
-                return (
-                  <span className="locaryn-caution-reserve">
-                    {reserves.total_vram_gb > 0 && !reserves.unified_memory
-                      ? `Garde ${go(r.vram_gb)} des ${go(reserves.free_vram_gb)} de VRAM libres pendant la génération, et ${go(r.ram_gb)} des ${go(reserves.free_ram_gb)} de RAM libres pour le système et vos applications`
-                      : `Garde ${go(r.ram_gb)} des ${go(reserves.free_ram_gb)} de mémoire libres pour le système et vos applications`}
-                  </span>
-                );
-              })()}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-
+    <>
+      <LigneReglage
+        nom="Prudence au chargement"
+        aide={level ? reserveDe(level, reserves) : "…"}
+        plus="Au moment du chargement, Locaryn regarde la mémoire vidéo libre à cet instant, pas celle de la carte entière. Le modèle doit y tenir en laissant cette réserve ; sinon il n'est pas chargé, et une fenêtre explique pourquoi. Le contexte s'ajuste ensuite à la mémoire qui reste."
+      >
+        <ChoixReglage
+          label="Prudence au chargement"
+          valeur={level}
+          options={NIVEAUX}
+          disabled={saving || level === null}
+          onChange={(n) => void choose(n)}
+        />
+      </LigneReglage>
       {level === "risque" && (
-        <p className="locaryn-caution-warning">
-          En mode risqué, si une autre application réclame de la VRAM pendant que le modèle tourne,
-          Windows déplace une partie du modèle en mémoire système : les réponses ralentissent
-          fortement.
+        <p className="lo-alerte">
+          Si une autre application réclame de la mémoire vidéo pendant que le modèle tourne, Windows
+          en déplace une partie en mémoire système : les réponses ralentissent fortement.
         </p>
       )}
-
-      {error && <p className="locaryn-caution-warning">{error}</p>}
-    </div>
+      {error && <div className="locaryn-vp-error">{error}</div>}
+    </>
   );
 }

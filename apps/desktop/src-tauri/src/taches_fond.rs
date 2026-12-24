@@ -228,12 +228,18 @@ pub async fn cible_ponctuelle(core: &Core, provider: &str, model: &str) -> Resul
 async fn fournisseur_autorise(core: &Core, tache: Tache) -> Option<Cible> {
     for (fournisseur, reglages) in lire(&core.data_dir) {
         let a = reglages.pour(tache);
-        let Some(modele) = a.modele.as_deref().filter(|m| a.actif && !m.trim().is_empty()) else {
+        let Some(modele) = a
+            .modele
+            .as_deref()
+            .filter(|m| a.actif && !m.trim().is_empty())
+        else {
             continue;
         };
         match cible_ponctuelle(core, &fournisseur, modele).await {
             Ok(c) => return Some(c),
-            Err(e) => tracing::info!(%fournisseur, raison = %e, "fournisseur autorisé inutilisable"),
+            Err(e) => {
+                tracing::info!(%fournisseur, raison = %e, "fournisseur autorisé inutilisable")
+            }
         }
     }
     None
@@ -249,7 +255,7 @@ pub async fn cible_ou_autorise(core: &Core, tache: Tache) -> Option<Cible> {
 }
 
 /// Les autorisations d'un fournisseur, pour son dossier.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn taches_distantes(core: State<'_, Core>, provider_id: String) -> Reglages {
     lire(&core.data_dir)
         .remove(&provider_id)
@@ -257,12 +263,16 @@ pub fn taches_distantes(core: State<'_, Core>, provider_id: String) -> Reglages 
 }
 
 /// Enregistrer les autorisations d'un fournisseur.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn taches_distantes_ecrire(
     core: State<'_, Core>,
     provider_id: String,
     reglages: Reglages,
 ) -> Result<(), String> {
+    // Relire puis réécrire le fichier entier : deux enregistrements en même
+    // temps perdraient l'un des deux.
+    static ECRITURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _garde = ECRITURE.lock().unwrap_or_else(|e| e.into_inner());
     let mut carte = lire(&core.data_dir);
     if reglages == Reglages::default() {
         carte.remove(&provider_id);

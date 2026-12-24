@@ -1,65 +1,27 @@
-import { useState } from "react";
+// @locaryn/ui-chat — les pièces d'une conversation, partagées par le bureau et
+// le navigateur : l'attente, la réflexion, les outils, la question du modèle,
+// les images. Leurs feuilles sont dans packages-ui/tokens (conversation.css,
+// question.css) ; leur logique pure, dans @locaryn/ui-core.
 
-export type ChatMessage = {
-  role: "user" | "assistant" | "tool" | "system";
-  text: string;
-};
-
-export function ChatPanel({
-  messages,
-  onSend,
-}: {
-  messages: ChatMessage[];
-  onSend: (text: string) => void;
-}) {
-  const [input, setInput] = useState("");
-  return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <div style={{ flex: 1, overflow: "auto", padding: 16 }}>
-        {messages.map((m, i) => (
-          <div
-            // biome-ignore lint/suspicious/noArrayIndexKey: fil de démonstration en ajout seul ; ce composant d'exemple n'a pas de modèle de message identifié.
-            key={i}
-            style={{
-              maxWidth: "80%",
-              margin: "6px 0",
-              padding: "10px 12px",
-              borderRadius: 10,
-              alignSelf: m.role === "user" ? "flex-end" : "flex-start",
-              background: m.role === "user" ? "#388bfd" : "#161b22",
-              color: m.role === "user" ? "#fff" : "#e6edf3",
-            }}
-          >
-            {m.text}
-          </div>
-        ))}
-      </div>
-      <div style={{ display: "flex", gap: 8, padding: 12 }}>
-        <textarea
-          style={{ flex: 1, height: 60 }}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              if (input.trim()) {
-                onSend(input);
-                setInput("");
-              }
-            }
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => {
-            if (!input.trim()) return;
-            onSend(input);
-            setInput("");
-          }}
-        >
-          Send
-        </button>
-      </div>
-    </div>
-  );
-}
+export { Attente, AttenteReponse, SqueletteDuFil, type PhaseAttente } from "./Attente";
+export { AttentionStrip, type AttentionChoice, type AttentionItem } from "./AttentionStrip";
+export { BoutonArret, BoutonEnvoi } from "./BoutonEnvoi";
+export { ContextDetails, type ContextPart, type ContextUsage } from "./ContextDetails";
+export {
+  CommandesOuvertes,
+  type AccesCommandes,
+  type EtatCommandeOuverte,
+} from "./CommandeOuverte";
+export { commandesSuivies } from "./commandesSuivies";
+export { copierImage } from "./copierImage";
+export {
+  ImagesDuMessage,
+  SuiviDeForge,
+  type ImageOuverte,
+  type MediaForge,
+} from "./ImagesDuMessage";
+export { MenuDeLigne, type ChoixDeLigne } from "./MenuDeLigne";
+export { ReasoningBlock } from "./ReasoningBlock";
+export { ToolCard } from "./ToolCard";
+export { ToolRun, type ToolEntry } from "./ToolRun";
+export { Visionneuse, type ActionImage } from "./Visionneuse";

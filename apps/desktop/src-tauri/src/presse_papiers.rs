@@ -6,7 +6,7 @@
 //! site : elle passe par le système, comme n'importe quel logiciel.
 
 /// Le texte du presse-papiers (vide s'il n'en contient pas).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn lire_presse_papiers() -> Result<String, String> {
     let mut pp = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     match pp.get_text() {
@@ -17,7 +17,7 @@ pub fn lire_presse_papiers() -> Result<String, String> {
 }
 
 /// Remplacer le contenu du presse-papiers par `texte`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ecrire_presse_papiers(texte: String) -> Result<(), String> {
     arboard::Clipboard::new()
         .and_then(|mut pp| pp.set_text(texte))
@@ -27,7 +27,7 @@ pub fn ecrire_presse_papiers(texte: String) -> Result<(), String> {
 /// Copier un message entier : du HTML (texte et images intégrées, collé tel
 /// quel dans un document, un mail, une messagerie) et sa version texte pour
 /// les applications qui ne lisent que du texte.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn ecrire_presse_papiers_riche(html: String, texte: String) -> Result<(), String> {
     arboard::Clipboard::new()
         .and_then(|mut pp| pp.set_html(html, Some(texte)))

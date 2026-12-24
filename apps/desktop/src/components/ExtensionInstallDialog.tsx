@@ -1,21 +1,20 @@
-import { Icon } from "@locaryn/ui-core";
-import { useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import {
   type CatalogEntry,
   type CatalogSource,
-  ECOSYSTEM_LABELS,
-  type ExtensionEcosystem,
   type ExtensionPermission,
   type ExtensionSourcePreview,
   type InstalledExtension,
-  PERMISSION_LABELS,
   core,
   isTauri,
 } from "../lib/core";
 import { pickAnyFile, pickFolder } from "../lib/dialog";
-import { useI18n } from "../lib/i18n";
+import { echecVisible } from "../lib/messages";
 import { lirePressePapiers } from "../lib/pressePapiers";
 import { ExtensionPermissionsModal } from "./ExtensionPermissionsModal";
+import { ModalShell } from "./ModalShell";
+import { ApercuSource } from "./extensions/ApercuSource";
+import { Precision } from "./reglages/Reglage";
 
 type Props = {
   /** "extension" = dépôt / dossier / ZIP ; "marketplace" = dépôt marketplace.json. */
@@ -48,7 +47,6 @@ export function ExtensionInstallDialog({
   onMarketplaceAdded,
 }: Props) {
   const [spec, setSpec] = useState(initialSource ?? "");
-  const { lang } = useI18n();
   // Erreur affichée À L'INTÉRIEUR de la fenêtre : un `setError` du panneau
   // parent passerait sous le fond de la modale, donc invisible.
   const [dialogError, setDialogError] = useState<string | null>(null);
@@ -125,18 +123,8 @@ export function ExtensionInstallDialog({
     return () => clearTimeout(t);
   }, [spec, kind]);
 
-  // Échap ferme la fenêtre de permissions d'abord, sinon la fenêtre entière.
-  useEffect(() => {
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key !== "Escape") return;
-      if (pending) setPending(null);
-      else onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [pending, onClose]);
-
-  async function submit() {
+  async function submit(e: FormEvent) {
+    e.preventDefault();
     const s = spec.trim();
     if (!s) return;
     setBusy(true);
@@ -164,275 +152,127 @@ export function ExtensionInstallDialog({
     }
   }
 
+  function poser(source: string) {
+    setSpec(source);
+    setDialogError(null);
+    inputRef.current?.focus();
+  }
+
+  async function coller() {
+    if (!isTauri && !navigator.clipboard?.readText) {
+      setDialogError("Presse-papiers inaccessible : collez le lien à la main (Ctrl+V).");
+      return;
+    }
+    try {
+      const texte = (await lirePressePapiers()).trim();
+      if (texte) poser(texte);
+    } catch (e) {
+      console.warn("[Extensions] presse-papiers illisible :", e);
+      setDialogError("Presse-papiers illisible : collez le lien à la main (Ctrl+V).");
+    }
+  }
+
+  async function choisir(chemin: Promise<string | null>) {
+    const p = await chemin;
+    if (p) poser(p);
+  }
+
+  const catalogue = kind === "marketplace";
+  const titre = catalogue ? "Ajouter une source" : "Installer une extension";
   return (
     <>
-      <div className="locaryn-settings-backdrop">
-        {/* A real button, so dismissing by clicking away is reachable from
-            the keyboard and from a screen reader instead of being an
-            onClick nailed to a div. */}
-        <button
-          type="button"
-          className="locaryn-backdrop-dismiss"
-          aria-label="Fermer"
-          onClick={onClose}
-        />
-        <dialog
-          open
-          className="locaryn-card locaryn-modal-card"
-          aria-modal="true"
-          aria-label="Installer une extension"
-          style={{
-            width: 520,
-            margin: "100px auto",
-            padding: 20,
-            position: "relative",
-            zIndex: 10,
-          }}
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-        >
-          <h3 style={{ marginBottom: 4 }}>
-            {kind === "marketplace"
-              ? "Ajouter une marketplace"
-              : "Installer une extension (dépôt, dossier ou ZIP)"}
-          </h3>
-          <p className="locaryn-field-hint" style={{ marginBottom: 14 }}>
-            {kind === "marketplace" ? (
-              <>
-                Dépôt GitHub contenant <code>.claude-plugin/marketplace.json</code>.
-              </>
-            ) : (
-              <>
-                Accepte <code>owner/repo</code>, une URL GitHub (y compris{" "}
-                <code>/tree/branche/sous-dossier</code>), <code>github:owner/repo@tag</code>, un
-                dossier local ou une archive <code>.zip</code>. Le format est détecté
-                automatiquement : plugin Locaryn, plugin Claude Code, extension Gemini CLI, paquet
-                OpenCode ou <code>.mcp.json</code> seul.
-              </>
-            )}
-          </p>
-          {dialogError && (
-            <p className="locaryn-field-hint" style={{ color: "var(--danger)", marginBottom: 10 }}>
-              {dialogError}
-            </p>
-          )}
-          <div className="locaryn-field">
+      <ModalShell label={titre} onClose={onClose} style={{ width: 560 }}>
+        <h3 className="lo-groupe-titre">{titre}</h3>
+        {dialogError && <div className="locaryn-vp-error">{dialogError}</div>}
+        <form className="lo-formulaire" onSubmit={(e) => void submit(e)}>
+          <label className="lo-large">
+            {catalogue ? "Dépôt GitHub" : "Dépôt, dossier ou archive"}
             <input
               className="locaryn-input"
               ref={inputRef}
-              placeholder={
-                kind === "marketplace"
-                  ? "anthropics/claude-code"
-                  : "owner/repo  ·  https://github.com/…  ·  ./mon-plugin"
-              }
+              placeholder={catalogue ? "anthropics/claude-code" : "owner/repo"}
               value={spec}
               onChange={(ev) => {
                 setSpec(ev.target.value);
                 setDialogError(null);
               }}
-              onKeyDown={(ev) => {
-                if (ev.key === "Enter") submit();
-              }}
             />
-            {kind === "extension" && (
-              <>
-                <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    style={{ fontSize: 12 }}
-                    onClick={async () => {
-                      if (!isTauri && !navigator.clipboard?.readText) {
-                        setDialogError(
-                          "Presse-papiers inaccessible — collez le lien à la main (Ctrl+V).",
-                        );
-                        return;
-                      }
-                      try {
-                        const text = await lirePressePapiers();
-                        if (text.trim()) {
-                          setSpec(text.trim());
-                          setDialogError(null);
-                          inputRef.current?.focus();
-                        }
-                      } catch {
-                        setDialogError(
-                          "Presse-papiers illisible (permission refusée) — collez le lien à la main (Ctrl+V).",
-                        );
-                      }
-                    }}
-                  >
-                    Coller
-                  </button>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    style={{ fontSize: 12 }}
-                    onClick={async () => {
-                      const p = await pickFolder();
-                      if (p) {
-                        setSpec(p);
-                        inputRef.current?.focus();
-                      }
-                    }}
-                  >
-                    Choisir un dossier…
-                  </button>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    style={{ fontSize: 12 }}
-                    onClick={async () => {
-                      const p = await pickAnyFile("Archive ZIP", ["zip"]);
-                      if (p) {
-                        setSpec(p);
-                        inputRef.current?.focus();
-                      }
-                    }}
-                  >
-                    Choisir une archive ZIP…
-                  </button>
-                </div>
-                {suggestions.length > 0 && (
-                  <div style={{ marginTop: 12 }}>
-                    <p className="locaryn-field-hint" style={{ marginBottom: 6 }}>
-                      Morphs du catalogue :
-                    </p>
-                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                      {suggestions.map((entry) => (
-                        <button
-                          key={entry.id}
-                          type="button"
-                          className="locaryn-chip"
-                          style={{ fontSize: 11, padding: "2px 8px" }}
-                          title={
-                            lang === "en"
-                              ? (entry.descriptionEn ?? entry.description ?? undefined)
-                              : (entry.description ?? undefined)
-                          }
-                          onClick={() => {
-                            setSpec(entry.install_source);
-                            inputRef.current?.focus();
-                          }}
-                        >
-                          <Icon name="extensions" size={12} />{" "}
-                          <span data-no-translate>{entry.display_name}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-          {(preview || previewing || previewError) && kind === "extension" && (
-            <div className="locaryn-card" style={{ marginTop: 12, padding: "10px 12px" }}>
-              {previewing && !preview ? (
-                <p className="locaryn-field-hint" style={{ margin: 0 }}>
-                  Analyse de la source…
-                </p>
-              ) : preview ? (
-                <>
-                  <div
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      gap: 8,
-                    }}
-                  >
-                    <strong style={{ fontSize: 13 }} data-no-translate>
-                      {preview.name}
-                    </strong>
-                    <span className="locaryn-tag">
-                      {ECOSYSTEM_LABELS[preview.ecosystem as ExtensionEcosystem] ??
-                        preview.ecosystem}
-                    </span>
-                  </div>
-                  {preview.version && (
-                    <p className="locaryn-field-hint" style={{ margin: "2px 0 0" }}>
-                      v{preview.version}
-                    </p>
-                  )}
-                  {(lang === "en"
-                    ? (preview.descriptionEn ?? preview.description)
-                    : preview.description) && (
-                    <p className="locaryn-box-desc" style={{ marginTop: 6 }}>
-                      {lang === "en"
-                        ? (preview.descriptionEn ?? preview.description)
-                        : preview.description}
-                    </p>
-                  )}
-                  <p className="locaryn-field-hint" style={{ marginTop: 6 }}>
-                    Manifeste : <code>{preview.manifest_file}</code>
-                    {preview.author ? ` · ${preview.author}` : ""}
-                  </p>
-                  {preview.requested_permissions.length > 0 && (
-                    <p className="locaryn-field-hint" style={{ marginTop: 6 }}>
-                      Permissions demandées :{" "}
-                      {preview.requested_permissions
-                        .map((p) => PERMISSION_LABELS[p as ExtensionPermission] ?? p)
-                        .join(", ")}
-                    </p>
-                  )}
-                  {preview.mcp_servers.length > 0 && (
-                    <div style={{ marginTop: 6 }}>
-                      <p className="locaryn-field-hint" style={{ margin: "0 0 4px" }}>
-                        Connecteurs MCP déclarés ({preview.mcp_servers.length}) :
-                      </p>
-                      {preview.mcp_servers.map((s) => (
-                        <div
-                          key={s.name}
-                          style={{
-                            display: "flex",
-                            alignItems: "baseline",
-                            gap: 6,
-                            fontSize: 12,
-                            marginBottom: 2,
-                          }}
-                        >
-                          <code style={{ fontSize: 12, flexShrink: 0 }}>{s.name}</code>
-                          {s.command ? (
-                            <span className="locaryn-field-hint" style={{ wordBreak: "break-all" }}>
-                              — {s.command}
-                            </span>
-                          ) : s.url ? (
-                            <span className="locaryn-field-hint" style={{ wordBreak: "break-all" }}>
-                              — {s.url}
-                            </span>
-                          ) : null}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
-              ) : previewError ? (
-                <p className="locaryn-field-hint" style={{ margin: 0, color: "var(--text-faint)" }}>
-                  Aperçu indisponible pour cette source : {previewError}
-                </p>
-              ) : null}
-            </div>
+          </label>
+          {!catalogue && (
+            <>
+              <button type="button" className="locaryn-btn-ghost" onClick={() => void coller()}>
+                Coller
+              </button>
+              <button
+                type="button"
+                className="locaryn-btn-ghost"
+                onClick={() => void choisir(pickFolder())}
+              >
+                Dossier
+              </button>
+              <button
+                type="button"
+                className="locaryn-btn-ghost"
+                onClick={() => void choisir(pickAnyFile("Archive ZIP", ["zip"]))}
+              >
+                Archive ZIP
+              </button>
+              {suggestions.length > 0 && (
+                <select
+                  className="locaryn-select"
+                  aria-label="Prendre dans le catalogue"
+                  value=""
+                  onChange={(e) => poser(e.target.value)}
+                >
+                  <option value="">Catalogue</option>
+                  {suggestions.map((s) => (
+                    <option key={s.id} value={s.install_source}>
+                      {s.display_name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <div className="lo-large">
+                <Precision titre="Formats acceptés">
+                  <code>owner/repo</code>, une adresse GitHub, <code>github:owner/repo@tag</code>,
+                  un dossier ou un <code>.zip</code>. Plugins Locaryn et Claude Code, extensions
+                  Gemini CLI, paquets OpenCode et <code>.mcp.json</code> sont reconnus seuls.
+                </Precision>
+              </div>
+            </>
           )}
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
+          {previewing && !preview && (
+            <p className="lo-regle-aide" role="status">
+              Lecture de la source…
+            </p>
+          )}
+          {preview && <ApercuSource apercu={preview} />}
+          {previewError && (
+            <p className="lo-regle-aide">{`Aperçu indisponible : ${previewError}`}</p>
+          )}
+          <div className="lo-large lo-fin">
             <button type="button" className="locaryn-btn-ghost" onClick={onClose}>
               Annuler
             </button>
-            <button
-              type="button"
-              className="locaryn-btn-primary"
-              disabled={busy || !spec.trim()}
-              onClick={submit}
-            >
-              {busy ? "…" : kind === "marketplace" ? "Ajouter" : "Installer"}
+            <button type="submit" className="locaryn-btn-primary" disabled={busy || !spec.trim()}>
+              {busy ? "En cours…" : catalogue ? "Ajouter" : "Installer"}
             </button>
           </div>
-        </dialog>
-      </div>
+        </form>
+      </ModalShell>
 
       {pending && (
         <ExtensionPermissionsModal
           extension={pending}
           initialGrants={pendingGrants}
+          onFermer={() => {
+            // Rien n'est accordé, mais le paquet est posé : la liste doit le
+            // montrer, sinon il restait installé sans que rien ne le dise.
+            setPending(null);
+            void Promise.resolve(onExtensionInstalled?.(pending, false))
+              .catch(echecVisible("Actualisation des extensions"))
+              .finally(onClose);
+          }}
           onDone={async (ext, enable) => {
             // Attendre le callback AVANT de fermer : un échec (ex. panneau
             // parent injoignable) garde la modale ouverte, erreur visible.

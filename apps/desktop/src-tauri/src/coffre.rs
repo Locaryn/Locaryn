@@ -4,17 +4,17 @@
 
 use locaryn_agent_runtime::coffre::{self, SecretInfo};
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn secrets_lister() -> Vec<SecretInfo> {
     coffre::lister()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn secret_definir(nom: String, libelle: String, valeur: String) -> Result<(), String> {
     coffre::definir(nom.trim(), &valeur, &libelle)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn secret_effacer(nom: String) -> Result<(), String> {
     coffre::effacer(&nom)
 }

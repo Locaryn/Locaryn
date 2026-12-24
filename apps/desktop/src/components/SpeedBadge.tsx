@@ -1,4 +1,5 @@
 import type { ModelMetric } from "../lib/core";
+import { langueDesDates } from "../lib/dates";
 import { useI18n } from "../lib/i18n";
 import { plainSpeedWord } from "../lib/plainLanguage";
 import { useSimpleUi } from "../lib/profile";
@@ -26,7 +27,7 @@ export function SpeedBadge({ metric }: { metric: ModelMetric | undefined }) {
   const measured = new Date(metric.last_measured_at);
   const when = Number.isNaN(measured.getTime())
     ? ""
-    : ` · dernière mesure le ${measured.toLocaleDateString("fr-FR")}`;
+    : ` · dernière mesure le ${measured.toLocaleDateString(langueDesDates())}`;
 
   return (
     <span

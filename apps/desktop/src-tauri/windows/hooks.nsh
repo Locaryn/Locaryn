@@ -75,8 +75,150 @@
   Pop $0
 !macroend
 
+; ---------------------------------------------------------------------------
+; Désinstallation : quoi garder, quoi effacer
+;
+; Le désinstalleur de Tauri n'offrait qu'une case, « Supprimer les données de
+; l'application », et elle ne vidait que le cache d'affichage : réglages,
+; conversations et modèles restaient sans un mot. Cette page la remplace.
+; Rien n'est coché d'avance : désinstaller garde tout par défaut.
+;
+; Les tailles et l'effacement viennent de locaryn.exe (apps/cli/src/
+; donnees.rs), qui connaît les dossiers choisis par la personne.
+; ---------------------------------------------------------------------------
+!include LogicLib.nsh
+!include nsDialogs.nsh
+!include WinMessages.nsh
+
+Var LocEffReglages
+Var LocEffModeles
+Var LocEffMoteurs
+Var LocEffCreations
+Var LocCaseReglages
+Var LocCaseModeles
+Var LocCaseMoteurs
+Var LocCaseCreations
+Var LocListe
+Var LocHaut
+
+; Ajoute une case si la catégorie existe sur le disque.
+!macro LOCARYN_CASE CLE VARIABLE_CASE VARIABLE_ETAT TITRE_FR TITRE_EN
+  StrCpy ${VARIABLE_CASE} 0
+  ReadINIStr $R0 "$PLUGINSDIR\donnees.ini" "${CLE}" "present"
+  ${If} $R0 == "1"
+    ReadINIStr $R1 "$PLUGINSDIR\donnees.ini" "${CLE}" "taille"
+    ${If} $LANGUAGE == 1036
+      StrCpy $R2 "${TITRE_FR} ($R1)"
+    ${Else}
+      StrCpy $R2 "${TITRE_EN} ($R1)"
+    ${EndIf}
+    ${NSD_CreateCheckbox} 0 $LocHautu 100% 12u $R2
+    Pop ${VARIABLE_CASE}
+    ${If} ${VARIABLE_ETAT} == 1
+      ${NSD_Check} ${VARIABLE_CASE}
+    ${EndIf}
+    IntOp $LocHaut $LocHaut + 16
+  ${EndIf}
+!macroend
+
+!macro LOCARYN_LIRE_CASE VARIABLE_CASE VARIABLE_ETAT CLE
+  StrCpy ${VARIABLE_ETAT} 0
+  ${If} ${VARIABLE_CASE} <> 0
+    ${NSD_GetState} ${VARIABLE_CASE} $R0
+    ${If} $R0 == ${BST_CHECKED}
+      StrCpy ${VARIABLE_ETAT} 1
+      StrCpy $LocListe "$LocListe,${CLE}"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+UninstPage custom un.LocarynChoix un.LocarynChoixFait
+
+Function un.LocarynChoix
+  ; Mise à jour ou désinstallation sans question : on ne demande rien, donc on
+  ; n'efface rien.
+  ${If} ${Silent}
+    Abort
+  ${EndIf}
+  ${un.GetParameters} $R0
+  ClearErrors
+  ${un.GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    Abort
+  ${EndIf}
+  ClearErrors
+  ${un.GetOptions} $R0 "/P" $R1
+  ${IfNot} ${Errors}
+    Abort
+  ${EndIf}
+
+  InitPluginsDir
+  ${IfNot} ${FileExists} "$PLUGINSDIR\donnees.ini"
+    nsExec::Exec '"$INSTDIR\locaryn.exe" __donnees-inventaire "$PLUGINSDIR\donnees.ini"'
+    Pop $R0
+  ${EndIf}
+
+  nsDialogs::Create 1018
+  Pop $R0
+  ${If} $R0 == error
+    Abort
+  ${EndIf}
+  ; MUI2 est inclus par le modèle avant ces crochets.
+  ${If} $LANGUAGE == 1036
+    !insertmacro MUI_HEADER_TEXT "Désinstaller Locaryn" "Choisissez ce que vous gardez."
+    ${NSD_CreateLabel} 0 0 100% 26u "Locaryn va être désinstallé. Vos données sont gardées, sauf ce que vous cochez ici. L'effacement est définitif."
+  ${Else}
+    !insertmacro MUI_HEADER_TEXT "Uninstall Locaryn" "Choose what you keep."
+    ${NSD_CreateLabel} 0 0 100% 26u "Locaryn will be uninstalled. Your data is kept, except what you tick here. Erasing is permanent."
+  ${EndIf}
+  Pop $R0
+  StrCpy $LocHaut 32
+  !insertmacro LOCARYN_CASE "reglages" $LocCaseReglages $LocEffReglages "Réglages, conversations, comptes et morphs" "Settings, conversations, accounts and morphs"
+  !insertmacro LOCARYN_CASE "modeles" $LocCaseModeles $LocEffModeles "Modèles téléchargés" "Downloaded models"
+  !insertmacro LOCARYN_CASE "moteurs" $LocCaseMoteurs $LocEffMoteurs "Moteurs, passerelles et outils" "Engines, gateways and tools"
+  !insertmacro LOCARYN_CASE "creations" $LocCaseCreations $LocEffCreations "Images, voix et pièces jointes" "Images, voices and attachments"
+  ; Cette page tient lieu de confirmation : son bouton désinstalle.
+  GetDlgItem $R0 $HWNDPARENT 1
+  ${If} $LANGUAGE == 1036
+    SendMessage $R0 ${WM_SETTEXT} 0 "STR:Désinstaller"
+  ${Else}
+    SendMessage $R0 ${WM_SETTEXT} 0 "STR:Uninstall"
+  ${EndIf}
+  nsDialogs::Show
+FunctionEnd
+
+Function un.LocarynChoixFait
+  StrCpy $LocListe ""
+  !insertmacro LOCARYN_LIRE_CASE $LocCaseReglages $LocEffReglages "reglages"
+  !insertmacro LOCARYN_LIRE_CASE $LocCaseModeles $LocEffModeles "modeles"
+  !insertmacro LOCARYN_LIRE_CASE $LocCaseMoteurs $LocEffMoteurs "moteurs"
+  !insertmacro LOCARYN_LIRE_CASE $LocCaseCreations $LocEffCreations "creations"
+  ; Sauter la page de confirmation d'origine : sa case « Supprimer les données
+  ; de l'application » ferait doublon avec celles d'ici.
+  SendMessage $HWNDPARENT 0x408 2 0
+  Abort
+FunctionEnd
+
 !macro NSIS_HOOK_PREUNINSTALL
   !insertmacro LOCARYN_ARRETER_COMPAGNONS
+  ${If} $UpdateMode <> 1
+    ; La case du modèle Tauri et le drapeau /DELETEAPPDATA veulent dire la
+    ; même chose que notre première case : ils s'accordent dans les deux sens.
+    ${If} $LocEffReglages == 1
+      StrCpy $DeleteAppDataCheckboxState 1
+    ${ElseIf} $DeleteAppDataCheckboxState = 1
+      StrCpy $LocListe "$LocListe,reglages"
+    ${EndIf}
+    ${If} $LocListe != ""
+      DetailPrint "Effacement des donnees choisies"
+      nsExec::ExecToLog '"$INSTDIR\locaryn.exe" __donnees-effacer "$LocListe"'
+      Pop $0
+      ${If} $0 != 0
+      ${AndIfNot} ${Silent}
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Certains fichiers n'ont pas pu être effacés. La liste est dans :$\r$\n$TEMP\locaryn-effacement.log"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
   DetailPrint "Retrait de la commande locaryn du PATH de l'utilisateur"
   nsExec::Exec '"$INSTDIR\locaryn.exe" __path-remove'
   Pop $0

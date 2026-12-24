@@ -1,9 +1,11 @@
 import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { type MemoryEntry, type MemoryGroup, core } from "../lib/core";
+import { dateBreve } from "../lib/dates";
+import { confirmer } from "../lib/dialog";
 import { taskCenter } from "../lib/taskCenter";
-import "../styles/memoire.css";
 import { MemorySortPanel } from "./MemorySortPanel";
+import { ChoixReglage, GroupeReglages, LigneLien, LigneReglage } from "./reglages/Reglage";
 
 /**
  * La mémoire est une liste de fiches, groupées, qui s'ouvrent sur leur
@@ -19,11 +21,11 @@ import { MemorySortPanel } from "./MemorySortPanel";
 
 const FORGET_MS = 320;
 
-const GROUPS: { id: MemoryGroup; label: string }[] = [
-  { id: "vous", label: "Vous" },
-  { id: "sujets", label: "Sujets" },
-  { id: "zones", label: "Zones" },
-  { id: "personnes", label: "Personnes" },
+const GROUPS: { value: MemoryGroup; label: string }[] = [
+  { value: "vous", label: "Vous" },
+  { value: "sujets", label: "Sujets" },
+  { value: "zones", label: "Zones" },
+  { value: "personnes", label: "Personnes" },
 ];
 
 function updatedOn(iso: string): string {
@@ -33,7 +35,7 @@ function updatedOn(iso: string): string {
   if (jours <= 0) return "aujourd'hui";
   if (jours === 1) return "hier";
   if (jours < 7) return `il y a ${jours} jours`;
-  return `mis à jour le ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`;
+  return dateBreve(iso);
 }
 
 export function MemorySettings() {
@@ -62,7 +64,7 @@ export function MemorySettings() {
 
   const grouped = useMemo(() => {
     const parGroupe = new Map<MemoryGroup, MemoryEntry[]>();
-    for (const g of GROUPS) parGroupe.set(g.id, []);
+    for (const g of GROUPS) parGroupe.set(g.value, []);
     for (const entry of entries) {
       (parGroupe.get(entry.group) ?? parGroupe.get("sujets"))?.push(entry);
     }
@@ -88,6 +90,7 @@ export function MemorySettings() {
   }, []);
 
   async function forgetAll() {
+    if (!(await confirmer("Oublier toutes les fiches de la mémoire ?"))) return;
     setBusy(true);
     try {
       const count = await core.forgetAllMemory();
@@ -132,34 +135,10 @@ export function MemorySettings() {
     }
   }
 
-  const total = entries.length;
-
-  return (
-    <div className="locaryn-memory-settings">
-      <div className="locaryn-memory-intro">
-        <div>
-          <span className="locaryn-account-eyebrow">MÉMOIRE DU COMPTE</span>
-          <h3>Ce que Locaryn retient de vous</h3>
-          <p>
-            Une fiche par sujet — vous, vos centres d'intérêt, vos projets, les personnes que vous
-            mentionnez. Cliquez une fiche pour voir ce qu'elle contient en entier.
-          </p>
-        </div>
-        <span className="locaryn-memory-count">
-          {total} fiche{total === 1 ? "" : "s"}
-        </span>
-      </div>
-
-      {error && <div className="locaryn-vp-error">{error}</div>}
-
-      {!ouverte && <MemorySortPanel onFinished={() => void load()} />}
-
-      {total === 0 ? (
-        <div className="locaryn-memory-empty">
-          <strong>La mémoire est vide.</strong>
-          <span>Locaryn ne conserve encore aucune fiche sur vous.</span>
-        </div>
-      ) : ouverte ? (
+  if (ouverte) {
+    return (
+      <>
+        {error && <div className="locaryn-vp-error">{error}</div>}
         <MemoryDetail
           entry={ouverte}
           onBack={() => setOpenId(null)}
@@ -168,88 +147,85 @@ export function MemorySettings() {
           onUpdated={(updated) =>
             setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
           }
-          onError={(message) => setError(message)}
+          onError={setError}
           busy={forgetting === ouverte.id}
         />
+      </>
+    );
+  }
+
+  return (
+    <>
+      {error && <div className="locaryn-vp-error">{error}</div>}
+      <MemorySortPanel onFinished={() => void load()} />
+      {entries.length === 0 ? (
+        <p className="lo-vide">Locaryn ne retient encore rien de vous.</p>
       ) : (
         <>
-          <div className="locaryn-memory-groups">
-            {GROUPS.map((g) => {
-              const rows = grouped.get(g.id) ?? [];
-              if (rows.length === 0) return null;
-              return (
-                <div key={g.id}>
-                  <h4 className="locaryn-memory-group-title">{g.label}</h4>
-                  <div className="locaryn-memory-group-rows">
-                    {rows.map((entry) => (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        className={`locaryn-memory-row${forgetting === entry.id ? " is-forgetting" : ""}`}
-                        onClick={() => setOpenId(entry.id)}
-                      >
-                        <span className="locaryn-memory-row-main">
-                          <span className="locaryn-memory-row-title">{entry.title}</span>
-                          <span className="locaryn-memory-row-summary">{entry.summary}</span>
-                        </span>
-                        <span className="locaryn-memory-row-date">
-                          {updatedOn(entry.updated_at)}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="locaryn-memory-actions">
-            <span>
-              Décrivez ce qu'il faut changer dans le champ ci-dessous, ou ouvrez une fiche pour la
-              corriger directement.
-            </span>
-            <button
-              type="button"
-              className="locaryn-btn-ghost"
-              disabled={busy}
-              onClick={() => void forgetAll()}
-            >
-              Tout oublier
-            </button>
-          </div>
-        </>
-      )}
-
-      {total > 0 && !ouverte && (
-        <>
           <form
-            className="locaryn-memory-command"
+            className="lo-formulaire"
             onSubmit={(e) => {
               e.preventDefault();
               void runCommand();
             }}
           >
             <input
-              type="text"
+              className="locaryn-input"
               value={instruction}
-              placeholder="Indiquez ce qu'il faut modifier ou supprimer…"
+              placeholder="Dites ce qu'il faut corriger ou oublier"
+              aria-label="Dites ce qu'il faut corriger ou oublier"
               onChange={(e) => setInstruction(e.target.value)}
               disabled={commandBusy}
             />
             <button
               type="submit"
-              className="locaryn-memory-command-submit"
+              className="locaryn-btn-ghost"
               disabled={commandBusy || !instruction.trim()}
-              aria-label="Envoyer"
             >
-              <Icon name={commandBusy ? "refresh" : "chevron"} size={15} />
+              {commandBusy ? "En cours…" : "Corriger"}
             </button>
           </form>
-          {commandFeedback && <p className="locaryn-memory-command-feedback">{commandFeedback}</p>}
+          {commandFeedback && <p className="lo-regle-aide">{commandFeedback}</p>}
+          <Fiches grouped={grouped} onOpen={setOpenId} />
+          <GroupeReglages>
+            <LigneReglage nom="Tout oublier" aide={`${entries.length} fiches en mémoire.`}>
+              <button
+                type="button"
+                className="locaryn-btn-ghost"
+                disabled={busy}
+                onClick={() => void forgetAll()}
+              >
+                Tout oublier
+              </button>
+            </LigneReglage>
+          </GroupeReglages>
         </>
       )}
-    </div>
+    </>
   );
+}
+
+function Fiches({
+  grouped,
+  onOpen,
+}: { grouped: Map<MemoryGroup, MemoryEntry[]>; onOpen: (id: string) => void }) {
+  return GROUPS.map((g) => {
+    const rows = grouped.get(g.value) ?? [];
+    if (rows.length === 0) return null;
+    return (
+      <GroupeReglages key={g.value} titre={g.label}>
+        {rows.map((entry) => (
+          <LigneLien
+            key={entry.id}
+            nom={entry.title}
+            aide={entry.summary}
+            valeur={updatedOn(entry.updated_at)}
+            onClick={() => onOpen(entry.id)}
+          />
+        ))}
+      </GroupeReglages>
+    );
+  });
 }
 
 /** Ce qu'une modification de fiche envoie au cœur, et ce qu'elle rend. */
@@ -311,83 +287,74 @@ function MemoryDetail({
   }
 
   return (
-    <div className="locaryn-memory-detail">
-      <div className="locaryn-memory-detail-head">
-        <button type="button" className="locaryn-memory-detail-back" onClick={onBack}>
-          <Icon name="back" size={15} /> Mémoire
-        </button>
+    <>
+      <LigneReglage
+        nom={
+          <button type="button" className="lo-retour" onClick={onBack}>
+            <Icon name="back" size={16} /> Toutes les fiches
+          </button>
+        }
+      >
         <button type="button" className="locaryn-btn-ghost" disabled={busy} onClick={onForget}>
-          Supprimer
+          Oublier cette fiche
         </button>
-      </div>
-
-      <input
-        className="locaryn-memory-edit-title"
-        aria-label="Titre de la fiche"
-        value={titre}
-        disabled={enregistrement}
-        onChange={(e) => setTitre(e.target.value)}
-        onBlur={enregistrerTitre}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") e.currentTarget.blur();
-          if (e.key === "Escape") setTitre(entry.title);
-        }}
-      />
-
-      <div className="locaryn-memory-detail-section">
-        <p className="locaryn-memory-detail-label">Groupe</p>
-        <div className="locaryn-memory-edit-groups" role="radiogroup" aria-label="Groupe">
-          {GROUPS.map((g) => (
-            <button
-              key={g.id}
-              type="button"
-              role="radio"
-              aria-checked={entry.group === g.id}
-              className={entry.group === g.id ? "is-on" : undefined}
-              disabled={enregistrement}
-              onClick={() => {
-                if (g.id !== entry.group) void appliquer(() => core.setMemoryGroup(entry.id, g.id));
-              }}
-            >
-              {g.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="locaryn-memory-detail-section">
-        <p className="locaryn-memory-detail-label">Résumé</p>
+      </LigneReglage>
+      <LigneReglage nom="Titre" pour="fiche-titre">
+        <input
+          id="fiche-titre"
+          className="locaryn-input"
+          value={titre}
+          disabled={enregistrement}
+          onChange={(e) => setTitre(e.target.value)}
+          onBlur={enregistrerTitre}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur();
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setTitre(entry.title);
+            }
+          }}
+        />
+      </LigneReglage>
+      <LigneReglage nom="Groupe">
+        <ChoixReglage
+          label="Groupe"
+          valeur={entry.group}
+          options={GROUPS}
+          disabled={enregistrement}
+          onChange={(g) => {
+            if (g !== entry.group) void appliquer(() => core.setMemoryGroup(entry.id, g));
+          }}
+        />
+      </LigneReglage>
+      <LigneReglage nom="Résumé" pour="fiche-resume" large>
         <textarea
-          className="locaryn-memory-edit-summary"
-          aria-label="Résumé de la fiche"
+          id="fiche-resume"
+          className="locaryn-input"
           rows={2}
           value={resume}
           disabled={enregistrement}
           onChange={(e) => setResume(e.target.value)}
           onBlur={enregistrerResume}
         />
-      </div>
-
+      </LigneReglage>
       {entry.details.length > 0 && (
-        <div className="locaryn-memory-detail-section">
-          <p className="locaryn-memory-detail-label">Détails</p>
-          <div className="locaryn-memory-detail-list">
-            {entry.details.map((detail) => (
-              <div key={detail} className="locaryn-memory-detail-item">
-                <span>{detail}</span>
-                <button
-                  type="button"
-                  className="locaryn-memory-detail-item-remove"
-                  title="Retirer ce détail"
-                  onClick={() => onRemoveDetail(detail)}
-                >
-                  <Icon name="close" size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <GroupeReglages titre="Détails">
+          {entry.details.map((detail) => (
+            <LigneReglage key={detail} nom={detail} compacte>
+              <button
+                type="button"
+                className="lo-icone"
+                title="Retirer ce détail"
+                aria-label="Retirer ce détail"
+                onClick={() => onRemoveDetail(detail)}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </LigneReglage>
+          ))}
+        </GroupeReglages>
       )}
-    </div>
+    </>
   );
 }

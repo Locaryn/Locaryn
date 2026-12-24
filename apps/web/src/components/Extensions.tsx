@@ -1,160 +1,131 @@
-import { useCallback, useEffect, useState } from "react";
-import { type CatalogueEntry, type PhoneExtension, api } from "../lib/core";
-import { Screen } from "./Screen";
+import {
+  ChampRecherche,
+  GroupeReglages,
+  LigneBascule,
+  LigneReglage,
+  echecVisible,
+  texteErreur,
+} from "@locaryn/ui-core";
+import { useEffect, useState } from "react";
+import { api } from "../lib/api";
+import { rechargerExtensions } from "../lib/extensions";
+import { faireAttendre, useLecture } from "../lib/lecture";
+import type { CatalogueEntry, ExtensionInstallee } from "../lib/types";
+import { Confirmation } from "./Fenetre";
+import { MenuActions, Page } from "./Page";
 
-type Props = {
-  onBack: () => void;
-  /** Une extension a bougé : les capacités changent, donc l'interface aussi. */
-  onChanged: () => void;
-};
+/** On n'interroge pas le service à chaque lettre. */
+const FRAPPE_MS = 250;
 
-/**
- * Les extensions du serveur — les mêmes que sur le téléphone. Elles
- * s'installent sur la machine d'en face ; le navigateur ne fait que désigner
- * laquelle. Le catalogue vient du serveur : aucune liste n'est tenue ici.
- */
-export function Extensions({ onBack, onChanged }: Props) {
-  const [installed, setInstalled] = useState<PhoneExtension[] | null>(null);
-  const [catalog, setCatalog] = useState<CatalogueEntry[] | null>(null);
-  const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  const reload = useCallback(async () => {
-    try {
-      setInstalled(await api.listExtensions());
-      setError(null);
-    } catch (e) {
-      setError(String(e));
-    }
-  }, []);
-
+function useCatalogue(recherche: string) {
+  const [entrees, setEntrees] = useState<CatalogueEntry[] | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
   useEffect(() => {
-    void reload();
-  }, [reload]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const t = setTimeout(() => {
-      api
-        .extensionCatalog(query)
-        .then((entries) => {
-          if (!cancelled) setCatalog(entries);
-        })
-        .catch((e) => {
-          if (!cancelled) setError(String(e));
-        });
-    }, 250);
+    let perime = false;
+    const minuterie = setTimeout(() => {
+      faireAttendre(api.extensionCatalog(recherche)).then(
+        (lues) => {
+          if (perime) return;
+          setEntrees(lues);
+          setErreur(null);
+        },
+        (e: unknown) => {
+          if (!perime) setErreur(texteErreur(e));
+        },
+      );
+    }, FRAPPE_MS);
     return () => {
-      cancelled = true;
-      clearTimeout(t);
+      perime = true;
+      clearTimeout(minuterie);
     };
-  }, [query]);
+  }, [recherche]);
+  return { entrees, erreur };
+}
 
-  async function act(key: string, run: () => Promise<unknown>) {
-    setBusy(key);
-    setError(null);
-    try {
-      await run();
-      await reload();
-      onChanged();
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(null);
-    }
+/** Les extensions du service : elles s'installent sur l'ordinateur d'en face. */
+export function Extensions() {
+  const installees = useLecture(api.listExtensions);
+  const [recherche, setRecherche] = useState("");
+  const catalogue = useCatalogue(recherche);
+  const [occupe, setOccupe] = useState<string | null>(null);
+  const [aRetirer, setARetirer] = useState<ExtensionInstallee | null>(null);
+
+  async function agir(cle: string, quoi: string, action: () => Promise<unknown>) {
+    setOccupe(cle);
+    await action().catch(echecVisible(quoi));
+    await Promise.all([installees.relire(), rechargerExtensions()]);
+    setOccupe(null);
   }
-
-  const installedNames = new Set((installed ?? []).map((e) => e.name));
-  const offers = (catalog ?? []).filter((c) => !c.installed && !installedNames.has(c.name));
+  const presentes = new Set(installees.donnees?.map((e) => e.name));
+  const offres = catalogue.entrees?.filter((c) => !c.installed && !presentes.has(c.name));
 
   return (
-    <Screen title="Extensions" onBack={onBack}>
-      <p className="lo-hint">
-        Elles s'installent sur le serveur et valent pour tous ses appareils. Ce qu'elles apportent
-        apparaît ensuite dans le Studio et dans les réponses du modèle.
-      </p>
-      {error && <p className="lo-error">{error}</p>}
+    <Page
+      titre="Extensions"
+      aide="Elles s'installent sur l'ordinateur et servent à tous les appareils qui s'y connectent."
+    >
+      <GroupeReglages titre="Installées">
+        {installees.erreur && <p className="lo-erreur">{installees.erreur}</p>}
+        {installees.donnees?.length === 0 && <p className="lo-vide">Aucune pour l'instant.</p>}
+        {installees.donnees?.map((e) => (
+          <LigneBascule
+            key={e.name}
+            nom={e.display_name || e.name}
+            aide={e.description}
+            actif={e.enabled}
+            disabled={occupe !== null}
+            onChange={(actif) =>
+              void agir(e.name, "Changement de l'extension", () =>
+                api.setExtensionEnabled(e.name, actif),
+              )
+            }
+          >
+            <MenuActions
+              label={`Actions sur ${e.display_name || e.name}`}
+              actions={[
+                { icon: "trash", label: "Retirer", danger: true, onClick: () => setARetirer(e) },
+              ]}
+            />
+          </LigneBascule>
+        ))}
+      </GroupeReglages>
 
-      <section className="lo-section">
-        <h2 className="lo-section-title">Installées</h2>
-        {installed === null && !error && <p className="lo-sub">Chargement…</p>}
-        {installed?.length === 0 && <p className="lo-sub">Aucune extension installée.</p>}
-        <ul className="lo-cards">
-          {installed?.map((ext) => {
-            const working = busy === ext.name;
-            return (
-              <li key={ext.name} className="lo-card">
-                <div className="lo-card-text">
-                  <span className="lo-card-title">{ext.display_name || ext.name}</span>
-                  {ext.description && <span className="lo-hint">{ext.description}</span>}
-                  {!ext.enabled && <span className="lo-tag">désactivée</span>}
-                </div>
-                <div className="lo-card-actions">
-                  <button
-                    type="button"
-                    className="lo-btn-small"
-                    disabled={working}
-                    onClick={() =>
-                      act(ext.name, () => api.setExtensionEnabled(ext.name, !ext.enabled))
-                    }
-                  >
-                    {ext.enabled ? "Désactiver" : "Activer"}
-                  </button>
-                  <button
-                    type="button"
-                    className="lo-btn-small"
-                    disabled={working}
-                    onClick={() => act(ext.name, () => api.removeExtension(ext.name))}
-                  >
-                    Retirer
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <section className="lo-section">
-        <h2 className="lo-section-title">Catalogue</h2>
-        <input
-          type="search"
-          className="lo-input lo-offre-recherche"
-          placeholder="Rechercher une extension"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+      <GroupeReglages titre="Catalogue">
+        <div className="lo-barre">
+          <ChampRecherche
+            valeur={recherche}
+            libelle="Chercher une extension"
+            onChange={setRecherche}
+          />
+        </div>
+        {catalogue.erreur && <p className="lo-erreur">{catalogue.erreur}</p>}
+        {offres?.length === 0 && <p className="lo-vide">Aucune extension ne correspond.</p>}
+        {offres?.map((c) => (
+          <LigneReglage key={c.id} nom={c.display_name} aide={c.description}>
+            <button
+              type="button"
+              className="locaryn-btn-ghost"
+              disabled={occupe !== null}
+              onClick={() =>
+                void agir(c.id, "Installation", () => api.installExtension(c.install_source))
+              }
+            >
+              {occupe === c.id ? "Installation" : "Installer"}
+            </button>
+          </LigneReglage>
+        ))}
+      </GroupeReglages>
+      {aRetirer && (
+        <Confirmation
+          titre="Retirer l'extension ?"
+          message={`${aRetirer.display_name || aRetirer.name} disparaît de l'ordinateur, et de tous les appareils qui s'y connectent.`}
+          action="Retirer"
+          onConfirmer={() =>
+            agir(aRetirer.name, "Retrait de l'extension", () => api.removeExtension(aRetirer.name))
+          }
+          onFermer={() => setARetirer(null)}
         />
-        {catalog === null && !error && <p className="lo-sub">Lecture du catalogue…</p>}
-        {catalog !== null && offers.length === 0 && (
-          <p className="lo-sub">Aucune extension ne correspond.</p>
-        )}
-        <ul className="lo-cards">
-          {offers.map((c) => {
-            const working = busy === c.install_source;
-            return (
-              <li key={c.id} className="lo-card">
-                <div className="lo-card-text">
-                  <span className="lo-card-title">{c.display_name}</span>
-                  {c.description && <span className="lo-hint">{c.description}</span>}
-                </div>
-                <div className="lo-card-actions">
-                  <button
-                    type="button"
-                    className="lo-btn-small lo-btn-small-on"
-                    disabled={working || busy !== null}
-                    onClick={() =>
-                      act(c.install_source, () => api.installExtension(c.install_source))
-                    }
-                  >
-                    {working ? "Installation…" : "Installer"}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-    </Screen>
+      )}
+    </Page>
   );
 }

@@ -1,18 +1,20 @@
-import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useState } from "react";
 import { type ApiKeyCreated, type ApiKeyInfo, type ProviderApiStatus, core } from "../lib/core";
-
+import { dateBreve } from "../lib/dates";
 import { confirmer } from "../lib/dialog";
+import { Copiable } from "./ProviderApiSettings";
+import { LigneReglage } from "./reglages/Reglage";
+
 const DUREES: { jours: number | null; libelle: string }[] = [
   { jours: 30, libelle: "30 jours" },
   { jours: 90, libelle: "90 jours" },
   { jours: null, libelle: "Sans expiration" },
 ];
 
-function date(iso: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString();
+function resume(c: ApiKeyInfo): string {
+  const usage = c.last_used_at ? `utilisée le ${dateBreve(c.last_used_at)}` : "jamais utilisée";
+  const fin = c.expires_at ? `expire le ${dateBreve(c.expires_at)}` : "sans expiration";
+  return `${c.hint}… · ${usage} · ${fin}`;
 }
 
 /**
@@ -26,7 +28,6 @@ export function ApiKeysSettings() {
   const [nom, setNom] = useState("");
   const [duree, setDuree] = useState<number | null>(90);
   const [creee, setCreee] = useState<ApiKeyCreated | null>(null);
-  const [copie, setCopie] = useState(false);
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
 
@@ -51,7 +52,6 @@ export function ApiKeysSettings() {
     try {
       const c = await core.createApiKey(nom.trim(), duree);
       setCreee(c);
-      setCopie(false);
       setNom("");
       await lire();
     } catch (err) {
@@ -75,60 +75,40 @@ export function ApiKeysSettings() {
   }
 
   return (
-    <div className="locaryn-field">
-      <p className="locaryn-field-hint">
-        Une clé par application qui utilise les modèles de ce Locaryn (Cursor, VS Code, Claude Code,
-        OpenCode…). Elle ne donne accès qu'aux modèles. Les adresses à donner sont dans Réglages →
-        Serveur → API fournisseur
-        {etat?.admin
-          ? ` ; les clés appartiennent au compte administrateur « ${etat.admin} ».`
-          : "."}
+    <>
+      <p className="lo-regle-aide">
+        {`Une clé par application. Elle ne donne accès qu'aux modèles.${etat?.admin ? ` Compte administrateur : ${etat.admin}.` : ""}`}
       </p>
-
       {etat && !etat.enabled && (
-        <p className="locaryn-vp-warn">
-          L'API fournisseur est désactivée : allumez-la dans Réglages → Serveur pour créer une clé.
+        <p className="lo-alerte">
+          L'API fournisseur est désactivée : allumez-la dans la rubrique Serveur pour créer une clé.
         </p>
       )}
 
       {creee && (
-        <div className="locaryn-api-bloc locaryn-api-nouvelle">
-          <strong>Copiez cette clé maintenant : elle ne sera plus affichée.</strong>
-          <span className="locaryn-api-copiable">
-            <code>{creee.token}</code>
-            <button
-              type="button"
-              className="locaryn-btn-ghost"
-              title="Copier"
-              onClick={() => {
-                void navigator.clipboard.writeText(creee.token).then(() => setCopie(true));
-              }}
-            >
-              <Icon name={copie ? "check" : "copy"} size={14} />
+        <div className="lo-alerte">
+          <LigneReglage nom="Copiez cette clé maintenant : elle ne sera plus affichée.">
+            <Copiable texte={creee.token} />
+            <button type="button" className="locaryn-btn-ghost" onClick={() => setCreee(null)}>
+              C'est fait
             </button>
-          </span>
-          <button
-            type="button"
-            className="locaryn-btn-ghost"
-            style={{ alignSelf: "flex-start" }}
-            onClick={() => setCreee(null)}
-          >
-            J'ai copié la clé
-          </button>
+          </LigneReglage>
         </div>
       )}
 
       {etat?.enabled && (
-        <form className="locaryn-api-creation" onSubmit={creer}>
+        <form className="lo-formulaire" onSubmit={(e) => void creer(e)}>
           <input
             className="locaryn-input"
             placeholder="Nom de l'application (ex : Cursor du portable)"
+            aria-label="Nom de l'application"
             value={nom}
             onChange={(e) => setNom(e.target.value)}
             maxLength={80}
           />
           <select
-            className="locaryn-input"
+            className="locaryn-select"
+            aria-label="Durée de la clé"
             value={duree ?? ""}
             onChange={(e) => setDuree(e.target.value ? Number(e.target.value) : null)}
           >
@@ -138,41 +118,25 @@ export function ApiKeysSettings() {
               </option>
             ))}
           </select>
-          <button type="submit" className="locaryn-btn" disabled={occupe}>
-            <Icon name="plus" size={14} /> {occupe ? "Création…" : "Créer une clé"}
+          <button type="submit" className="locaryn-btn-primary" disabled={occupe}>
+            {occupe ? "Création…" : "Créer une clé"}
           </button>
         </form>
       )}
-
       {erreur && <div className="locaryn-vp-error">{erreur}</div>}
 
-      <div className="locaryn-api-liste">
-        {cles.length === 0 ? (
-          <p className="locaryn-field-hint">Aucune clé pour l'instant.</p>
-        ) : (
-          cles.map((c) => (
-            <div key={c.id} className="locaryn-api-cle">
-              <Icon name="key" size={15} />
-              <div className="locaryn-api-cle-texte">
-                <span className="locaryn-api-cle-nom">{c.label || "Clé sans nom"}</span>
-                <span className="locaryn-field-hint">
-                  {c.hint}… · créée le {date(c.created_at)} · dernière utilisation{" "}
-                  {c.last_used_at ? date(c.last_used_at) : "jamais"} · expire{" "}
-                  {c.expires_at ? `le ${date(c.expires_at)}` : "jamais"}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                title="Révoquer"
-                onClick={() => void revoquer(c)}
-              >
-                <Icon name="trash" size={14} />
-              </button>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+      {cles.length === 0 && <p className="lo-vide">Aucune clé pour l'instant.</p>}
+      {cles.map((c) => (
+        <LigneReglage
+          key={c.id}
+          nom={c.label ? <span data-no-translate>{c.label}</span> : "Clé sans nom"}
+          aide={resume(c)}
+        >
+          <button type="button" className="locaryn-btn-ghost" onClick={() => void revoquer(c)}>
+            Révoquer
+          </button>
+        </LigneReglage>
+      ))}
+    </>
   );
 }

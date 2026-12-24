@@ -14,7 +14,8 @@
     "isolatedModules": true,
     "baseUrl": ".",
     "paths": {
-      "@locaryn/ui-core": ["../../packages-ui/core/src/index.tsx"]
+      "@locaryn/ui-core": ["../../packages-ui/core/src/index.tsx"],
+      "@locaryn/ui-chat": ["../../packages-ui/chat/src/index.tsx"]
     }
   },
   "include": ["src"]

@@ -1,98 +1,72 @@
-import { useEffect, useState } from "react";
+import { LigneReglage, LoSpinner, echecVisible, texteErreur } from "@locaryn/ui-core";
+import { useCallback, useEffect, useState } from "react";
 import { type ArchivedConversation, api } from "../lib/core";
+import { jourLong } from "../lib/dates";
+import { Echec, SqueletteListe } from "./Lignes";
 import { Screen } from "./Screen";
 
 type Props = {
   onBack: () => void;
-  /** Rouvrir une conversation sortie des archives dans le chat. */
-  onOpenChat: (sessionId: string) => void;
+  /** Rouvrir une conversation sortie des archives. */
+  onOpenChat: (id: string) => void;
 };
 
-/**
- * Les archives.
- *
- * Rien n'est perdu ici : une conversation en ressort telle qu'elle était.
- * C'est un endroit qu'on ne visite presque jamais — c'est pour ça qu'il est
- * dans les réglages, pas dans l'historique. On y vient pour retrouver « la
- * conversation d'avant-hier », et on la ressort d'un geste.
- */
+/** Les conversations rangées : elles en ressortent telles qu'elles étaient. */
 export function ArchivesScreen({ onBack, onOpenChat }: Props) {
   const [rangees, setRangees] = useState<ArchivedConversation[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
+  const [occupe, setOccupe] = useState<string | null>(null);
 
-  useEffect(() => {
-    void api
-      .archivedConversations()
-      .then(setRangees)
-      .catch((e) => {
-        setError(String(e));
-        setRangees([]);
-      });
-  }, []);
-
-  async function ressortir(r: ArchivedConversation) {
-    setBusyId(r.id);
-    setError(null);
+  const lire = useCallback(async () => {
+    setErreur(null);
     try {
-      await api.archiveConversation(r.id, false);
-      setRangees((prev) => prev?.filter((x) => x.id !== r.id) ?? null);
-      onOpenChat(r.id);
+      setRangees(await api.archivedConversations());
     } catch (e) {
-      setError(String(e));
+      setErreur(texteErreur(e));
+    }
+  }, []);
+  useEffect(() => {
+    void lire();
+  }, [lire]);
+
+  async function ressortir(id: string) {
+    setOccupe(id);
+    try {
+      await api.archiveConversation(id, false);
+      onOpenChat(id);
+    } catch (e) {
+      echecVisible("Restauration impossible")(e);
     } finally {
-      setBusyId(null);
+      setOccupe(null);
     }
   }
 
   return (
     <Screen title="Archives" onBack={onBack}>
-      {error && <p className="lo-error">{error}</p>}
-
-      {rangees === null && (
-        <div className="lo-loading-row" role="status">
-          <span className="lo-spinner" aria-hidden />
-          <span>Lecture des archives…</span>
-        </div>
-      )}
-
+      {erreur && <Echec texte={erreur} onReprendre={() => void lire()} />}
+      {!erreur && rangees === null && <SqueletteListe quoi="Lecture des archives" />}
       {rangees?.length === 0 && (
-        <p className="lo-sub">
-          Aucune conversation archivée. Une conversation archivée depuis l'historique se retrouve
-          ici, rien n'est jamais perdu.
+        <p className="lo-vide">
+          Rien aux archives. Une conversation rangée depuis l'historique se retrouve ici.
         </p>
       )}
-
-      <ul className="lo-cards">
-        {rangees?.map((r) => (
-          <li key={r.id} className="lo-card">
-            <div className="lo-card-text">
-              <span className="lo-card-title">{r.title}</span>
-              <span className="lo-hint">
-                {r.project}
-                {r.archived_at ? ` · archivée le ${dateCourte(r.archived_at)}` : ""}
-              </span>
-            </div>
-            <div className="lo-card-actions">
-              <button
-                type="button"
-                className="lo-btn-small lo-btn-small-on"
-                disabled={busyId === r.id}
-                onClick={() => void ressortir(r)}
-              >
-                {busyId === r.id ? "…" : "Restaurer"}
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
+      {rangees?.map((r) => (
+        <LigneReglage
+          key={r.id}
+          nom={r.title}
+          aide={r.archived_at ? `${r.project}, rangée le ${jourLong(r.archived_at)}` : r.project}
+        >
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={occupe !== null}
+            onClick={() => void ressortir(r.id)}
+          >
+            {occupe === r.id && <LoSpinner size="sm" />}
+            Restaurer
+          </button>
+        </LigneReglage>
+      ))}
     </Screen>
   );
-}
-
-/** « 14 mars » plutôt qu'un horodatage : on cherche un souvenir, pas une trace. */
-function dateCourte(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
 }

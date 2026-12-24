@@ -7,7 +7,7 @@
 //! dans un fichier temporaire à la bonne extension et l'interprète du langage
 //! le lit directement.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// Ce qu'il faut pour exécuter un langage : l'extension du fichier, puis le
 /// programme et ses arguments, le chemin du fichier venant à la suite.
@@ -26,18 +26,13 @@ fn interprete(programme: &str, arguments: &[&str], extension: &'static str) -> I
     }
 }
 
-/// Le bash de Git pour Windows, s'il est installé : `bash` sur le PATH peut être
-/// celui de WSL, qui ne voit pas le dossier courant de la même façon.
+/// Le bash de Git pour Windows, ou celui du PATH à défaut.
 fn bash_windows() -> String {
-    let candidats = [
-        r"C:\Program Files\Git\bin\bash.exe",
-        r"C:\Program Files (x86)\Git\bin\bash.exe",
-    ];
-    candidats
-        .iter()
-        .find(|c| Path::new(c).is_file())
-        .map(|c| c.to_string())
-        .unwrap_or_else(|| "bash".to_string())
+    #[cfg(windows)]
+    let trouve = locaryn_config::git::bash();
+    #[cfg(not(windows))]
+    let trouve: Option<PathBuf> = None;
+    trouve.map_or_else(|| "bash".to_string(), |b| b.to_string_lossy().into_owned())
 }
 
 /// L'interprète d'un langage de bloc Markdown, ou `None` s'il ne s'exécute pas

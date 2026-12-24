@@ -179,12 +179,11 @@ pub async fn resumer(
         "reasoning_budget": 0,
         "chat_template_kwargs": { "enable_thinking": false }
     });
-    let mut requete = http.post(&url).json(&body);
+    let mut requete = http.post(&url);
     if let Some(cle) = cle.filter(|c| !c.is_empty()) {
         requete = requete.bearer_auth(cle);
     }
-    let resp = requete
-        .send()
+    let resp = crate::petite_tache::envoyer(requete, body)
         .await
         .map_err(|e| format!("le modèle est injoignable : {e}"))?;
     let statut = resp.status();

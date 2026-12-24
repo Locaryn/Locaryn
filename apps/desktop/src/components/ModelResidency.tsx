@@ -1,5 +1,5 @@
-// Moitié gauche de la barre du bas : quel modèle de chat est en mémoire, et
-// la main dessus.
+// Au pied de la colonne : quel modèle de chat est en mémoire, et la main
+// dessus. En interface simplifiée, la ligne n'existe que s'il y en a un.
 //
 // Le moteur garde les poids résidents tant qu'il tourne — parler au modèle ne
 // le recharge pas. Ce qui manquait, c'est la visibilité et le contrôle : sans
@@ -12,6 +12,7 @@
 // avertissement.
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ACTIVITE_SIGNALEE } from "../hooks/useSignalActivite";
 import {
   type InferenceConfig,
   type ModelFit,
@@ -21,8 +22,8 @@ import {
 } from "../lib/core";
 import type { ModelFit as FitType } from "../lib/core";
 import { useI18n } from "../lib/i18n";
-import { echecJournalise } from "../lib/messages";
 import { decrireModele } from "../lib/modelName";
+import { useSimpleUi } from "../lib/profile";
 import { findMetric, formatRate, formatSpeed } from "./SpeedBadge";
 type Lang = "fr" | "en";
 
@@ -160,6 +161,7 @@ function titreAffiche(modele: string): string {
 
 export function ModelResidency() {
   const { lang } = useI18n();
+  const simple = useSimpleUi();
   const [status, setStatus] = useState<ResidencyStatus | null>(null);
   const [open, setOpen] = useState(false);
   const [models, setModels] = useState<string[]>([]);
@@ -203,9 +205,11 @@ export function ModelResidency() {
     // (compte à rebours masqué ou relancé) : pas besoin d'attendre le sondage.
     const now = () => void refresh();
     window.addEventListener("locaryn:generation", now);
+    window.addEventListener(ACTIVITE_SIGNALEE, now);
     return () => {
       clearInterval(t);
       window.removeEventListener("locaryn:generation", now);
+      window.removeEventListener(ACTIVITE_SIGNALEE, now);
     };
   }, [refresh]);
 
@@ -223,33 +227,6 @@ export function ModelResidency() {
           status.idle_timeout_seconds - status.idle_seconds - (Date.now() - luA.current) / 1000,
         )
       : null;
-
-  // Taper ou cliquer dans l'application, c'est s'en servir : le délai
-  // d'inactivité repart, au plus une fois par minute. Sans cela, seul l'envoi
-  // d'un message comptait, et le modèle pouvait être libéré pendant qu'on
-  // lisait sa réponse ou qu'on écrivait la suite.
-  useEffect(() => {
-    let dernier = 0;
-    const surActivite = (e: Event) => {
-      // Regarder le compte à rebours ou ouvrir ce panneau n'est pas se servir
-      // du modèle : un clic ici le remettait à 30 min, et le modèle n'était
-      // jamais libéré tant qu'on le surveillait.
-      if (boxRef.current && e.target instanceof Node && boxRef.current.contains(e.target)) return;
-      const maintenant = Date.now();
-      if (maintenant - dernier < 60_000) return;
-      dernier = maintenant;
-      void core
-        .signalerActivite()
-        .then(() => refresh())
-        .catch(echecJournalise("ModelResidency : signalerActivite"));
-    };
-    window.addEventListener("keydown", surActivite);
-    window.addEventListener("pointerdown", surActivite);
-    return () => {
-      window.removeEventListener("keydown", surActivite);
-      window.removeEventListener("pointerdown", surActivite);
-    };
-  }, [refresh]);
 
   useEffect(() => {
     core
@@ -360,6 +337,8 @@ export function ModelResidency() {
       ].filter((f): f is string => Boolean(f))
     : [];
 
+  if (simple && !loaded && busy !== "load" && status?.loading !== true) return null;
+
   return (
     <div className="locaryn-residency" ref={boxRef}>
       <span className={dot.cls} title={dot.title} aria-hidden="true" />
@@ -388,7 +367,7 @@ export function ModelResidency() {
               : "Aucun modèle chargé"}
       </button>
 
-      {facts.length > 0 && (
+      {!simple && facts.length > 0 && (
         <span className="locaryn-res-facts">
           {facts.map((f) => (
             <span key={f}>{f}</span>
@@ -416,7 +395,7 @@ export function ModelResidency() {
           disabled={busy !== null}
           title="Décharger le modèle et rendre la mémoire"
         >
-          {busy === "eject" ? "…" : "Éjecter"}
+          Éjecter
         </button>
       )}
 

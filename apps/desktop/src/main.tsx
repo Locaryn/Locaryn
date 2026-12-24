@@ -6,6 +6,11 @@ import "./lib/noReload";
 import "./lib/pluginBridge";
 import "./lib/selectionScope";
 import "./styles/global.css";
+import "./styles/question.css";
+import "./styles/chat.css";
+import "./styles/agents.css";
+import "./styles/coque.css";
+import "./styles/reglages.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root not found");

@@ -1791,7 +1791,27 @@ async fn preparer_passerelle(core: &Core, extension_id: Uuid) {
     else {
         return;
     };
-    if fournisseur.installed && !fournisseur.can_install {
+    // Une passerelle sans commande de démarrage se lance hors de l'application.
+    // Celle qu'un morph apporte toute prête (son binaire dans le paquet, rien à
+    // installer) se démarre comme les autres : l'ignorer la laissait éteinte
+    // jusqu'au prochain lancement de l'application, après une installation
+    // comme après une mise à jour.
+    if !fournisseur.can_start {
+        return;
+    }
+    let shell_accorde = core
+        .storage
+        .extensions
+        .get(extension_id)
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|r| r.granted.contains(&locaryn_shared_types::Permission::Shell));
+    if !shell_accorde {
+        tracing::warn!(
+            fournisseur = %fournisseur.id,
+            "passerelle non démarrée : permission « shell » non accordée"
+        );
         return;
     }
 

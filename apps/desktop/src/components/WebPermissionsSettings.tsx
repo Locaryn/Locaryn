@@ -1,6 +1,6 @@
-import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useState } from "react";
 import { type PermissionWebRetenue, core } from "../lib/core";
+import { EtatPoint, GroupeReglages, LigneReglage } from "./reglages/Reglage";
 
 /** Les noms des autorisations, tels que la fenêtre de demande les dit. */
 const NOMS: Record<string, string> = {
@@ -45,47 +45,41 @@ export function WebPermissionsSettings() {
     relire();
   }
 
+  const vide = liste !== null && liste.length === 0;
   return (
-    <section className="locaryn-model-preference-card">
-      <div className="locaryn-model-preference-heading">
-        <Icon name="microphone" size={17} />
-        <div>
-          <h4>Micro, caméra et autres accès</h4>
-          <p>
-            Les réponses que vous avez demandé de retenir. Oubliez-en une pour que la question soit
-            reposée la prochaine fois.
-          </p>
-        </div>
-      </div>
-      {erreur && <p className="locaryn-field-hint">{erreur}</p>}
-      {liste && liste.length === 0 && (
-        <p className="locaryn-field-hint">Aucune réponse retenue pour l'instant.</p>
-      )}
-      {liste && liste.length > 0 && (
-        <>
-          <ul className="locaryn-web-perm-list">
-            {liste.map((d) => (
-              <li key={`${d.origin}|${d.kind}`}>
-                <span className="locaryn-web-perm-qui">{d.origin || "Locaryn"}</span>
-                <span>{NOMS[d.kind] ?? d.kind}</span>
-                <span className={d.allow ? "locaryn-web-perm-oui" : "locaryn-web-perm-non"}>
-                  {d.allow ? "Autorisé" : "Refusé"}
-                </span>
-                <button
-                  type="button"
-                  className="locaryn-btn-ghost"
-                  onClick={() => void oublier(d.origin, d.kind)}
-                >
-                  Oublier
-                </button>
-              </li>
-            ))}
-          </ul>
+    <GroupeReglages
+      titre="Micro, caméra et autres accès"
+      aide={
+        vide
+          ? "Aucune réponse retenue pour l'instant."
+          : "Vos réponses retenues. En oublier une fait reposer la question."
+      }
+      action={
+        liste !== null &&
+        liste.length > 0 && (
           <button type="button" className="locaryn-btn-ghost" onClick={() => void oublier()}>
             Tout oublier
           </button>
-        </>
-      )}
-    </section>
+        )
+      }
+    >
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+      {(liste ?? []).map((d) => (
+        <LigneReglage
+          key={`${d.origin}|${d.kind}`}
+          nom={NOMS[d.kind] ?? d.kind}
+          aide={<span data-no-translate>{d.origin || "Locaryn"}</span>}
+        >
+          <EtatPoint ton={d.allow ? "actif" : "repos"}>{d.allow ? "Autorisé" : "Refusé"}</EtatPoint>
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            onClick={() => void oublier(d.origin, d.kind)}
+          >
+            Oublier
+          </button>
+        </LigneReglage>
+      ))}
+    </GroupeReglages>
   );
 }

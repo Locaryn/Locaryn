@@ -21,6 +21,7 @@ locaryn-config = { workspace = true }
 locaryn-llmfit = { workspace = true }
 locaryn-storage = { workspace = true }
 locaryn-extensions = { workspace = true }
+locaryn-mcp = { workspace = true }
 reqwest.workspace = true
 tokio = { workspace = true }
 serde = { workspace = true }

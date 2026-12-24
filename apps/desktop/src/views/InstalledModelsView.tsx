@@ -1,28 +1,38 @@
-import { Icon } from "@locaryn/ui-core";
-import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { SpeedBadge, findMetric } from "../components/SpeedBadge";
 import {
   BadgeEnLigne,
   CloudProviderScreen,
-  CloudProviderTile,
   type ModeleEnLigne,
-  badgesEnLigne,
+  etiquettesDeCarte,
   useCloudProviders,
   useModelesEnLigne,
 } from "../components/cloud/CloudProviderFolder";
-import { type InstalledExtension, type ModelMetric, type StoredWeight, core } from "../lib/core";
+import { PasserellesBloquees } from "../components/cloud/PasserellesBloquees";
+import { ExtensionSlot } from "../components/extensions/ExtensionSlot";
+import { LigneModele } from "../components/modeles/LigneModele";
+import { useModeleEnMemoire } from "../components/modeles/useModeleEnMemoire";
+import { ChampRecherche } from "../components/reglages/ChampRecherche";
+import { type ActionMenu, MenuActions } from "../components/reglages/MenuActions";
+import { EtatPoint, LigneReglage } from "../components/reglages/Reglage";
+import {
+  type CloudProvider,
+  type InstalledExtension,
+  type ModelMetric,
+  type StoredWeight,
+  core,
+} from "../lib/core";
+import { etiquetteDuModele } from "../lib/etiquettesMateriel";
 import { claimantOf, loadExtensionMarketplaces } from "../lib/extensionMarketplace";
-import { focusPremiereEntree, navigationMenu, useMenuUnique } from "../lib/menuUnique";
 import { type NomDeModele, decrireModele } from "../lib/modelName";
 import { classifyModel, nsfwReason } from "../lib/modelSafety";
 import { VUE_RECHOISIE } from "../lib/vues";
 
 import { confirmer, informer } from "../lib/dialog";
-import { echecJournalise } from "../lib/messages";
+import { echecJournalise, echecVisible } from "../lib/messages";
 type Props = {
   installedModels: string[];
-  onSelectModelForChat: (modelTag: string) => void;
+  onSelectModelForChat: (modelTag: string) => Promise<void>;
   onDeleteModel?: (modelTag: string) => Promise<void> | void;
   onOpenMarketplace?: () => void;
   /** Extensions actives : chacune revendique ses propres poids par catalogue. */
@@ -48,6 +58,70 @@ function etiquettesDuNom(nom: NomDeModele): string[] {
   const format = nom.format === "MODEL" ? null : nom.format;
   return [nom.quantification, ...visibles, reste > 0 ? `+${reste}` : null, format].filter(
     (t): t is string => !!t,
+  );
+}
+
+/**
+ * Ce qu'affiche la carte d'un modèle qu'un moteur de la machine a téléchargé :
+ * la même présentation que celle d'un fichier du dossier de modèles (genre et
+ * moteur, nom lisible, étiquettes, taille), pas l'identifiant brut du moteur.
+ */
+function carteDuMoteur(m: ModeleEnLigne): { title: string; tags: string[]; taille: string | null } {
+  const nom = decrireModele(m.model.name || m.model.id);
+  const genre = m.model.kind && m.model.kind !== "chat" ? m.model.kind : "Conversation";
+  const moteur = m.model.engine?.trim() || m.provider.label;
+  return {
+    title: nom.titre,
+    tags: [genre, moteur, ...etiquettesDuNom(nom)],
+    taille: m.model.size_bytes ? humanSize(m.model.size_bytes) : null,
+  };
+}
+
+const RISQUES = [
+  { value: "all", label: "Tous les contenus" },
+  { value: "safe", label: "Tout public" },
+  { value: "uncensored", label: "Sans limite" },
+  { value: "nsfw", label: "NSFW" },
+] as const;
+type Risque = (typeof RISQUES)[number]["value"];
+
+/** Un fournisseur distant : un dossier parmi les modèles, rien à télécharger. */
+function LigneDossier({
+  provider: p,
+  onOuvrir,
+}: { provider: CloudProvider; onOuvrir: () => void }) {
+  const nombre = p.usable_count ?? p.model_count;
+  const pret = !p.key_required || p.has_key;
+  return (
+    <LigneReglage
+      nom={
+        <button type="button" className="lo-nom-lien" data-no-translate onClick={onOuvrir}>
+          {p.label}
+        </button>
+      }
+      aide={
+        p.active_model
+          ? `Modèle actif : ${p.active_model}`
+          : pret
+            ? "Ouvrez pour choisir un modèle."
+            : "Collez votre clé pour utiliser vos modèles payants ici."
+      }
+    >
+      {/* Ce que l'extension du fournisseur veut montrer sur sa ligne. */}
+      <ExtensionSlot
+        name="models.folder.tile"
+        context={{ providerId: p.id }}
+        filter={(c) => c.extensionId === p.extension_id || c.value === p.id}
+        style={{ display: "flex" }}
+      />
+      <EtatPoint ton={p.active_model ? "actif" : pret ? "repos" : "alerte"}>
+        <span>{pret ? "En ligne" : "Sans clé"}</span>
+        {nombre > 0 && <span>{`${nombre} modèles`}</span>}
+      </EtatPoint>
+      <button type="button" className="locaryn-btn-ghost" onClick={onOuvrir}>
+        Ouvrir
+      </button>
+    </LigneReglage>
   );
 }
 
@@ -98,6 +172,7 @@ type StoredEntry = {
    *  socle ait à connaître les catégories qui existent. */
   group: string;
   tags: string[];
+  taille: string | null;
   path: string;
   hint?: string;
 };
@@ -110,7 +185,8 @@ export function InstalledModelsView({
   extensions = [],
 }: Props) {
   const [query, setQuery] = useState("");
-  const [riskFilter, setRiskFilter] = useState<"all" | "safe" | "uncensored" | "nsfw">("all");
+  const [riskFilter, setRiskFilter] = useState<Risque>("all");
+  const memoire = useModeleEnMemoire();
   /* Les catalogues distants apportés par les morphs : un dossier chacun, à la
      place d'une carte de modèle. Ouvert, il remplace cet écran — c'est bien
      une page, pas un panneau qui se glisse à côté. */
@@ -177,18 +253,28 @@ export function InstalledModelsView({
     [installedModels],
   );
 
-  const {
-    menu: contextMenu,
-    ouvrir: ouvrirMenu,
-    fermer: fermerMenu,
-  } = useMenuUnique<{ x: number; y: number; entry: StoredEntry }>();
-  const setContextMenu = (valeur: null) => {
-    if (valeur === null) fermerMenu();
-  };
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [debridedModels, setDebridedModels] = useState<string[]>([]);
 
+  /** Ce qui occupe le disque, relu après une suppression : elle peut échouer,
+   *  et retirer la ligne d'avance faisait croire la place rendue. */
+  const relireLeDisque = useCallback(() => {
+    void core
+      .listIncompatibleModels()
+      .then(setIncompatibleModels)
+      .catch((e) => console.warn("[modèles] dépôts non exécutables illisibles :", e));
+    void core
+      .listNonChatModels()
+      .then(setOtherWeights)
+      .catch((e) => console.warn("[modèles] poids des extensions illisibles :", e));
+    void core
+      .modelSizes()
+      .then(setTailles)
+      .catch((e) => console.warn("[modèles] tailles illisibles :", e));
+  }, []);
+
   useEffect(() => {
+    relireLeDisque();
     core
       .appInfo()
       .then((info) => setModelsDir(info.models_dir || `${info.data_dir}/models`))
@@ -196,27 +282,12 @@ export function InstalledModelsView({
     void core
       .listModelMetrics()
       .then(setMetrics)
-      .catch(() => setMetrics([]));
-    void core
-      .listIncompatibleModels()
-      .then(setIncompatibleModels)
-      .catch(() => setIncompatibleModels([]));
-    void core
-      .listNonChatModels()
-      .then(setOtherWeights)
-      .catch(() => setOtherWeights([]));
-    void core
-      .modelSizes()
-      .then(setTailles)
-      .catch((e) => {
-        console.warn("[modèles] tailles illisibles :", e);
-        setTailles({});
-      });
+      .catch((e) => console.warn("[modèles] vitesses illisibles :", e));
     void core
       .listDebridedModels()
       .then(setDebridedModels)
-      .catch(() => setDebridedModels([]));
-  }, []);
+      .catch((e) => console.warn("[modèles] débridages illisibles :", e));
+  }, [relireLeDisque]);
 
   // Qui revendique quoi. Le socle ignore à quoi sert un poids ; seule
   // l'extension qui le gère sait le reconnaître, par son catalogue.
@@ -226,18 +297,20 @@ export function InstalledModelsView({
       setWeightOwners({});
       return;
     }
-    void loadExtensionMarketplaces(extensions, core.refreshExtensionAsset).then((catalogue) => {
-      if (cancelled) return;
-      const names = new Map(
-        extensions.map((ext) => [ext.id, ext.display_name || ext.name] as const),
-      );
-      const owners: Record<string, string> = {};
-      for (const weight of otherWeights) {
-        const owner = claimantOf(weight.name, catalogue.claims);
-        if (owner) owners[weight.name] = names.get(owner) ?? owner;
-      }
-      setWeightOwners(owners);
-    });
+    loadExtensionMarketplaces(extensions, core.refreshExtensionAsset)
+      .then((catalogue) => {
+        if (cancelled) return;
+        const names = new Map(
+          extensions.map((ext) => [ext.id, ext.display_name || ext.name] as const),
+        );
+        const owners: Record<string, string> = {};
+        for (const weight of otherWeights) {
+          const owner = claimantOf(weight.name, catalogue.claims);
+          if (owner) owners[weight.name] = names.get(owner) ?? owner;
+        }
+        setWeightOwners(owners);
+      })
+      .catch(echecJournalise("InstalledModelsView : catalogues des extensions"));
     return () => {
       cancelled = true;
     };
@@ -254,11 +327,10 @@ export function InstalledModelsView({
         tag: rawTag,
         kind: "chat",
         title: nom.titre,
-        brand: "TEXTE · llama-server",
+        brand: "llama.cpp",
         group: "Conversation",
-        tags: [...etiquettesDuNom(nom), tailles[rawTag] ? humanSize(tailles[rawTag]) : null].filter(
-          (tag): tag is string => !!tag,
-        ),
+        tags: etiquettesDuNom(nom),
+        taille: tailles[rawTag] ? humanSize(tailles[rawTag]) : null,
         path: `${modelsDir}\\${cleanName}`,
       };
     });
@@ -270,13 +342,14 @@ export function InstalledModelsView({
         tag: weight.name,
         kind: "extension",
         title: nom.titre,
-        brand: owner ? owner.toUpperCase() : "AUCUNE EXTENSION",
+        brand: owner ?? "Sans usage connu",
         group: owner ?? "Non revendiqué",
-        tags: [...etiquettesDuNom(nom), humanSize(weight.size_bytes)],
+        tags: etiquettesDuNom(nom),
+        taille: humanSize(weight.size_bytes),
         path: `${modelsDir}\\${weight.name}`,
         hint: owner
           ? undefined
-          : "Aucune extension installée ne revendique ces poids. Ils occupent de la place sans servir.",
+          : "Aucune extension ne s'en sert : il occupe de la place pour rien.",
       };
     });
 
@@ -284,11 +357,12 @@ export function InstalledModelsView({
       tag: name,
       kind: "incompatible",
       title: decrireModele(name).titre,
-      brand: "TRANSFORMERS",
+      brand: "Transformers",
       group: "Non exécutable",
       tags: ["SAFETENSORS"],
+      taille: null,
       path: `${modelsDir}\\${name}`,
-      hint: "Le moteur de conversation local ne charge pas ce dépôt. Gardé ici pour pouvoir libérer l'espace disque.",
+      hint: "Le moteur local ne sait pas le charger. Supprimez-le pour rendre la place.",
     }));
 
     return [...chat, ...owned, ...broken].sort((a, b) =>
@@ -343,24 +417,15 @@ export function InstalledModelsView({
 
   async function handleUseForChat(model: string) {
     setActivatingModel(model);
-    try {
-      const providers = await core.listProviders();
-      const active = providers.find((provider) => provider.is_active) ?? providers[0];
-      if (active) await core.configureProvider(active.endpoint, model);
-      onSelectModelForChat(model);
-    } catch (error) {
-      console.error("Failed to set active model:", error);
-      onSelectModelForChat(model);
-    } finally {
-      setActivatingModel(null);
-    }
+    await onSelectModelForChat(model);
+    setActivatingModel(null);
   }
 
   async function handleOpenFolder(filePath?: string) {
     try {
       await core.openModelsFolder(filePath);
     } catch (error) {
-      console.error("Failed to open folder:", error);
+      echecVisible("Ouvrir le dossier")(error);
     }
   }
 
@@ -370,18 +435,14 @@ export function InstalledModelsView({
       setDebridedModels(updated);
       if (active) {
         setNoticeMessage(
-          `Débridage activé pour « ${entry.title} ». Le modèle répondra sans restriction ni censure.`,
+          `Débridage activé pour « ${entry.title} » : il répondra sans restriction.`,
         );
       } else {
-        setNoticeMessage(
-          `Débridage retiré pour « ${entry.title} » (Mode éthique standard rétabli).`,
-        );
+        setNoticeMessage(`Débridage retiré pour « ${entry.title} ».`);
       }
       setTimeout(() => setNoticeMessage(null), 4500);
     } catch (error) {
-      console.error("Erreur lors de la modification du débridage:", error);
-    } finally {
-      setContextMenu(null);
+      echecVisible("Débridage")(error);
     }
   }
 
@@ -395,12 +456,7 @@ export function InstalledModelsView({
           : "Tous les shards de cette variante seront supprimés définitivement.";
     if (!(await confirmer(`Supprimer « ${entry.tag} » ?\n\n${detail}`))) return;
     await onDeleteModel(entry.tag);
-    if (entry.kind === "incompatible") {
-      setIncompatibleModels((current) => current.filter((item) => item !== entry.tag));
-    }
-    if (entry.kind === "extension") {
-      setOtherWeights((current) => current.filter((item) => item.name !== entry.tag));
-    }
+    relireLeDisque();
   }
 
   const openedProvider = cloudProviders.find((p) => p.id === openFolder) ?? null;
@@ -417,424 +473,223 @@ export function InstalledModelsView({
     );
   }
 
+  const etiquettes = (entry: StoredEntry) =>
+    etiquettesDeCarte(enLigne, cloudProviders, {
+      textes: [entry.tag, entry.title, entry.path],
+      format: decrireModele(entry.path || entry.tag).format,
+    });
+
+  function menuDe(entry: StoredEntry, debride: boolean): ActionMenu[] {
+    const actions: ActionMenu[] = [
+      debride
+        ? {
+            icon: "shield",
+            label: "Retirer le débridage",
+            onClick: () => void handleToggleDebridage(entry, false),
+          }
+        : {
+            icon: "sparkle",
+            label: "Débrider",
+            onClick: () => void handleToggleDebridage(entry, true),
+          },
+      {
+        icon: "folder-open",
+        label: "Ouvrir l'emplacement",
+        onClick: () => void handleOpenFolder(entry.path),
+      },
+    ];
+    if (onDeleteModel) {
+      actions.push({
+        icon: "trash",
+        label: "Supprimer",
+        danger: true,
+        onClick: () => void handleDelete(entry),
+      });
+    }
+    return actions;
+  }
+
+  function actionDe(entry: StoredEntry) {
+    if (entry.kind === "chat" && memoire.estCharge(entry.tag)) {
+      return {
+        label: "Libérer",
+        disabled: memoire.liberation,
+        onClick: () => void memoire.liberer(),
+      };
+    }
+    if (entry.kind === "chat") {
+      return {
+        label: activatingModel === entry.tag ? "Sélection…" : "Utiliser",
+        disabled: activatingModel === entry.tag,
+        onClick: () => void handleUseForChat(entry.tag),
+      };
+    }
+    if (entry.kind === "incompatible" && onOpenMarketplace) {
+      return { label: "Chercher un GGUF", onClick: onOpenMarketplace };
+    }
+    return undefined;
+  }
+
+  function ligneStockee(entry: StoredEntry) {
+    const classement = classifyModel(entry.tag);
+    const debride = checkIsModelDebrided(entry, debridedModels);
+    const charge = entry.kind === "chat" && memoire.estCharge(entry.tag);
+    return (
+      <LigneModele
+        key={`${entry.kind}:${entry.tag}`}
+        nom={entry.title}
+        titre={entry.tag}
+        note={entry.hint}
+        etat={entry.kind === "incompatible" ? "inutilisable" : charge ? "memoire" : "pret"}
+        taille={entry.taille}
+        action={actionDe(entry)}
+        menu={menuDe(entry, debride)}
+        faits={
+          <>
+            {[entry.brand, ...entry.tags].map((fait) => (
+              <span key={fait}>{fait}</span>
+            ))}
+            {entry.kind === "chat" && (
+              <SpeedBadge metric={findMetric(metrics, entry.tag, "chat")} />
+            )}
+            {etiquettes(entry).map((e) => (
+              <BadgeEnLigne key={e.label} etiquette={e} />
+            ))}
+            {debride && <span title="Il répond sans filtre ni censure">Débridé</span>}
+            {classement.risk !== "safe" && (
+              <span title={nsfwReason(entry.tag) ?? classement.label}>{classement.label}</span>
+            )}
+          </>
+        }
+      />
+    );
+  }
+
+  function ligneDuMoteur(m: ModeleEnLigne) {
+    const carte = carteDuMoteur(m);
+    const actif = m.provider.active_model === m.model.id;
+    return (
+      <LigneModele
+        key={`direct:${m.provider.id}:${m.model.id}`}
+        nom={carte.title}
+        titre={m.model.id}
+        etat={actif ? "actif" : "pret"}
+        taille={carte.taille}
+        action={{
+          label: "Utiliser",
+          disabled: actif || occupe === m.model.id,
+          onClick: () => void utiliserEnLigne(m),
+        }}
+        menu={[
+          {
+            icon: "trash",
+            label: "Supprimer",
+            danger: true,
+            disabled: occupe === m.model.id,
+            onClick: () => void supprimerEnLigne(m),
+          },
+        ]}
+        faits={
+          <>
+            {carte.tags.map((fait) => (
+              <span key={fait}>{fait}</span>
+            ))}
+            <BadgeEnLigne etiquette={etiquetteDuModele(m)} />
+          </>
+        }
+      />
+    );
+  }
+
+  const dossiers = cloudProviders.filter((p) => !p.inline_models);
+  const resume = [
+    `${entries.length} modèle${entries.length > 1 ? "s" : ""}`,
+    diskTotal ? `${diskTotal} sur le disque` : "",
+    unclaimed > 0 ? `${unclaimed} sans usage connu` : "",
+  ].filter(Boolean);
+
   return (
     <div className="locaryn-view-container">
-      <div className="locaryn-view-header">
-        <h2>Mes modèles installés</h2>
-        <p className="locaryn-view-desc">
-          Tout ce qui est stocké localement : les modèles de conversation et ceux qu'une extension
-          utilise.
-        </p>
-        {/* Les chiffres en mono, sous la description : c'est du technique, et
-            ça se lit d'un coup d'œil sans encombrer le titre. */}
-        <div className="locaryn-view-stats">
-          <span>
-            {entries.length} modèle{entries.length > 1 ? "s" : ""}
-          </span>
-          {diskTotal && <span>{diskTotal} sur disque</span>}
-          {unclaimed > 0 && (
-            <span>
-              {unclaimed} non revendiqué{unclaimed > 1 ? "s" : ""}
-            </span>
-          )}
-        </div>
-        <div className="locaryn-view-actions">
-          <button
-            type="button"
-            className="locaryn-btn-ghost"
-            onClick={() => handleOpenFolder(modelsDir)}
-          >
-            <Icon name="project" size={16} /> Ouvrir le dossier
-          </button>
+      <div className="lo-page">
+        <header className="lo-page-tete">
+          <div className="lo-regle-texte">
+            <h2>Modèles</h2>
+            <p className="lo-regle-aide">{resume.join(" · ")}</p>
+          </div>
           {onOpenMarketplace && (
             <button type="button" className="locaryn-btn-primary" onClick={onOpenMarketplace}>
-              <Icon name="marketplace" size={16} /> Marketplace
+              Ajouter un modèle
             </button>
           )}
-        </div>
-      </div>
+          <MenuActions
+            label="Autres actions"
+            actions={[
+              {
+                icon: "folder-open",
+                label: "Ouvrir le dossier",
+                onClick: () => void handleOpenFolder(modelsDir),
+              },
+            ]}
+          />
+        </header>
 
-      {noticeMessage && (
-        <div
-          className="locaryn-card"
-          style={{
-            marginBottom: 16,
-            padding: "10px 16px",
-            background: "var(--accent-soft, rgba(99, 102, 241, 0.15))",
-            border: "1px solid var(--accent, #6366f1)",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            fontSize: 13,
-            fontWeight: 600,
-          }}
-        >
-          <Icon name="sparkle" size={16} />
-          <span style={{ flex: 1 }}>{noticeMessage}</span>
-          <button
-            type="button"
-            className="locaryn-btn-ghost"
-            style={{ padding: "2px 6px", fontSize: 11 }}
-            onClick={() => setNoticeMessage(null)}
-          >
-            Fermer
-          </button>
-        </div>
-      )}
-
-      {groups.length > 1 && (
-        <div
-          style={{
-            display: "flex",
-            gap: 6,
-            flexWrap: "wrap",
-            alignItems: "center",
-            marginBottom: 12,
-          }}
-        >
-          <button
-            type="button"
-            className={`locaryn-chip${groupFilter === null ? " locaryn-chip-on" : ""}`}
-            onClick={() => setGroupFilter(null)}
-          >
-            Tous ({entries.length})
-          </button>
-          {groups.map((group) => (
-            <button
-              key={group}
-              type="button"
-              className={`locaryn-chip${groupFilter === group ? " locaryn-chip-on" : ""}`}
-              onClick={() => setGroupFilter((current) => (current === group ? null : group))}
+        {(entries.length > 5 || query || groupFilter || riskFilter !== "all") && (
+          <div className="lo-barre">
+            <ChampRecherche valeur={query} libelle="Chercher un modèle" onChange={setQuery} />
+            {groups.length > 1 && (
+              <select
+                className="locaryn-select"
+                aria-label="Usage"
+                value={groupFilter ?? ""}
+                onChange={(e) => setGroupFilter(e.target.value || null)}
+              >
+                <option value="">Tous les usages</option>
+                {groups.map((g) => (
+                  <option key={g} value={g}>
+                    {`${g} (${entries.filter((entry) => entry.group === g).length})`}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              className="locaryn-select"
+              aria-label="Contenus"
+              value={riskFilter}
+              onChange={(e) =>
+                setRiskFilter(RISQUES.find((r) => r.value === e.target.value)?.value ?? "all")
+              }
             >
-              {group} ({entries.filter((entry) => entry.group === group).length})
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 16 }}>
-        <input
-          className="locaryn-input"
-          style={{ flex: 1, fontSize: 13 }}
-          placeholder="Filtrer mes modèles installés…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        {(["safe", "uncensored", "nsfw"] as const).map((risk) => (
-          <button
-            key={risk}
-            type="button"
-            className={`locaryn-chip${riskFilter === risk ? " locaryn-chip-on" : ""}`}
-            onClick={() => setRiskFilter((current) => (current === risk ? "all" : risk))}
-          >
-            {risk === "safe" ? (
-              <Icon name="shield" size={14} />
-            ) : risk === "uncensored" ? (
-              <Icon name="lock" size={14} />
-            ) : (
-              <Icon name="warning" size={14} />
-            )}{" "}
-            {risk === "safe" ? "Safe" : risk === "uncensored" ? "Sans limite" : "NSFW"}
-          </button>
-        ))}
-      </div>
-
-      {filtered.length === 0 && cloudProviders.length === 0 && (
-        <div className="locaryn-card" style={{ textAlign: "center", padding: 48 }}>
-          <Icon name="models" size={36} />
-          <div style={{ fontSize: 15, fontWeight: 700, marginTop: 12 }}>
-            {entries.length === 0
-              ? "Aucun modèle installé localement"
-              : "Aucun modèle ne correspond à votre recherche"}
+              {RISQUES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
           </div>
-          {onOpenMarketplace && (
-            <button
-              type="button"
-              className="locaryn-btn-primary"
-              style={{ marginTop: 16 }}
-              onClick={onOpenMarketplace}
-            >
-              <Icon name="marketplace" size={15} /> Télécharger un modèle
-            </button>
-          )}
-        </div>
-      )}
+        )}
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))",
-          gap: 12,
-        }}
-      >
+        {noticeMessage && (
+          <p className="lo-note" role="status">
+            {noticeMessage}
+          </p>
+        )}
+        <PasserellesBloquees providers={cloudProviders} />
+
         {/* Les dossiers d'abord : ce qui n'a rien à télécharger se trouve avant
             ce qui occupe le disque. */}
-        {cloudProviders
-          .filter((p) => !p.inline_models)
-          .map((provider) => (
-            <CloudProviderTile
-              key={`cloud:${provider.id}`}
-              provider={provider}
-              onOpen={() => setOpenFolder(provider.id)}
-            />
-          ))}
-        {telecharges.map((m) => (
-          <div
-            key={`direct:${m.provider.id}:${m.model.id}`}
-            className="locaryn-box-card"
-            style={{ padding: 16, display: "flex", flexDirection: "column", gap: 10 }}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-              <div style={{ minWidth: 0 }}>
-                <BadgeEnLigne label={m.provider.label} />
-                <h3
-                  className="locaryn-box-name"
-                  style={{ fontSize: 14, margin: "4px 0 0" }}
-                  title={m.model.id}
-                >
-                  {m.model.name}
-                </h3>
-              </div>
-              <span className="locaryn-tag locaryn-tag-installed" style={{ fontSize: 10 }}>
-                Stocké
-              </span>
-            </div>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
-              <button
-                type="button"
-                className="locaryn-btn-primary"
-                style={{ flex: 1, fontSize: 12 }}
-                disabled={occupe === m.model.id}
-                onClick={() => void utiliserEnLigne(m)}
-              >
-                {m.provider.active_model === m.model.id
-                  ? "Actif dans le chat"
-                  : "Utiliser dans le chat"}
-              </button>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                style={{ color: "var(--danger)", fontSize: 12 }}
-                disabled={occupe === m.model.id}
-                onClick={() => void supprimerEnLigne(m)}
-              >
-                <Icon name="trash" size={15} /> Supprimer
-              </button>
-            </div>
-          </div>
+        {dossiers.map((p) => (
+          <LigneDossier key={p.id} provider={p} onOuvrir={() => setOpenFolder(p.id)} />
         ))}
-        {filtered.map((entry) => {
-          const classification = classifyModel(entry.tag);
-          const isDebrided = checkIsModelDebrided(entry, debridedModels);
-          return (
-            <div
-              key={`${entry.kind}:${entry.tag}`}
-              className="locaryn-box-card"
-              style={{
-                padding: 16,
-                display: "flex",
-                flexDirection: "column",
-                gap: 10,
-                cursor: "context-menu",
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                ouvrirMenu({ x: e.clientX, y: e.clientY, entry });
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                <div style={{ minWidth: 0 }}>
-                  <span className="locaryn-box-brand" style={{ fontSize: 10 }}>
-                    {entry.brand}
-                  </span>
-                  {entry.kind === "chat" && (
-                    <SpeedBadge metric={findMetric(metrics, entry.tag, "chat")} />
-                  )}
-                  {badgesEnLigne(enLigne, [entry.tag, entry.title]).map((label) => (
-                    <span key={label} style={{ marginLeft: 6 }}>
-                      <BadgeEnLigne label={label} />
-                    </span>
-                  ))}
-                  {isDebrided && (
-                    <span
-                      className="locaryn-tag"
-                      style={{
-                        backgroundColor: "rgba(234, 179, 8, 0.18)",
-                        color: "#facc15",
-                        border: "1px solid rgba(234, 179, 8, 0.45)",
-                        fontWeight: 700,
-                        marginLeft: 6,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 3,
-                      }}
-                      title="Ce modèle est actuellement débridé (sans filtre ni censure)"
-                    >
-                      <Icon name="sparkle" size={12} /> Débridé
-                    </span>
-                  )}
-                  {classification.risk !== "safe" && (
-                    <span
-                      className="locaryn-tag"
-                      style={{ color: "var(--danger)", marginLeft: 6 }}
-                      title={nsfwReason(entry.tag) ?? classification.label}
-                    >
-                      <Icon name={classification.icon} size={13} /> {classification.label}
-                    </span>
-                  )}
-                  <h3
-                    className="locaryn-box-name"
-                    style={{ fontSize: 14, margin: "4px 0 0" }}
-                    title={entry.tag}
-                  >
-                    {entry.title}
-                  </h3>
-                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", marginTop: 5 }}>
-                    {entry.tags.map((tag) => (
-                      <span key={tag} className="locaryn-tag locaryn-tag-soft">
-                        {tag}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <span className="locaryn-tag locaryn-tag-installed" style={{ fontSize: 10 }}>
-                  Stocké
-                </span>
-              </div>
-
-              {entry.hint && (
-                <p className="locaryn-field-hint" style={{ margin: 0 }}>
-                  {entry.hint}
-                </p>
-              )}
-
-              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: "auto" }}>
-                {entry.kind === "chat" && (
-                  <button
-                    type="button"
-                    className="locaryn-btn-primary"
-                    style={{ flex: 1, fontSize: 12 }}
-                    disabled={activatingModel === entry.tag}
-                    onClick={() => void handleUseForChat(entry.tag)}
-                  >
-                    {activatingModel === entry.tag ? "Sélection…" : "Utiliser dans le chat"}
-                  </button>
-                )}
-                {entry.kind === "incompatible" && onOpenMarketplace && (
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    style={{ fontSize: 12 }}
-                    onClick={onOpenMarketplace}
-                  >
-                    <Icon name="marketplace" size={15} /> Chercher un GGUF
-                  </button>
-                )}
-                {onDeleteModel && (
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    style={{ color: "var(--danger)", fontSize: 12 }}
-                    onClick={() => void handleDelete(entry)}
-                  >
-                    <Icon name="trash" size={15} /> Supprimer
-                  </button>
-                )}
-              </div>
-            </div>
-          );
-        })}
+        {telecharges.map(ligneDuMoteur)}
+        {filtered.map(ligneStockee)}
+        {filtered.length === 0 && (
+          <p className="lo-vide">
+            {entries.length === 0
+              ? "Aucun modèle sur cet ordinateur."
+              : "Aucun modèle ne correspond à votre recherche."}
+          </p>
+        )}
       </div>
-
-      {contextMenu &&
-        (() => {
-          const isCtxDebrided = checkIsModelDebrided(contextMenu.entry, debridedModels);
-          return createPortal(
-            <div
-              className="locaryn-ctx"
-              style={{
-                position: "fixed",
-                top: Math.max(10, Math.min(contextMenu.y, window.innerHeight - 200)),
-                left: Math.max(10, Math.min(contextMenu.x, window.innerWidth - 260)),
-                zIndex: 99999,
-              }}
-              ref={focusPremiereEntree}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={navigationMenu}
-              role="menu"
-              tabIndex={-1}
-            >
-              <div className="locaryn-ctx-label" style={{ paddingBottom: "4px", fontWeight: 700 }}>
-                {contextMenu.entry.title}
-              </div>
-              {contextMenu.entry.kind === "chat" && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="locaryn-ctx-item"
-                  onClick={() => {
-                    const tag = contextMenu.entry.tag;
-                    setContextMenu(null);
-                    void handleUseForChat(tag);
-                  }}
-                >
-                  <Icon name="chat" size={14} /> Utiliser dans le chat
-                </button>
-              )}
-              {isCtxDebrided ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="locaryn-ctx-item"
-                  style={{ fontSize: 13 }}
-                  onClick={() => void handleToggleDebridage(contextMenu.entry, false)}
-                >
-                  <Icon name="shield" size={14} /> Rétablir par défaut (Éthique)
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="locaryn-ctx-item"
-                  style={{ color: "var(--accent, #6366f1)", fontSize: 13, fontWeight: 600 }}
-                  onClick={() => void handleToggleDebridage(contextMenu.entry, true)}
-                >
-                  <Icon name="sparkle" size={14} /> Ajouter un débridage
-                </button>
-              )}
-              <div className="locaryn-ctx-sep" />
-              <button
-                type="button"
-                role="menuitem"
-                className="locaryn-ctx-item"
-                onClick={() => {
-                  const path = contextMenu.entry.path;
-                  setContextMenu(null);
-                  void handleOpenFolder(path);
-                }}
-              >
-                <Icon name="project" size={14} /> Ouvrir l'emplacement
-              </button>
-              {onDeleteModel && (
-                <button
-                  type="button"
-                  role="menuitem"
-                  className="locaryn-ctx-item"
-                  style={{ color: "var(--danger)" }}
-                  onClick={() => {
-                    const entryToDelete = contextMenu.entry;
-                    setContextMenu(null);
-                    void handleDelete(entryToDelete);
-                  }}
-                >
-                  <Icon name="trash" size={14} /> Supprimer
-                </button>
-              )}
-            </div>,
-            document.body,
-          );
-        })()}
     </div>
   );
 }

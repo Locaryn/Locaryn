@@ -1,4 +1,4 @@
-import { Icon, capabilityLabel } from "@locaryn/ui-core";
+import { capabilityLabel } from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,16 +14,28 @@ import {
   type ExtensionPermission,
   type ExtensionUpdateCheck,
   type InstalledExtension,
-  type MorphVersionRelease,
-  PERMISSION_LABELS,
   core,
 } from "../lib/core";
 import { consumePendingInstall, getPendingInstall, subscribeDeepLink } from "../lib/deepLink";
 import { confirmer, pickAnyFile } from "../lib/dialog";
-import { useI18n } from "../lib/i18n";
 import { ExtensionConfigPanel } from "./ExtensionConfigPanel";
 import { ExtensionInstallDialog } from "./ExtensionInstallDialog";
 import { ExtensionPermissionsModal } from "./ExtensionPermissionsModal";
+import { ChampRecherche } from "./reglages/ChampRecherche";
+import { type ActionMenu, MenuActions } from "./reglages/MenuActions";
+import { ChoixReglage, GroupeReglages } from "./reglages/Reglage";
+import { FichePaquet } from "./reglages/paquets/FichePaquet";
+import { LigneCatalogue } from "./reglages/paquets/LigneCatalogue";
+import { LigneNoyau } from "./reglages/paquets/LigneNoyau";
+import { LignePaquet } from "./reglages/paquets/LignePaquet";
+import {
+  type Avancement,
+  AvancementLot,
+  type Rapport,
+  RapportLot,
+} from "./reglages/paquets/LotMisesAJour";
+import { SourcesCatalogue } from "./reglages/paquets/SourcesCatalogue";
+import { composants, estBeta, familleDe } from "./reglages/paquets/paquet";
 
 /**
  * The extension store, wired to the real registry.
@@ -35,13 +47,13 @@ import { ExtensionPermissionsModal } from "./ExtensionPermissionsModal";
  * servers, rules and commands with the runtimes.
  */
 
-const ECOSYSTEM_FILTERS: { id: ExtensionEcosystem | "all"; label: string }[] = [
-  { id: "all", label: "Tous" },
-  { id: "locaryn", label: "Morphs Officiels Locaryn (Certifiés)" },
+/** « mcp » n'y est pas : les connecteurs ont leur propre rubrique. */
+const ECOSYSTEMES: { id: ExtensionEcosystem | "all"; label: string }[] = [
+  { id: "all", label: "Tous les écosystèmes" },
+  { id: "locaryn", label: "Morphs Locaryn" },
   { id: "claude_code", label: ECOSYSTEM_LABELS.claude_code },
   { id: "gemini_cli", label: ECOSYSTEM_LABELS.gemini_cli },
   { id: "opencode", label: ECOSYSTEM_LABELS.opencode },
-  { id: "mcp", label: ECOSYSTEM_LABELS.mcp },
 ];
 
 /** Combien d'extensions mises à jour en même temps pendant le lot. */
@@ -69,103 +81,11 @@ type BatchTarget = {
   run: () => Promise<InstalledExtension>;
 };
 
-/** What each compatibility level means, said plainly rather than with a colour. */
-const COMPAT: Record<string, { label: string; hint: string }> = {
-  native: { label: "Compatible", hint: "S'installe et fonctionne tel quel." },
-  adapted: {
-    label: "Converti",
-    hint: "Format étranger, entièrement déclaratif : converti sans perte à l'installation.",
-  },
-  partial: {
-    label: "Partiel",
-    hint: "Une partie du paquet ne peut pas fonctionner ici. Le détail est indiqué après l'installation.",
-  },
-  unsupported: {
-    label: "Non exécutable",
-    hint: "Listé pour la recherche : rien dans ce paquet ne peut tourner dans Locaryn.",
-  },
-};
-
-type InstalledExtensionFilter = "all" | "morphs" | "skills" | "cores";
-
-function installedExtensionKind(e: InstalledExtension): InstalledExtensionFilter {
-  if (e.core) return "cores";
-  // Toute installation est enregistrée comme `plugin` : c'est l'écosystème
-  // qui distingue un morph Locaryn (morph.json) d'un paquet d'un autre outil
-  // (skills Claude Code, Cursor…). Classer sur `kind` rangeait tous les
-  // morphs parmi les skills, et le filtre « Morphs » restait vide.
-  if (e.ecosystem !== "locaryn") return "skills";
-  return "morphs";
-}
-
-function installedExtensionKindLabel(e: InstalledExtension): string {
-  switch (installedExtensionKind(e)) {
-    case "cores":
-      return "Noyau";
-    case "skills":
-      return "Skill d'agent";
-    default:
-      return "Morph Locaryn";
-  }
-}
-
-function componentSummary(e: InstalledExtension): string {
-  const c = e.components;
-  const parts: string[] = [];
-  if (c.commands) parts.push(`${c.commands} commande${c.commands > 1 ? "s" : ""}`);
-  if (c.skills) parts.push(`${c.skills} skill${c.skills > 1 ? "s" : ""}`);
-  if (c.agents) parts.push(`${c.agents} agent${c.agents > 1 ? "s" : ""}`);
-  if (c.mcp_servers) parts.push(`${c.mcp_servers} connecteur MCP`);
-  if (c.rules) parts.push(`${c.rules} règle${c.rules > 1 ? "s" : ""}`);
-  if (c.hooks) parts.push(`${c.hooks} hook${c.hooks > 1 ? "s" : ""}`);
-  if (c.lsp_adapters) parts.push(`${c.lsp_adapters} LSP`);
-  if (c.figures) parts.push(`${c.figures} figure${c.figures > 1 ? "s" : ""}`);
-  return parts.length ? parts.join(" · ") : "aucun composant";
-}
-
 /** Permissions demandées par le manifeste que l'utilisateur n'a jamais
  *  tranchées. Ni accordées ni refusées : la question ne lui a pas été posée,
  *  et l'extension tourne amputée sans que rien ne le dise. */
 function undecidedPermissions(ext: InstalledExtension): ExtensionPermission[] {
   return ext.permissions.filter((p) => p.undecided).map((p) => p.permission);
-}
-
-/**
- * Les versions publiees d'un paquet.
- *
- * Le catalogue les porte quand la marketplace les declare. Quand il n'en
- * declare aucune, on ne liste que celle qu'on connait vraiment : l'ancienne
- * version de cet ecran en fabriquait trois autres — numeros, dates et sources
- * d'installation inventes — qui n'existaient nulle part et menaient a un
- * telechargement mort.
- */
-function versionsOf(entry: CatalogEntry): MorphVersionRelease[] {
-  if (entry.versions && entry.versions.length > 0) return entry.versions;
-  const version = entry.version ?? "";
-  if (!version) return [];
-  return [
-    {
-      version,
-      tag: `v${version}`,
-      // La maturité vient de la version, pas de l'écosystème : assimiler
-      // tous les morphs officiels à des bêtas rendait le filtre bêta muet et
-      // le point orange vide de sens.
-      is_beta: Boolean(entry.is_beta || version.includes("beta")),
-      install_source: entry.install_source,
-    },
-  ];
-}
-
-/** Author-provided description in the display language. Names are product
- *  nouns (caveman stays caveman): never translated, only descriptions are. */
-function extDescription(
-  e: { description?: string | null; descriptionEn?: string | null } | null | undefined,
-  lang: "fr" | "en",
-  fallback: string,
-): string {
-  if (!e) return fallback;
-  if (lang === "en") return e.descriptionEn ?? e.description ?? fallback;
-  return e.description ?? fallback;
 }
 
 export function ExtensionsSettings() {
@@ -175,37 +95,23 @@ export function ExtensionsSettings() {
     void core
       .listCapabilities()
       .then(setCanonique)
-      .catch(() => setCanonique(null));
+      .catch((e) => console.warn("[extensions] capacités illisibles :", e));
   }, []);
   const [tab, setTab] = useState<"installed" | "browse">("installed");
-  // Deux noms alternés pour l'animation d'onglet : un navigateur ne rejoue pas
-  // une animation dont le nom n'a pas changé, et on repasse souvent sur le
-  // même onglet.
-  const swapClass = tab === "installed" ? "locaryn-swap-a" : "locaryn-swap-b";
   const [installed, setInstalled] = useState<InstalledExtension[]>([]);
-  const [installedFilter, setInstalledFilter] = useState<InstalledExtensionFilter>("all");
   /** La liste canonique du daemon : les labels vivants, sans recompiler. */
   const [canonique, setCanonique] = useState<Capability[] | null>(null);
   const [snapshot, setSnapshot] = useState<CatalogSnapshot | null>(null);
   const [sources, setSources] = useState<CatalogSource[]>([]);
   const [ecosystem, setEcosystem] = useState<ExtensionEcosystem | "all">("all");
   const [query, setQuery] = useState("");
-  const { lang, t } = useI18n();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedDetailEntry, setSelectedDetailEntry] = useState<CatalogEntry | null>(null);
+  const fermerFiche = useCallback(() => setSelectedDetailEntry(null), []);
 
-  // Echap referme le tiroir, pas l'ecran qui le porte.
-  useEffect(() => {
-    if (!selectedDetailEntry) return;
-    const surTouche = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelectedDetailEntry(null);
-    };
-    window.addEventListener("keydown", surTouche);
-    return () => window.removeEventListener("keydown", surTouche);
-  }, [selectedDetailEntry]);
   const [showBetaMorphs, setShowBetaMorphs] = useState<boolean>(() => {
     return localStorage.getItem("locaryn_show_beta_morphs") !== "false";
   });
@@ -217,7 +123,6 @@ export function ExtensionsSettings() {
     window.addEventListener("locaryn-settings-changed", handler);
     return () => window.removeEventListener("locaryn-settings-changed", handler);
   }, []);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [configuring, setConfiguring] = useState<InstalledExtension | null>(null);
   // Fenêtre d'ajout (dépôt / dossier / ZIP, ou marketplace) et fenêtre de
   // permissions — des composants partagés avec le panneau Connecteurs.
@@ -245,19 +150,8 @@ export function ExtensionsSettings() {
   // Mise à jour en lot. `busy` est par-id, donc un drapeau global verrouille
   // toutes les cartes pendant que le lot tourne.
   const [updatingAll, setUpdatingAll] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{
-    total: number;
-    done: number;
-    /** Extensions en cours (jusqu'à BATCH_CONCURRENCY à la fois). */
-    current: string[];
-  } | null>(null);
-  const [batchReport, setBatchReport] = useState<{
-    updated: string[];
-    skipped: number;
-    failed: { name: string; reason: string }[];
-    /** Vrai quand l'utilisateur a annulé en cours de route. */
-    cancelled: boolean;
-  } | null>(null);
+  const [batchProgress, setBatchProgress] = useState<Avancement | null>(null);
+  const [batchReport, setBatchReport] = useState<Rapport | null>(null);
   // --- Noyaux alternatifs --------------------------------------------------
   /** État courant de chaque noyau installé (carte Démarrer/Arrêter). */
   const [coreStatuses, setCoreStatuses] = useState<Record<string, CoreStatus>>({});
@@ -275,17 +169,6 @@ export function ExtensionsSettings() {
   // cette session. Sans ce garde-fou, fermer la fenêtre par Échap la ferait
   // revenir au rafraîchissement suivant, en boucle.
   const permissionsAskedRef = useRef<Set<string>>(new Set());
-
-  // Échap ferme la fenêtre de permissions (installation ou édition). La
-  // fenêtre d'ajout gère la sienne.
-  useEffect(() => {
-    if (!permissionExt) return;
-    const onKey = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") setPermissionExt(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [permissionExt]);
 
   // Lien locaryn://install?src=… : l'intention est posée par App et consommée
   // ici — ouvre la fenêtre d'ajout avec la source pré-remplie. Vérifiée au
@@ -358,7 +241,8 @@ export function ExtensionsSettings() {
       // prochaine ouverture du panneau pendant 5 minutes.
       updatesCheckedAtRef.current = now;
       setUpdates(Object.fromEntries(list.map((u) => [u.id, u])));
-    } catch {
+    } catch (e) {
+      console.warn("[extensions] versions non vérifiées :", e);
       setUpdates({});
     }
   }, []);
@@ -398,40 +282,13 @@ export function ExtensionsSettings() {
     core
       .listCatalogSources()
       .then(setSources)
-      .catch(() => setSources([]));
+      .catch((e) => console.warn("[extensions] sources illisibles :", e));
   }, [loadInstalled, refreshUpdates]);
 
-  /** Les noyaux installés, pour leur carte et pour la création de session. */
-  const installedCores = useMemo(
-    () => installed.filter((e) => installedExtensionKind(e) === "cores"),
-    [installed],
-  );
-  const visibleInstalled = useMemo(
-    () =>
-      installed.filter(
-        (e) => installedFilter === "all" || installedExtensionKind(e) === installedFilter,
-      ),
-    [installed, installedFilter],
-  );
-  // Les noyaux ont une carte dédiée (pilotage et skills). Ils ne doivent pas
-  // réapparaître dans la liste générique des extensions, sinon un même noyau
-  // semble installé deux fois et mélange les modèles mentaux de l'utilisateur.
-  const visibleNonCoreInstalled = useMemo(
-    () => visibleInstalled.filter((e) => installedExtensionKind(e) !== "cores"),
-    [visibleInstalled],
-  );
-  const installedCounts = useMemo(
-    () => ({
-      all: installed.length,
-      morphs: installed.filter((e) => installedExtensionKind(e) === "morphs").length,
-      skills: installed.filter((e) => installedExtensionKind(e) === "skills").length,
-      cores: installedCores.length,
-    }),
-    [installed, installedCores],
-  );
-
-  const showCoreSection =
-    (installedFilter === "all" || installedFilter === "cores") && installedCores.length > 0;
+  const familles = useMemo(() => {
+    const de = (f: ReturnType<typeof familleDe>) => installed.filter((e) => familleDe(e) === f);
+    return { morphs: de("morphs"), skills: de("skills"), noyaux: de("noyaux") };
+  }, [installed]);
 
   /** Rafraîchit le statut des noyaux installés (silencieux, en parallèle). */
   const refreshCoreStatuses = useCallback(async () => {
@@ -441,7 +298,8 @@ export function ExtensionsSettings() {
       cores.map(async (c) => {
         try {
           return [c.id, await core.coreStatus(c.id)] as const;
-        } catch {
+        } catch (e) {
+          console.warn(`[extensions] état de ${c.id} illisible :`, e);
           return null;
         }
       }),
@@ -496,15 +354,6 @@ export function ExtensionsSettings() {
       setCoreBusy(null);
     }
   }
-
-  /** Libellé et couleur de l'état d'un noyau. */
-  const CORE_STATE_LABEL: Record<string, { label: string; ok: boolean; waiting: boolean }> = {
-    stopped: { label: "Arrêté", ok: false, waiting: false },
-    starting: { label: "Démarrage…", ok: false, waiting: true },
-    running: { label: "En marche", ok: true, waiting: false },
-    external: { label: "Externe (non supervisé)", ok: false, waiting: false },
-    error: { label: "Erreur", ok: false, waiting: false },
-  };
 
   useEffect(() => {
     if (tab !== "browse") return;
@@ -561,7 +410,7 @@ export function ExtensionsSettings() {
     if (tab === "browse") await loadCatalog();
     setNotice(
       enable
-        ? `${ext.display_name || ext.name} installée et activée — ${componentSummary(ext)}.`
+        ? `${ext.display_name || ext.name} installée et activée — ${composants(ext)}.`
         : `${ext.display_name || ext.name} installée, désactivée pour l'instant.`,
     );
   }
@@ -635,7 +484,7 @@ export function ExtensionsSettings() {
       await refreshUpdates(true);
       setNotice(
         enable
-          ? `Autorisations de ${ext.display_name || ext.name} enregistrées — ${componentSummary(ext)}.`
+          ? `Autorisations de ${ext.display_name || ext.name} enregistrées — ${composants(ext)}.`
           : `Autorisations de ${ext.display_name || ext.name} enregistrées, extension laissée inactive.`,
       );
       return;
@@ -750,8 +599,9 @@ export function ExtensionsSettings() {
     // un dernier reload unique garantit un état final cohérent.
     try {
       await core.reloadExtensions();
-    } catch {
+    } catch (e) {
       // Le panneau se rafraîchit quand même par loadInstalled ci-dessous.
+      console.warn("[extensions] rechargement après le lot impossible :", e);
     }
     await loadInstalled();
     await refreshUpdates(true);
@@ -764,6 +614,7 @@ export function ExtensionsSettings() {
     )
       return;
     setBusy(e.id);
+    setError(null);
     try {
       publishInstalled(await core.removeExtension(e.id));
       await refreshUpdates(true);
@@ -775,16 +626,6 @@ export function ExtensionsSettings() {
     }
   }
 
-  const grouped = useMemo(() => {
-    const map = new Map<ExtensionEcosystem, InstalledExtension[]>();
-    for (const e of visibleNonCoreInstalled) {
-      const list = map.get(e.ecosystem) ?? [];
-      list.push(e);
-      map.set(e.ecosystem, list);
-    }
-    return [...map.entries()];
-  }, [visibleNonCoreInstalled]);
-
   // Les serveurs MCP ont leur propre espace dans Connecteurs : ne pas les
   // mélanger avec les extensions et plugins dans ce catalogue.
   const entries = useMemo(() => {
@@ -793,8 +634,7 @@ export function ExtensionsSettings() {
     return raw.filter((entry) => {
       // Même sémantique que les cartes : version bêta = pre-release
       // annoncée par le catalogue ou numéro à suffixe. Rien d'autre.
-      const isBeta = Boolean(entry.is_beta || entry.version?.includes("beta"));
-      if (!showBetaMorphs && isBeta) return false;
+      if (!showBetaMorphs && estBeta(entry)) return false;
       if (ecosystem !== "all" && entry.ecosystem !== ecosystem) return false;
       if (!q) return true;
       return (
@@ -852,856 +692,226 @@ export function ExtensionsSettings() {
   }, [installed, entries, updates, catalogByName]);
   const pendingCount = batchTargets.filter((t) => !t.skip).length;
 
+  const ouvrirAutorisations = (e: InstalledExtension) =>
+    setPermissionExt({
+      ext: e,
+      grants: new Set(e.permissions.filter((p) => p.granted).map((p) => p.permission)),
+      ctx: "edit",
+    });
+  const nomCapacite = (id: string) =>
+    canonique?.find((c) => c.id === id)?.label ?? capabilityLabel(id);
+
+  async function importerZip() {
+    const chemin = await pickAnyFile("Archive ZIP", ["zip"]);
+    if (chemin) setInstallDialog({ open: true, kind: "extension", initialSource: chemin });
+  }
+
+  const lignePaquet = (e: InstalledExtension) => (
+    <LignePaquet
+      key={e.id}
+      paquet={e}
+      maj={updates[e.id]}
+      capacites={e.capabilities.map(nomCapacite)}
+      occupe={busy === e.id}
+      verrouille={updatingAll}
+      onBasculer={() => void toggleEnabled(e)}
+      onRegler={() => setConfiguring(e)}
+      onAutorisations={() => ouvrirAutorisations(e)}
+      onMettreAJour={() => void update(e)}
+      onRetirer={() => void remove(e)}
+    />
+  );
+
+  /** Les gestes d'un noyau : il se pilote à part, sans interrupteur. */
+  const gestesNoyau = (e: InstalledExtension): ActionMenu[] => [
+    {
+      icon: e.enabled ? "minus" : "check",
+      label: e.enabled ? "Désactiver" : "Activer",
+      disabled: busy === e.id,
+      onClick: () => void toggleEnabled(e),
+    },
+    { icon: "sliders", label: "Régler", onClick: () => setConfiguring(e) },
+    {
+      icon: "key",
+      label: "Autorisations",
+      disabled: e.permissions.length === 0,
+      onClick: () => ouvrirAutorisations(e),
+    },
+    {
+      icon: "refresh",
+      label: "Réinstaller depuis sa source",
+      disabled: busy === e.id || !e.source,
+      onClick: () => void update(e),
+    },
+    {
+      icon: "trash",
+      label: "Désinstaller",
+      danger: true,
+      disabled: busy === e.id,
+      onClick: () => void remove(e),
+    },
+  ];
+
   return (
-    <div className="locaryn-ext-settings">
-      <div className="locaryn-extension-intro">
-        <div>
-          <h3>Morphs, Skills &amp; Noyaux</h3>
-          <p>
-            Les <strong>Morphs Locaryn</strong> transforment la structure de l'application
-            (injection d'espaces Studio, barres d'outils, slots et moteurs IA dédiés). Les{" "}
-            <strong>Skills &amp; Packs d'agent</strong> fournissent des compétences et consignes
-            compatibles (Claude Code, Gemini CLI, OpenCode). Les <strong>Noyaux (Cores)</strong>{" "}
-            fournissent un moteur d'agent et une mémoire persistante alternatifs. Les serveurs et
-            outils de données se gèrent dans « Connecteurs &amp; MCP ».
-          </p>
-        </div>
-        <div className="locaryn-extension-legend" aria-label="Types de paquets">
-          <span title="Module complet avec intégration UI, slots déclaratifs et moteurs IA">
-            <strong>Morph</strong> · métamorphose UI &amp; moteur IA
-          </span>
-          <span title="Pack de compétences agentiques et consignes procédurales">
-            <strong>Skill / Pack</strong> · compétences d'agent &amp; règles
-          </span>
-          <span title="Agent autonome et système de mémoire persistante">
-            <strong>Noyau</strong> · mémoire &amp; agent alternatif
-          </span>
-        </div>
-      </div>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          gap: 12,
-          marginBottom: 16,
-          flexWrap: "wrap",
-        }}
-      >
-        <div style={{ display: "flex", gap: 8 }}>
-          <button
-            type="button"
-            className={`locaryn-tab-btn${tab === "installed" ? " locaryn-active" : ""}`}
-            onClick={() => setTab("installed")}
-          >
-            Paquets installés ({installedCounts.all})
-          </button>
-          <button
-            type="button"
-            className={`locaryn-tab-btn${tab === "browse" ? " locaryn-active" : ""}`}
-            onClick={() => setTab("browse")}
-          >
-            Découvrir
-          </button>
-        </div>
-
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className="locaryn-btn-ghost"
-            style={{ fontSize: 12 }}
-            disabled={updatingAll || busy !== null || pendingCount === 0}
-            title={
-              updatingAll
-                ? "Mise à jour en cours…"
-                : "Réinstalle depuis sa source chaque extension non à jour — installée ou vue dans le catalogue."
-            }
-            onClick={updateAll}
-          >
-            {updatingAll
-              ? "Mise à jour…"
-              : `Tout mettre à jour${pendingCount > 0 ? ` (${pendingCount})` : ""}`}
-          </button>
-          <button
-            type="button"
-            className="locaryn-btn-ghost"
-            style={{ fontSize: 12 }}
-            onClick={() => setSourcesOpen((v) => !v)}
-          >
-            Sources ({sources.filter((s) => s.enabled).length})
-          </button>
-          <button
-            type="button"
-            className="locaryn-btn-ghost"
-            style={{ fontSize: 12 }}
-            onClick={async () => {
-              const zipPath = await pickAnyFile("Archive ZIP", ["zip"]);
-              if (zipPath) {
-                setInstallDialog({ open: true, kind: "extension", initialSource: zipPath });
-              }
-            }}
-            title="Importer un Morph ou un Skill directement depuis une archive ZIP"
-          >
-            <Icon name="archive" size={15} /> Importer ZIP…
-          </button>
-          <button
-            type="button"
-            className="locaryn-btn-primary"
-            style={{ fontSize: 12, padding: "4px 12px" }}
-            onClick={() => setInstallDialog({ open: true, kind: "extension" })}
-            title="Installer un Morph, un Skill ou un Noyau depuis un dépôt, un dossier ou une archive"
-          >
-            + Installer un Morph ou un Skill
-          </button>
-        </div>
-      </div>
-
-      {tab === "installed" && (
-        <div className="locaryn-extension-filters" aria-label="Filtrer les paquets installés">
-          <span className="locaryn-field-hint">Afficher :</span>
-          {(
-            [
-              ["all", `Tout (${installedCounts.all})`],
-              ["morphs", `Morphs Locaryn (${installedCounts.morphs})`],
-              ["skills", `Skills & Consignes (${installedCounts.skills})`],
-              ["cores", `Noyaux (${installedCounts.cores})`],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`locaryn-chip${installedFilter === id ? " locaryn-chip-on" : ""}`}
-              onClick={() => setInstalledFilter(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {batchProgress && (
-        <div className="locaryn-card" style={{ marginBottom: 12, padding: "10px 14px" }}>
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: 12,
-            }}
-          >
-            <p className="locaryn-field-hint" style={{ margin: 0 }}>
-              {batchProgress.done}/{batchProgress.total} —{" "}
-              {batchProgress.current.length > 0
-                ? `en cours : ${batchProgress.current.join(", ")}`
-                : "en attente…"}
-            </p>
+    <>
+      <GroupeReglages
+        repere="Morphs et skills"
+        aide="Des modules qui ajoutent des écrans, des outils ou des savoir-faire."
+        action={
+          <div className="lo-regle-commande">
             <button
               type="button"
-              className="locaryn-btn-ghost"
-              style={{ fontSize: 12, flexShrink: 0 }}
-              onClick={cancelBatch}
+              className="locaryn-btn-primary"
+              onClick={() => setInstallDialog({ open: true, kind: "extension" })}
             >
-              Annuler
+              Installer
             </button>
-          </div>
-          <div
-            style={{
-              height: 4,
-              borderRadius: 2,
-              background: "var(--border)",
-              overflow: "hidden",
-              marginTop: 8,
-            }}
-          >
-            <div
-              style={{
-                height: "100%",
-                width: `${((batchProgress.done + batchProgress.current.length) / batchProgress.total) * 100}%`,
-                background: "var(--accent)",
-                transition: "width .2s ease",
-              }}
+            <MenuActions
+              label="Autres façons d'ajouter"
+              actions={[
+                {
+                  icon: "archive",
+                  label: "Importer un ZIP",
+                  onClick: () => void importerZip(),
+                },
+                {
+                  icon: "download",
+                  label:
+                    pendingCount > 0 ? `Tout mettre à jour (${pendingCount})` : "Tout est à jour",
+                  disabled: updatingAll || busy !== null || pendingCount === 0,
+                  onClick: () => void updateAll(),
+                },
+              ]}
             />
           </div>
-        </div>
-      )}
-
-      {batchReport && (
-        <div className="locaryn-card" style={{ marginBottom: 12, padding: "12px 14px" }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <strong style={{ fontSize: 13 }}>
-              {batchReport.cancelled ? "Mise à jour en lot annulée" : "Mise à jour en lot terminée"}
-            </strong>
+        }
+      >
+        <div className="lo-barre">
+          <ChoixReglage
+            label="Morphs et skills"
+            valeur={tab}
+            options={[
+              { value: "installed", label: `Installés (${installed.length})` },
+              { value: "browse", label: "Découvrir" },
+            ]}
+            onChange={setTab}
+          />
+          {tab === "installed" && pendingCount > 0 && !updatingAll && (
             <button
               type="button"
               className="locaryn-btn-ghost"
-              style={{ fontSize: 12 }}
-              onClick={() => setBatchReport(null)}
+              disabled={busy !== null}
+              onClick={() => void updateAll()}
             >
-              Fermer
+              {`Tout mettre à jour (${pendingCount})`}
             </button>
-          </div>
-          <p className="locaryn-field-hint" style={{ marginTop: 6 }}>
-            {batchReport.updated.length === 0
-              ? "Aucune mise à jour"
-              : `${batchReport.updated.length} mise${batchReport.updated.length > 1 ? "s" : ""} à jour`}
-            {batchReport.skipped > 0 ? `, ${batchReport.skipped} déjà à jour` : ""}
-            {batchReport.failed.length > 0
-              ? `, ${batchReport.failed.length} échec${batchReport.failed.length > 1 ? "s" : ""}`
-              : ""}
-            {batchReport.cancelled ? ", arrêtée sur demande." : "."}
+          )}
+        </div>
+        {batchProgress && <AvancementLot lot={batchProgress} onAnnuler={cancelBatch} />}
+        {batchReport && <RapportLot rapport={batchReport} onFermer={() => setBatchReport(null)} />}
+        {error && <div className="locaryn-vp-error">{error}</div>}
+        {notice && (
+          <p className="lo-note" role="status">
+            {notice}
           </p>
-          {batchReport.updated.length > 0 && (
-            <p className="locaryn-field-hint" style={{ marginTop: 4 }}>
-              À jour : {batchReport.updated.join(", ")}
+        )}
+      </GroupeReglages>
+
+      {tab === "installed" ? (
+        <>
+          {installed.length === 0 && (
+            <p className="lo-vide">
+              Rien d'installé pour l'instant. « Découvrir » montre ce qui existe.
             </p>
           )}
-          {batchReport.failed.length > 0 && (
-            <ul style={{ margin: "8px 0 0", paddingLeft: 18, color: "var(--danger)" }}>
-              {batchReport.failed.map((f) => (
-                <li key={f.name} style={{ fontSize: 12, marginBottom: 4 }}>
-                  {f.name} : {f.reason}
-                </li>
-              ))}
-            </ul>
+          {familles.morphs.length > 0 && (
+            <GroupeReglages
+              titre={installed.length > familles.morphs.length ? "Morphs" : undefined}
+            >
+              {familles.morphs.map(lignePaquet)}
+            </GroupeReglages>
           )}
-        </div>
-      )}
-
-      {error && (
-        <p className="locaryn-field-hint" style={{ color: "var(--danger)", marginBottom: 12 }}>
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p className="locaryn-field-hint" style={{ marginBottom: 12 }}>
-          {notice}
-        </p>
-      )}
-
-      {sourcesOpen && (
-        <div className="locaryn-card" style={{ marginBottom: 20, padding: 16 }}>
-          <h4 style={{ fontSize: "var(--text-md)", marginBottom: 4 }}>Sources de catalogue</h4>
-          <p className="locaryn-field-hint" style={{ marginBottom: 12 }}>
-            Les marketplaces Claude Code sont des dépôts contenant{" "}
-            <code>.claude-plugin/marketplace.json</code>. Ajoutez-en une par <code>owner/repo</code>
-            .
-          </p>
-          {sources.map((s) => {
-            const st = snapshot?.sources.find((x) => x.source.id === s.id);
-            return (
-              <div
-                key={s.id}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 10,
-                  padding: "8px 0",
-                  borderBottom: "1px solid var(--border)",
-                }}
-              >
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span
-                      className={`locaryn-health-dot ${
-                        st ? (st.ok ? "locaryn-health-ok" : "locaryn-health-off") : ""
-                      }`}
-                    />
-                    <strong style={{ fontSize: 13 }}>{s.label}</strong>
-                    <span className="locaryn-tag">{ECOSYSTEM_LABELS[s.ecosystem]}</span>
-                  </div>
-                  <span
-                    className="locaryn-field-hint"
-                    style={{ display: "block", wordBreak: "break-all" }}
-                  >
-                    {st?.error ?? (st ? `${st.entry_count} entrées` : s.url)}
-                  </span>
-                </div>
-                <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    style={{ fontSize: 12 }}
-                    onClick={() => core.setCatalogSourceEnabled(s.id, !s.enabled).then(setSources)}
-                  >
-                    {s.enabled ? "Désactiver" : "Activer"}
-                  </button>
-                  {!s.builtin && (
-                    <button
-                      type="button"
-                      className="locaryn-btn-ghost"
-                      style={{ fontSize: 12, color: "var(--danger)" }}
-                      onClick={() => core.removeCatalogSource(s.id).then(setSources)}
-                    >
-                      Retirer
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          <button
-            type="button"
-            className="locaryn-btn-ghost"
-            style={{ fontSize: 12, marginTop: 12 }}
-            onClick={() => setInstallDialog({ open: true, kind: "marketplace" })}
-          >
-            + Ajouter une marketplace
-          </button>
-        </div>
-      )}
-
-      <div className={swapClass} key={tab}>
-        {tab === "installed" ? (
-          <>
-            {(installedFilter === "all" || installedFilter === "cores") &&
-              installedCores.length > 0 && (
-                <section className="locaryn-card" style={{ padding: 16, marginBottom: 20 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
-                    <h4 style={{ fontSize: "var(--text-md)", margin: 0 }}>Noyaux alternatifs</h4>
-                    <span className="locaryn-tag">OpenClaw · Hermes · …</span>
-                  </div>
-                  <p className="locaryn-field-hint" style={{ marginBottom: 12 }}>
-                    Un noyau change le cerveau de l'agent (mémoire, skills, Home Assistant…) pour
-                    les conversations qui l'utilisent — le noyau Locaryn n'est jamais remplacé. Les
-                    messages d'une session à noyau partent chez <em>son</em> fournisseur, pas chez
-                    le vôtre.
-                  </p>
-                  {coreError && (
-                    <p
-                      className="locaryn-field-hint"
-                      style={{ color: "var(--danger)", marginBottom: 8 }}
-                    >
-                      {coreError}
-                    </p>
-                  )}
-                  {skillNotice && (
-                    <p className="locaryn-field-hint" style={{ marginBottom: 8 }}>
-                      {skillNotice}
-                    </p>
-                  )}
-                  <div className="locaryn-model-grid">
-                    {installedCores.map((e) => {
-                      const st = coreStatuses[e.id];
-                      const meta =
-                        CORE_STATE_LABEL[st?.state ?? "stopped"] ?? CORE_STATE_LABEL.stopped;
-                      return (
-                        <div key={e.id} className="locaryn-box-card">
-                          <div className="locaryn-box-head">
-                            <div style={{ minWidth: 0 }}>
-                              <h3 className="locaryn-box-name" data-no-translate>
-                                {e.display_name || e.name}
-                              </h3>
-                              <span className="locaryn-box-brand">
-                                v{e.version} · driver {e.core?.driver}
-                              </span>
-                            </div>
-                            <span
-                              className={`locaryn-health-dot ${
-                                meta.ok ? "locaryn-health-ok" : "locaryn-health-off"
-                              }`}
-                              title={st?.error ?? undefined}
-                            />
-                            <span className="locaryn-tag">{meta.label}</span>
-                          </div>
-                          <p className="locaryn-box-desc">
-                            {extDescription(e, lang, t("Pas de description fournie."))}
-                          </p>
-                          <p className="locaryn-field-hint" style={{ wordBreak: "break-all" }}>
-                            {e.core?.api_url}
-                          </p>
-                          {st?.state === "error" && st.error && (
-                            <p
-                              className="locaryn-field-hint"
-                              style={{ color: "var(--danger)", marginTop: 4 }}
-                            >
-                              {st.error}
-                            </p>
-                          )}
-                          {st?.state === "external" && (
-                            <p className="locaryn-field-hint" style={{ marginTop: 4 }}>
-                              Aucune commande de lancement déclarée : démarrez le noyau vous-même,
-                              Locaryn s'y connectera ensuite.
-                            </p>
-                          )}
-                          <div
-                            style={{
-                              marginTop: "auto",
-                              paddingTop: 12,
-                              borderTop: "1px solid var(--border)",
-                              display: "flex",
-                              justifyContent: "space-between",
-                              gap: 8,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              className="locaryn-btn-ghost"
-                              style={{ fontSize: 12 }}
-                              disabled={coreBusy === e.id}
-                              onClick={() => toggleSkills(e.id)}
-                            >
-                              {skillsOpen === e.id ? "Masquer les skills" : "Skills"}
-                            </button>
-                            <div style={{ display: "flex", gap: 8 }}>
-                              {st?.state === "running" ? (
-                                <button
-                                  type="button"
-                                  className="locaryn-btn-ghost"
-                                  style={{ fontSize: 12, color: "var(--danger)" }}
-                                  disabled={coreBusy === e.id}
-                                  onClick={() => runCoreAction(e.id, "stop")}
-                                >
-                                  {coreBusy === e.id ? "…" : "Arrêter"}
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="locaryn-btn-primary"
-                                  style={{ fontSize: 12 }}
-                                  disabled={coreBusy === e.id || st?.state === "external"}
-                                  onClick={() => runCoreAction(e.id, "start")}
-                                >
-                                  {coreBusy === e.id
-                                    ? "…"
-                                    : st?.state === "starting"
-                                      ? "Démarrage…"
-                                      : "Démarrer"}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                          {skillsOpen === e.id && (
-                            <div
-                              style={{
-                                marginTop: 12,
-                                paddingTop: 12,
-                                borderTop: "1px solid var(--border)",
-                              }}
-                            >
-                              {e.core?.skills_install && (
-                                <p className="locaryn-field-hint" style={{ marginBottom: 8 }}>
-                                  Installation :{" "}
-                                  <code>
-                                    {e.core.skills_install.replace("{{slug}}", "@owner/skill")}
-                                  </code>
-                                </p>
-                              )}
-                              {(coreSkills[e.id] ?? []).length === 0 ? (
-                                <p className="locaryn-field-hint">
-                                  Aucun skill indexé pour ce noyau.
-                                </p>
-                              ) : (
-                                <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
-                                  {(coreSkills[e.id] ?? []).map((sk) => (
-                                    <li
-                                      key={sk.slug}
-                                      style={{
-                                        display: "flex",
-                                        justifyContent: "space-between",
-                                        gap: 10,
-                                        alignItems: "flex-start",
-                                        padding: "8px 0",
-                                        borderBottom: "1px solid var(--border)",
-                                      }}
-                                    >
-                                      <div style={{ minWidth: 0 }}>
-                                        <strong style={{ fontSize: 13 }} data-no-translate>
-                                          {sk.name}
-                                        </strong>
-                                        {!sk.verified && (
-                                          <span className="locaryn-tag" style={{ marginLeft: 6 }}>
-                                            non vérifié
-                                          </span>
-                                        )}
-                                        {extDescription(sk, lang, "") && (
-                                          <span
-                                            className="locaryn-field-hint"
-                                            style={{ display: "block" }}
-                                          >
-                                            {extDescription(sk, lang, "")}
-                                          </span>
-                                        )}
-                                      </div>
-                                      <button
-                                        type="button"
-                                        className="locaryn-btn-ghost"
-                                        style={{ fontSize: 12, flexShrink: 0 }}
-                                        disabled={coreBusy === `${e.id}:${sk.slug}`}
-                                        onClick={() => installSkill(e, sk.slug)}
-                                      >
-                                        {coreBusy === `${e.id}:${sk.slug}` ? "…" : "Installer"}
-                                      </button>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </section>
-              )}
-            {!showCoreSection && visibleNonCoreInstalled.length === 0 ? (
-              <p className="locaryn-field-hint">
-                {installed.length === 0
-                  ? "Aucune extension, plugin ou noyau installé. Ouvrez « Découvrir » pour parcourir les catalogues, ou installez un paquet depuis un dépôt."
-                  : "Aucun paquet de cette famille ne correspond au filtre sélectionné."}
-              </p>
-            ) : (
-              grouped.map(([eco, list]) => (
-                <div key={eco} style={{ marginBottom: 24 }}>
-                  <h4 style={{ fontSize: "var(--text-md)", marginBottom: 10 }}>
-                    {ECOSYSTEM_LABELS[eco]}
-                  </h4>
-                  <div className="locaryn-model-grid">
-                    {list.map((e) => (
-                      <div key={e.id} className="locaryn-box-card">
-                        <div className="locaryn-box-head">
-                          <div>
-                            <h3 className="locaryn-box-name" data-no-translate>
-                              {e.display_name || e.name}
-                            </h3>
-                            <span className="locaryn-box-brand">
-                              v{e.version}
-                              {e.author ? ` · ${e.author}` : ""}
-                            </span>
-                          </div>
-                          <span className="locaryn-tag">{installedExtensionKindLabel(e)}</span>
-                          <span
-                            className={`locaryn-tag${e.enabled ? " locaryn-tag-installed" : ""}`}
-                          >
-                            {e.enabled ? "actif" : "inactif"}
-                          </span>
-                          {updates[e.id]?.update_available && (
-                            <span
-                              className="locaryn-tag"
-                              style={{ color: "var(--accent)" }}
-                              title={`v${updates[e.id]?.latest_version ?? ""} disponible sur GitHub (dernière release — bêta comprise — ou branche par défaut)`}
-                            >
-                              Mise à jour dispo · v{updates[e.id]?.latest_version}
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="locaryn-box-desc">
-                          {extDescription(e, lang, t("Pas de description fournie."))}
-                        </p>
-                        <p className="locaryn-field-hint">{componentSummary(e)}</p>
-                        {e.capabilities.length > 0 && (
-                          <p className="locaryn-field-hint" style={{ marginTop: 6 }}>
-                            Capacités :{" "}
-                            {e.capabilities
-                              .map(
-                                (id) =>
-                                  canonique?.find((c) => c.id === id)?.label ?? capabilityLabel(id),
-                              )
-                              .join(" · ")}
-                          </p>
-                        )}
-                        {updates[e.id]?.error && (
-                          <p
-                            className="locaryn-field-hint"
-                            style={{ color: "var(--text-faint)", marginTop: 4 }}
-                          >
-                            Vérification de mise à jour impossible : {updates[e.id]?.error}
-                          </p>
-                        )}
-
-                        {e.permissions.length > 0 && (
-                          <p className="locaryn-field-hint" style={{ marginTop: 6 }}>
-                            Permissions :{" "}
-                            {e.permissions
-                              .map(
-                                (p) =>
-                                  `${PERMISSION_LABELS[p.permission]}${
-                                    p.granted
-                                      ? ""
-                                      : p.undecided
-                                        ? " (jamais demandée)"
-                                        : " (refusée)"
-                                  }`,
-                              )
-                              .join(", ")}
-                          </p>
-                        )}
-
-                        {e.load_errors.length > 0 && (
-                          <p
-                            className="locaryn-field-hint"
-                            style={{ color: "var(--danger)", marginTop: 6 }}
-                          >
-                            {e.load_errors.length} composant(s) illisible(s) : {e.load_errors[0]}
-                          </p>
-                        )}
-
-                        <div
-                          style={{
-                            marginTop: "auto",
-                            paddingTop: 12,
-                            borderTop: "1px solid var(--border)",
-                            display: "flex",
-                            justifyContent: "space-between",
-                            gap: 8,
-                          }}
-                        >
-                          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                            <button
-                              type="button"
-                              className="locaryn-btn-ghost"
-                              style={{ fontSize: 12 }}
-                              disabled={updatingAll || busy === e.id || !e.source}
-                              title={
-                                e.source
-                                  ? "Réinstalle depuis la source enregistrée, remontée à la dernière release GitHub (bêta comprise)"
-                                  : "Aucune source enregistrée — impossible de mettre à jour."
-                              }
-                              onClick={() => update(e)}
-                            >
-                              {busy === e.id ? "…" : "Mettre à jour"}
-                            </button>
-                            <button
-                              type="button"
-                              className="locaryn-btn-ghost"
-                              style={{ fontSize: 12 }}
-                              disabled={updatingAll}
-                              onClick={() => setConfiguring(e)}
-                            >
-                              Régler
-                            </button>
-                            <button
-                              type="button"
-                              className="locaryn-btn-ghost"
-                              style={{ fontSize: 12 }}
-                              onClick={() =>
-                                setPermissionExt({
-                                  ext: e,
-                                  grants: new Set(
-                                    e.permissions.filter((p) => p.granted).map((p) => p.permission),
-                                  ),
-                                  ctx: "edit",
-                                })
-                              }
-                              disabled={updatingAll || e.permissions.length === 0}
-                            >
-                              Permissions
-                            </button>
-                          </div>
-                          <div style={{ display: "flex", gap: 8 }}>
-                            <button
-                              type="button"
-                              className={e.enabled ? "locaryn-btn-ghost" : "locaryn-btn-primary"}
-                              style={{ fontSize: 12 }}
-                              disabled={updatingAll || busy === e.id}
-                              onClick={() => toggleEnabled(e)}
-                            >
-                              {busy === e.id ? "…" : e.enabled ? "Désactiver" : "Activer"}
-                            </button>
-                            <button
-                              type="button"
-                              className="locaryn-btn-ghost"
-                              style={{ fontSize: 12, color: "var(--danger)" }}
-                              disabled={updatingAll || busy === e.id}
-                              onClick={() => remove(e)}
-                            >
-                              Désinstaller
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))
-            )}
-          </>
-        ) : (
-          <>
-            <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-              <input
-                className="locaryn-input"
-                style={{ flex: "1 1 220px" }}
-                placeholder="Rechercher une extension…"
-                value={query}
-                onChange={(ev) => setQuery(ev.target.value)}
-              />
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                disabled={refreshing}
-                onClick={refreshCatalog}
-              >
-                {refreshing ? "Actualisation…" : "Actualiser"}
-              </button>
-            </div>
-
-            <div className="locaryn-size-chips" style={{ marginBottom: 16 }}>
-              {ECOSYSTEM_FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`locaryn-chip${ecosystem === f.id ? " locaryn-chip-on" : ""}`}
-                  onClick={() => setEcosystem(f.id)}
-                >
-                  {f.label}
-                </button>
+          {familles.skills.length > 0 && (
+            <GroupeReglages titre="Skills">{familles.skills.map(lignePaquet)}</GroupeReglages>
+          )}
+          {familles.noyaux.length > 0 && (
+            <GroupeReglages
+              titre="Noyaux"
+              aide="Un autre cerveau pour les conversations qui le choisissent : leurs messages partent chez son fournisseur."
+            >
+              {coreError && <div className="locaryn-vp-error">{coreError}</div>}
+              {skillNotice && <p className="lo-note">{skillNotice}</p>}
+              {familles.noyaux.map((e) => (
+                <LigneNoyau
+                  key={e.id}
+                  noyau={e}
+                  statut={coreStatuses[e.id]}
+                  occupe={coreBusy === e.id}
+                  skills={skillsOpen === e.id ? (coreSkills[e.id] ?? []) : null}
+                  skillOccupe={
+                    coreBusy?.startsWith(`${e.id}:`) ? coreBusy.slice(e.id.length + 1) : null
+                  }
+                  onAction={(action) => void runCoreAction(e.id, action)}
+                  onSkills={() => void toggleSkills(e.id)}
+                  onInstallerSkill={(slug) => void installSkill(e, slug)}
+                  communes={gestesNoyau(e)}
+                />
               ))}
-            </div>
-
-            {snapshot?.fetched_at == null ? (
-              <p className="locaryn-field-hint">
-                Aucun catalogue en cache. Lancez « Actualiser » pour lire les marketplaces Claude
-                Code, l'index Gemini CLI et les plugins OpenCode publiés sur npm. Les serveurs MCP
-                sont classés dans « Connecteurs & MCP ».
-              </p>
-            ) : entries.length === 0 ? (
-              <p className="locaryn-field-hint">Aucun résultat pour cette recherche.</p>
-            ) : (
-              <div className="locaryn-model-grid">
-                {entries.map((c: CatalogEntry) => {
-                  const compat = COMPAT[c.compat] ?? COMPAT.unsupported;
-                  const canInstall = c.compat !== "unsupported" && !!c.install_source;
-                  // Maturité de la version affichée — l'écosystème ne dit
-                  // rien : un morph officiel peut être stable comme bêta.
-                  const beta = Boolean(c.is_beta || c.version?.includes("beta"));
-                  return (
-                    <div
-                      key={c.id}
-                      className="locaryn-box-card"
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        justifyContent: "space-between",
-                        cursor: "pointer",
-                      }}
-                      title="Voir le détail"
-                      onClick={(e) => {
-                        // Comme au catalogue de modeles : toute la carte ouvre
-                        // le detail. Viser un bouton de trois lignes de haut
-                        // pour lire une fiche est une precision qu'on demande
-                        // sans raison. Les commandes internes — installer, le
-                        // lien vers la source — gardent la main.
-                        if ((e.target as HTMLElement).closest("button, a")) return;
-                        setSelectedDetailEntry(c);
-                      }}
-                    >
-                      <div>
-                        <div className="locaryn-box-head">
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <span className="locaryn-box-brand">
-                              {c.author ? `${c.author} · ` : ""}
-                              {c.version ? `v${c.version} · ` : ""}
-                              {c.catalog_label}
-                            </span>
-                            <h3
-                              className="locaryn-box-name"
-                              style={{
-                                overflow: "hidden",
-                                textOverflow: "ellipsis",
-                                whiteSpace: "nowrap",
-                              }}
-                              title={c.display_name}
-                              data-no-translate
-                            >
-                              {c.display_name}
-                            </h3>
-                          </div>
-                          {/* Point orange : une pre-release se voit au premier
-                              coup d'œil, le vert « Compatible » qui suit parle
-                              d'installabilité, pas de stabilité. */}
-                          {beta && (
-                            <span
-                              className="locaryn-health-dot locaryn-health-warn"
-                              title="Bêta · non testé"
-                              style={{ flexShrink: 0 }}
-                            />
-                          )}
-                          <span
-                            className="locaryn-tag"
-                            style={{
-                              flexShrink: 0,
-                              background:
-                                c.ecosystem === "locaryn"
-                                  ? "rgba(var(--accent-rgb), 0.15)"
-                                  : undefined,
-                              color: c.ecosystem === "locaryn" ? "var(--accent)" : undefined,
-                            }}
-                          >
-                            {ECOSYSTEM_LABELS[c.ecosystem]}
-                          </span>
-                        </div>
-
-                        <p
-                          className="locaryn-box-desc"
-                          style={{
-                            display: "-webkit-box",
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: "vertical",
-                            overflow: "hidden",
-                            minHeight: 48,
-                          }}
-                        >
-                          {extDescription(c, lang, t("Pas de description fournie."))}
-                        </p>
-
-                        <p
-                          className="locaryn-field-hint"
-                          title={compat.hint}
-                          style={{ marginTop: 6, display: "flex", flexWrap: "wrap", gap: 4 }}
-                        >
-                          <span
-                            style={{
-                              fontWeight: 600,
-                              color:
-                                c.compat === "native"
-                                  ? "var(--success, #10b981)"
-                                  : c.compat === "adapted"
-                                    ? "var(--accent)"
-                                    : "var(--text-faint)",
-                            }}
-                          >
-                            {compat.label}
-                          </span>
-                          {c.advertised.length > 0 && <span>· {c.advertised.join(" · ")}</span>}
-                        </p>
-                      </div>
-
-                      {/* Meme pied que les cartes du catalogue de modeles :
-                          l'etat a gauche, l'ouverture du tiroir a droite.
-                          L'installation directe reste la pour le cas courant ;
-                          le tiroir sert a choisir la version. */}
-                      <div className="locaryn-box-foot">
-                        {c.installed ? (
-                          <span className="locaryn-tag locaryn-tag-installed">installée</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className="locaryn-btn-primary"
-                            disabled={!canInstall || busy === c.id || updatingAll}
-                            title={canInstall ? c.install_source : compat.hint}
-                            onClick={() => installFromCatalog(c)}
-                          >
-                            {busy === c.id ? "Installation…" : "Installer"}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="locaryn-box-detail"
-                          onClick={() => setSelectedDetailEntry(c)}
-                        >
-                          Détail <Icon name="forward" size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </>
-        )}
-      </div>
+            </GroupeReglages>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="lo-barre">
+            <ChampRecherche valeur={query} libelle="Rechercher un paquet" onChange={setQuery} />
+            <select
+              className="locaryn-select"
+              aria-label="Écosystème"
+              value={ecosystem}
+              onChange={(ev) =>
+                setEcosystem(ECOSYSTEMES.find((f) => f.id === ev.target.value)?.id ?? "all")
+              }
+            >
+              {ECOSYSTEMES.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              className="locaryn-btn-ghost"
+              disabled={refreshing}
+              onClick={() => void refreshCatalog()}
+            >
+              {refreshing ? "Actualisation…" : "Actualiser"}
+            </button>
+          </div>
+          {entries.length === 0 && (
+            <p className="lo-vide">
+              {snapshot?.fetched_at == null
+                ? "Le catalogue n'a pas encore été lu."
+                : "Aucun résultat pour cette recherche."}
+            </p>
+          )}
+          {entries.map((c) => (
+            <LigneCatalogue
+              key={c.id}
+              entree={c}
+              occupe={busy === c.id}
+              verrouille={updatingAll}
+              onInstaller={() => void installFromCatalog(c)}
+              onDetail={() => setSelectedDetailEntry(c)}
+            />
+          ))}
+          <SourcesCatalogue
+            sources={sources}
+            catalogue={snapshot}
+            onSources={setSources}
+            onAjouter={() => setInstallDialog({ open: true, kind: "marketplace" })}
+          />
+        </>
+      )}
 
       {installDialog.open && (
         <ExtensionInstallDialog
@@ -1709,188 +919,41 @@ export function ExtensionsSettings() {
           initialSource={installDialog.initialSource}
           onClose={() => setInstallDialog((s) => ({ ...s, open: false }))}
           onExtensionInstalled={(ext, enable) => finishInstall(ext, enable)}
-          onMarketplaceAdded={(sources) => {
-            setSources(sources);
-            setNotice("Marketplace ajoutée. Lancez « Actualiser » pour la lire.");
+          onMarketplaceAdded={(liste) => {
+            setSources(liste);
+            setNotice("Source ajoutée. « Actualiser » la lira.");
           }}
         />
       )}
-
-      {/* Le detail d'un paquet s'ouvre dans le meme tiroir que celui du
-          catalogue de modeles : meme geste, meme place a l'ecran, meme
-          structure d'en-tete. Porte dans `document.body` parce que
-          `.locaryn-app` porte un transform d'entree, qui ferait d'elle le bloc
-          conteneur de tout `position: fixed` descendant. */}
-      {selectedDetailEntry &&
-        createPortal(
-          (() => {
-            const c = selectedDetailEntry;
-            const compat = COMPAT[c.compat] ?? COMPAT.unsupported;
-            const beta = Boolean(c.is_beta || c.version?.includes("beta"));
-            return (
-              <div className="locaryn-drawer-layer">
-                <button
-                  type="button"
-                  className="locaryn-drawer-scrim"
-                  aria-label="Fermer le détail"
-                  onClick={() => setSelectedDetailEntry(null)}
-                />
-                <aside className="locaryn-drawer" aria-label={t(`Détail de ${c.display_name}`)}>
-                  <header className="locaryn-drawer-head">
-                    <div className="locaryn-drawer-ident">
-                      <span className="locaryn-box-brand">
-                        {c.author ? `${c.author} · ` : ""}
-                        {c.catalog_label}
-                      </span>
-                      <h2 className="locaryn-drawer-name" data-no-translate>
-                        {c.display_name}
-                      </h2>
-                    </div>
-                    <button
-                      type="button"
-                      className="locaryn-drawer-close"
-                      title="Fermer"
-                      onClick={() => setSelectedDetailEntry(null)}
-                    >
-                      <Icon name="close" size={16} />
-                    </button>
-                  </header>
-
-                  <div className="locaryn-drawer-body">
-                    <p className="locaryn-drawer-desc">
-                      {extDescription(c, lang, t("Aucune description fournie pour ce paquet."))}
-                    </p>
-
-                    <div className="locaryn-drawer-meta">
-                      <div>
-                        <span>Écosystème</span>
-                        <strong>{ECOSYSTEM_LABELS[c.ecosystem]}</strong>
-                      </div>
-                      <div>
-                        <span>Compatibilité</span>
-                        <strong title={compat.hint}>{compat.label}</strong>
-                      </div>
-                      <div>
-                        <span>Maturité</span>
-                        <strong
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            gap: 6,
-                          }}
-                        >
-                          {beta && (
-                            <span
-                              className="locaryn-health-dot locaryn-health-warn"
-                              title="Bêta · non testé"
-                            />
-                          )}
-                          {beta ? "Bêta · non testé" : "Stable"}
-                        </strong>
-                      </div>
-                    </div>
-
-                    {c.advertised.length > 0 && (
-                      <div className="locaryn-drawer-caps">
-                        {c.advertised.map((a) => (
-                          <span key={a} className="locaryn-tag">
-                            {a}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {c.homepage && (
-                      <a
-                        href={c.homepage}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="locaryn-btn-ghost locaryn-drawer-source"
-                      >
-                        <Icon name="code" size={15} /> Voir le code source
-                      </a>
-                    )}
-
-                    <div className="locaryn-box-variants">
-                      <span className="locaryn-box-variants-title">Versions disponibles</span>
-                      {versionsOf(c).map((v) => {
-                        const posee = installed.find(
-                          (e) => e.name === c.name || e.id.endsWith(`:${c.name}`),
-                        );
-                        const courante =
-                          posee && (posee.version === v.version || posee.version === v.tag);
-                        return (
-                          <div
-                            key={v.version}
-                            className="locaryn-box-variant-row locaryn-variant-stack"
-                          >
-                            <div className="locaryn-variant-head">
-                              <div className="locaryn-box-variant-info">
-                                <span className="locaryn-variant-size">v{v.version}</span>
-                                <span
-                                  className={`locaryn-tag${v.is_beta ? " locaryn-tag-beta" : " locaryn-tag-installed"}`}
-                                >
-                                  {v.is_beta ? "Bêta · non testé" : "Stable"}
-                                </span>
-                                {v.released_at && (
-                                  <span className="locaryn-stat-vram">{v.released_at}</span>
-                                )}
-                              </div>
-                              <div className="locaryn-variant-actions">
-                                {courante ? (
-                                  <span className="locaryn-tag locaryn-tag-installed">
-                                    Installée
-                                  </span>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="locaryn-btn-primary"
-                                    disabled={busy === c.id || updatingAll}
-                                    onClick={() => installSpecificVersion(c, v)}
-                                  >
-                                    {busy === c.id
-                                      ? "Installation…"
-                                      : posee
-                                        ? `Basculer (v${v.version})`
-                                        : `Installer v${v.version}`}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                            {v.summary && <p className="locaryn-box-variant-note">{v.summary}</p>}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </aside>
-              </div>
-            );
-          })(),
-          document.body,
-        )}
-
-      {/* Dans le corps du document : monté ici, son voile restait pris dans la
-          zone principale et la « Bibliothèque » du rail restait claire. */}
-      {configuring &&
-        createPortal(
-          <ExtensionConfigPanel
-            extension={configuring}
-            onClose={() => {
-              setConfiguring(null);
-              loadInstalled();
-            }}
-          />,
-          document.body,
-        )}
-
+      {selectedDetailEntry && (
+        <FichePaquet
+          entree={selectedDetailEntry}
+          installe={installed.find(
+            (e) =>
+              e.name === selectedDetailEntry.name || e.id.endsWith(`:${selectedDetailEntry.name}`),
+          )}
+          occupe={busy === selectedDetailEntry.id || updatingAll}
+          onInstaller={(v) => void installSpecificVersion(selectedDetailEntry, v)}
+          onFermer={fermerFiche}
+        />
+      )}
+      {configuring && (
+        <ExtensionConfigPanel
+          extension={configuring}
+          onClose={() => {
+            setConfiguring(null);
+            void loadInstalled();
+          }}
+        />
+      )}
       {permissionExt && (
         <ExtensionPermissionsModal
           extension={permissionExt.ext}
           initialGrants={permissionExt.grants}
           onDone={handlePermissionsDone}
+          onFermer={() => setPermissionExt(null)}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -2,13 +2,14 @@
 //! over HTTP/1.1 + SSE. Used by the CLI and the desktop app when acting
 //! in client mode against a remote server (e.g. DGX Spark supercomputer).
 
+pub mod conversation;
 pub mod secure_client;
 
 use futures::TryStreamExt as _;
-use locaryn_events::{SseError, StreamEvent};
+use locaryn_events::SseError;
 use locaryn_shared_types::{
-    ApiError, ConnectionMode, Health, InstalledExtension, Message, Project, Provider, Session,
-    Task, TaskStatus,
+    ApiError, ConnectionMode, Health, InstalledExtension, Project, Provider, Session, Task,
+    TaskStatus,
 };
 use std::path::PathBuf;
 use std::time::Duration;
@@ -145,18 +146,8 @@ impl LocarynClient {
 
     async fn decode_error(resp: reqwest::Response) -> SdkError {
         let status = resp.status().as_u16();
-        match resp.json::<ApiError>().await {
-            Ok(body) => SdkError::Api {
-                code: body.error.code,
-                message: body.error.message,
-                status,
-            },
-            Err(_) => SdkError::Api {
-                code: format!("http_{status}"),
-                message: format!("HTTP {status}"),
-                status,
-            },
-        }
+        let corps = resp.text().await.unwrap_or_default();
+        erreur_du_corps(status, &corps)
     }
 
     // ---- Health & Info ----------------------------------------------------
@@ -282,45 +273,14 @@ impl LocarynClient {
         }
     }
 
-    pub async fn list_messages(&self, session_id: &str) -> Result<Vec<Message>, SdkError> {
-        let resp = self
-            .add_auth(
-                self.http
-                    .get(self.url(&format!("/v1/sessions/{session_id}"))),
-            )
-            .send()
-            .await?;
-        if resp.status().is_success() {
-            let v: SessionDetail = resp.json().await?;
-            Ok(v.messages)
-        } else {
-            Err(Self::decode_error(resp).await)
-        }
-    }
-
+    /// Envoyer un message, sans répondre aux questions du modèle : pour un client
+    /// qui n'a pas d'endroit où les poser. Sinon, [`Self::converser`].
     pub async fn send_message(
         &self,
         session_id: &str,
         content: &str,
-    ) -> Result<impl futures::Stream<Item = Result<StreamEvent, SdkError>> + Send, SdkError> {
-        let body = serde_json::json!({ "content": content });
-        let resp = self
-            .add_auth(
-                self.http
-                    .post(self.url(&format!("/v1/sessions/{session_id}/messages")))
-                    // Le délai du client couvre la requête *et* la lecture du
-                    // flux : à 30 s, toute réponse un peu longue était coupée,
-                    // et un premier message qui attend le chargement du modèle
-                    // annulait ce chargement.
-                    .timeout(STREAM_TIMEOUT)
-                    .json(&body),
-            )
-            .send()
-            .await?;
-        if !resp.status().is_success() {
-            return Err(Self::decode_error(resp).await);
-        }
-        Ok(locaryn_events::sse_stream(resp.bytes_stream()).map_err(SdkError::from))
+    ) -> Result<conversation::FluxReponse, SdkError> {
+        self.converser(session_id, content, false).await
     }
 
     /// Pose (ou, avec `None`, efface) l'exception de permissions d'une
@@ -585,13 +545,19 @@ impl LocarynClient {
         engine: locaryn_shared_types::ProviderEngine,
         model: Option<&str>,
     ) -> Result<serde_json::Value, SdkError> {
-        let engine_name = format!("{engine:?}").to_lowercase();
+        let engine_name = engine.as_token();
         let mut body = serde_json::json!({ "engine": engine_name });
         if let Some(m) = model {
             body["model"] = serde_json::Value::String(m.to_string());
         }
         let resp = self
-            .add_auth(self.http.post(self.url("/v1/supervisor/start")).json(&body))
+            .add_auth(
+                self.http
+                    .post(self.url("/v1/supervisor/start"))
+                    // Charger un gros modèle dépasse largement trente secondes.
+                    .timeout(CORE_START_TIMEOUT)
+                    .json(&body),
+            )
             .send()
             .await?;
         if resp.status().is_success() {
@@ -605,7 +571,7 @@ impl LocarynClient {
         &self,
         engine: locaryn_shared_types::ProviderEngine,
     ) -> Result<serde_json::Value, SdkError> {
-        let engine_name = format!("{engine:?}").to_lowercase();
+        let engine_name = engine.as_token();
         let body = serde_json::json!({ "engine": engine_name });
         let resp = self
             .add_auth(self.http.post(self.url("/v1/supervisor/stop")).json(&body))
@@ -665,16 +631,26 @@ impl LocarynClient {
         selection: Option<&serde_json::Value>,
         companions: Option<&serde_json::Value>,
     ) -> Result<impl futures::Stream<Item = Result<bytes::Bytes, SdkError>> + Send, SdkError> {
-        let body = serde_json::json!({
+        let mut body = serde_json::json!({
             "endpoint": endpoint,
             "name": model,
             "heretic": heretic.unwrap_or(false),
             "consent": consent.unwrap_or(false),
-            "selection": selection,
-            "companions": companions,
         });
+        // Absents plutôt que nuls : le service refuse un `null` pour une liste.
+        for (cle, valeur) in [("selection", selection), ("companions", companions)] {
+            if let Some(v) = valeur {
+                body[cle] = v.clone();
+            }
+        }
         let resp = self
-            .add_auth(self.http.post(self.url("/v1/models/pull")).json(&body))
+            .add_auth(
+                self.http
+                    .post(self.url("/v1/models/pull"))
+                    // Un modèle pèse des gigaoctets : trente secondes le coupaient.
+                    .timeout(STREAM_TIMEOUT)
+                    .json(&body),
+            )
             .send()
             .await?;
         if !resp.status().is_success() {
@@ -1300,12 +1276,6 @@ impl LocarynClient {
     }
 }
 
-#[derive(Debug, Clone, serde::Deserialize)]
-struct SessionDetail {
-    #[serde(default)]
-    messages: Vec<Message>,
-}
-
 #[derive(Debug, Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ApprovalDecision {
@@ -1320,6 +1290,27 @@ pub enum ApprovalScope {
     Session,
     Project,
     Always,
+}
+
+/// L'erreur que porte une réponse refusée. Les routes récentes écrivent
+/// `{"error":"…"}` au lieu de `{"error":{"code","message"}}` : leur explication
+/// se perdait derrière « HTTP 422 ».
+fn erreur_du_corps(status: u16, corps: &str) -> SdkError {
+    if let Ok(body) = serde_json::from_str::<ApiError>(corps) {
+        return SdkError::Api {
+            code: body.error.code,
+            message: body.error.message,
+            status,
+        };
+    }
+    let explication = serde_json::from_str::<serde_json::Value>(corps)
+        .ok()
+        .and_then(|v| v["error"].as_str().map(str::to_string));
+    SdkError::Api {
+        code: format!("http_{status}"),
+        message: explication.unwrap_or_else(|| format!("HTTP {status}")),
+        status,
+    }
 }
 
 /// Probe a remote server's health with a short timeout.
@@ -1343,4 +1334,20 @@ pub fn terminal_status(status: TaskStatus) -> bool {
         status,
         TaskStatus::Completed | TaskStatus::Cancelled | TaskStatus::Failed
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn l_explication_du_service_survit_aux_deux_formes_d_erreur() {
+        let lue = |corps: &str| match erreur_du_corps(422, corps) {
+            SdkError::Api { message, .. } => message,
+            autre => autre.to_string(),
+        };
+        assert_eq!(lue(r#"{"error":{"code":"x","message":"non"}}"#), "non");
+        assert_eq!(lue(r#"{"error":"rien à compresser"}"#), "rien à compresser");
+        assert_eq!(lue("<html>"), "HTTP 422");
+    }
 }

@@ -140,12 +140,12 @@ impl NotificationPrefs {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_notification_prefs(core: State<'_, Core>) -> NotificationPrefs {
     NotificationPrefs::load(&core.data_dir)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_notification_prefs(
     core: State<'_, Core>,
     prefs: NotificationPrefs,
@@ -172,7 +172,7 @@ pub struct TaskbarProgress {
 ///
 /// Un état inconnu est refusé plutôt que traduit au hasard : une barre qui
 /// annonce « terminé » sur une erreur ment.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_taskbar_progress(
     app: tauri::AppHandle,
     core: State<'_, Core>,
@@ -189,7 +189,7 @@ pub fn set_taskbar_progress(
         "error" => tauri::window::ProgressBarStatus::Error,
         autre => return Err(format!("état de barre de progression inconnu : {autre}")),
     };
-    let Some(fenetre) = app.get_webview_window("main") else {
+    let Some(fenetre) = app.get_window("main") else {
         // Pas de fenêtre — l'application tourne réduite dans la zone de
         // notification. Il n'y a alors pas d'icône à décorer, et ce n'est pas
         // une erreur.

@@ -8,6 +8,7 @@
 //! reviendrait à maintenir deux politiques de sécurité en parallèle.
 
 use crate::approval::{ApprovalHandle, ApprovalRequest};
+use crate::commande::{Appel, Direct};
 use crate::host_tools::HostToolsHandle;
 use crate::question::QuestionHandle;
 use crate::tools::{approval_decision, dispatch_tool, ApprovalInput, Risk, ToolContext, ToolSpec};
@@ -341,12 +342,13 @@ pub async fn execute_tool_call(
         }
         // `{{secret:nom}}` : la valeur n'est mise qu'ici, après l'accord et
         // juste avant l'envoi à l'extension — la carte d'outil et l'historique
-        // gardent la référence. Les outils intégrés (shell du projet) n'en
-        // reçoivent pas : seul un morph qui l'annonce s'en sert.
+        // gardent la référence. Une ligne de commande n'en reçoit pas : elle
+        // reste lisible dans la liste des processus et dans l'historique du
+        // shell. Ce que l'on tape dans une commande ouverte, si.
         if crate::coffre::reference_dans(&args) {
             let vers_extension = !crate::tools::is_native_tool(tool)
                 || tool.starts_with(crate::mcp_tools::MCP_PREFIX);
-            let refus = if vers_extension {
+            let refus = if vers_extension || crate::commande::secret_permis(tool, &args) {
                 match crate::coffre::substituer(&args) {
                     Ok(pleins) => {
                         args = pleins;
@@ -356,7 +358,9 @@ pub async fn execute_tool_call(
                 }
             } else {
                 Some(format!(
-                    "les références {{{{secret:…}}}} ne vont qu'aux outils d'extension, pas à « {tool} »"
+                    "les références {{{{secret:…}}}} ne vont pas dans « {tool} ». Une commande qui demande \
+                     un mot de passe attend : la référence se tape alors dans `text` de {}",
+                    crate::commande::SUIVRE
                 ))
             };
             if let Some(motif) = refus {
@@ -386,17 +390,8 @@ pub async fn execute_tool_call(
                     // Ce que l'outil écrit en tournant part tout de suite à
                     // l'écran (secrets masqués) ; une file pleine perd un
                     // morceau plutôt que de ralentir l'outil.
-                    let direct = tx.clone();
-                    let appel = call_id.to_string();
-                    let recepteur: locaryn_mcp::progression::Recepteur =
-                        std::sync::Arc::new(move |texte: String| {
-                            let _ = direct.try_send(StreamEvent::ToolOutput {
-                                call_id: appel.clone(),
-                                text: crate::coffre::masquer(&texte),
-                            });
-                        });
-                    locaryn_mcp::progression::suivre(
-                        recepteur,
+                    crate::commande::relayer(
+                        Direct::pour_l_outil(tx, call_id),
                         crate::mcp_tools::dispatch_mcp_tool(mcp, tool, &args),
                     )
                     .await
@@ -409,6 +404,13 @@ pub async fn execute_tool_call(
                     artifact: None,
                 },
             }
+        } else if crate::commande::sert(tool) {
+            let appel = Appel {
+                ctx,
+                direct: Direct::pour_l_outil(tx, call_id),
+                question,
+            };
+            crate::commande::executer(tool, &args, &appel).await
         } else {
             dispatch_tool(tool, &args, ctx).await
         };

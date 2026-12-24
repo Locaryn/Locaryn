@@ -231,7 +231,10 @@ fn evaluate(
 /// de modèle. Sans cela, en profil automatique (qui remplit la carte de
 /// contexte), plus aucun modèle ne paraissait tenir.
 async fn machine_pour_charger(core: &Core) -> llmfit::HardwareProfile {
-    let machine = llmfit::profile();
+    let machine = machine_mesuree().await.unwrap_or_else(|e| {
+        tracing::warn!(error = %e, "sonde du matériel relancée sur place");
+        llmfit::profile()
+    });
     let en_marche = core
         .supervisor
         .residency(&ProviderEngine::LlamaCpp)
@@ -508,12 +511,12 @@ pub struct RefusDeChargement {
     pub overridable: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn caution_level(core: State<'_, Core>) -> CautionLevel {
     CautionSetting::load(&core.data_dir).level
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_caution_level(core: State<'_, Core>, level: CautionLevel) -> Result<(), String> {
     CautionSetting { level }
         .save(&core.data_dir)
@@ -572,8 +575,18 @@ pub async fn check_model_fit(core: State<'_, Core>, model: String) -> Result<Mod
 /// appel : c'est elle qui change entre le moment où l'utilisateur ouvre la
 /// liste des modèles et celui où il en charge un.
 #[tauri::command]
-pub fn llmfit_hardware() -> llmfit::HardwareProfile {
-    llmfit::profile()
+pub async fn llmfit_hardware() -> Result<llmfit::HardwareProfile, String> {
+    machine_mesuree().await
+}
+
+/// Le profil matériel, sondé hors du fil principal et des fils du moteur
+/// asynchrone. Le premier appel lance `nvidia-smi` et PowerShell : plusieurs
+/// secondes sur une machine chargée. Fait sur le fil principal, il figeait la
+/// fenêtre (« ne répond pas ») le temps des sondes, dès le démarrage.
+async fn machine_mesuree() -> Result<llmfit::HardwareProfile, String> {
+    tokio::task::spawn_blocking(llmfit::profile)
+        .await
+        .map_err(|e| format!("sonde du matériel interrompue : {e}"))
 }
 
 /// Une fiche du catalogue, telle que l'interface la connaît avant tout

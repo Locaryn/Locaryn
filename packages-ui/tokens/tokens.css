@@ -26,7 +26,7 @@
 
   --text: #f2f1ed;
   --text-dim: #a9ada7;
-  --text-faint: #7c817c;
+  --text-faint: #868b86; /* 4,5:1 au moins, jusque sur --surface-2 */
 
   /* ── Rampe accent ───────────────────────────────────────── */
   --accent-100: #e4f1ea;
@@ -53,7 +53,7 @@
   --neutral-100: #f2f1ed;
   --neutral-200: #d8d9d3;
   --neutral-300: #a9ada7;
-  --neutral-400: #7c817c;
+  --neutral-400: #868b86;
   --neutral-500: #5a5f5c;
   --neutral-600: #3f4446;
   --neutral-700: #25292b;
@@ -136,8 +136,7 @@
   --layout-right: 340px;
   --layout-bottom: 200px;
   --measure: 760px; /* largeur maximale du texte long */
-  --statusbar-h: 32px; /* barre d'état en pied d'application */
-  --topbar-h: 52px; /* barre de titre : zone de deplacement de la fenetre */
+  --topbar-h: 60px; /* barre de titre : zone de deplacement de la fenetre */
 
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -158,7 +157,7 @@
 
   --text: #17191a;
   --text-dim: #5c605c;
-  --text-faint: #84887f;
+  --text-faint: #696d65; /* 4,5:1 au moins, jusque sur --surface-2 */
 
   /* L'accent s'assombrit pour tenir le contraste sur fond clair. */
   --accent: #3f7a5c;
@@ -173,17 +172,17 @@
   --neutral-100: #17191a;
   --neutral-200: #3f4446;
   --neutral-300: #5c605c;
-  --neutral-400: #84887f;
+  --neutral-400: #696d65;
   --neutral-500: #a6a9a2;
   --neutral-600: #ccccc4;
   --neutral-700: #e2e2dc;
   --neutral-800: #f1f1ed;
   --neutral-900: #f7f7f4;
 
-  --danger: #b4584a;
-  --danger-rgb: 180, 88, 74;
-  --warn: #9a7328;
-  --warn-rgb: 154, 115, 40;
+  --danger: #a94f41;
+  --danger-rgb: 169, 79, 65;
+  --warn: #7d5a1b;
+  --warn-rgb: 125, 90, 27;
   --info: #3e6c9e;
   --info-rgb: 62, 108, 158;
 
@@ -254,23 +253,22 @@
    d'une application. Les transitions ne portent que sur transform
    et opacity : le compositeur fait le travail, le téléphone tient.
    ═══════════════════════════════════════════════════════════ */
-/* Pilote un seul offset, sur un ancetre commun aux deux traces (rail et part
-   faite) : une transformation posee independamment sur chaque <svg> tournait
-   sur sa propre horloge, et les deux versions du meme dessin derivaient l'une
-   de l'autre au fil des cycles — la part faite semblait avancer avant le
-   rail. Une seule animation, lue par les deux via cette propriete
-   personnalisee, ne peut pas se desynchroniser d'elle-meme. */
-@property --lo-wave-x {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
-@keyframes lo-wave {
+/* Le segment du fil d'attente, d'un bord à l'autre (voir loading.css). */
+@keyframes lo-fil {
   from {
-    --lo-wave-x: 0px;
+    transform: translateX(-110%);
   }
   to {
-    --lo-wave-x: -24px;
+    transform: translateX(310%);
+  }
+}
+/* La lueur du texte vivant. */
+@keyframes lo-lum {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -30% 0;
   }
 }
 @keyframes lo-fade-up {
@@ -321,47 +319,6 @@
   }
   50% {
     box-shadow: 0 0 0 7px rgba(var(--accent-rgb), 0);
-  }
-}
-/* Le balayage de l'onde indéterminée : le masque lumineux traverse le rail sans jamais décaler les sinusoïdes. */
-@keyframes lo-wave-sweep {
-  0% {
-    -webkit-mask-position: 0% 0;
-    mask-position: 0% 0;
-  }
-  100% {
-    -webkit-mask-position: 100% 0;
-    mask-position: 100% 0;
-  }
-}
-/* Onde courte : le ruban s'efface juste avant de repartir au rail. */
-@keyframes lo-w-fade {
-  0%,
-  93% {
-    opacity: 1;
-  }
-  96.5%,
-  99% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-/* Les étincelles de l'arrivée. */
-@keyframes lo-spark {
-  0%,
-  78% {
-    opacity: 0;
-    transform: translateY(-2px) scale(0.3);
-  }
-  85% {
-    opacity: 0.9;
-  }
-  95%,
-  100% {
-    opacity: 0;
-    transform: translateY(-15px) scale(1);
   }
 }
 /* Pastille d'état pendant qu'une tâche tourne. */

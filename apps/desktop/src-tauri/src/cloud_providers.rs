@@ -123,7 +123,7 @@ pub async fn cloud_usage_of(
 }
 
 /// Les autres PC Locaryn ajoutés comme fournisseurs de modèle.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn serveurs_modeles(core: State<'_, Core>) -> Vec<cloud::serveurs::ServeurModeles> {
     cloud::serveurs::lister(&core.data_dir)
         .into_iter()
@@ -292,6 +292,41 @@ pub async fn cloud_provider_status(
     let h = host(&core);
     let p = cloud::find(&h, &provider).await?;
     Ok(cloud::gateway::status(&h, &p).await)
+}
+
+/// Où en est la passerelle, étape par étape, et le geste qui la débloque.
+/// `null` pour un service distant.
+#[tauri::command]
+pub async fn cloud_provider_diagnostic(
+    core: State<'_, Core>,
+    provider: String,
+) -> Result<Option<cloud::diagnostic::Diagnostic>, String> {
+    let h = host(&core);
+    let p = cloud::find(&h, &provider).await?;
+    let mut d = cloud::diagnostic::diagnostic(&h, &p).await;
+    if let Some(d) = &mut d {
+        // Le rapport se colle dans un message : rien n'y désigne la personne.
+        d.rapport = format!(
+            "Locaryn {}\n{}",
+            env!("CARGO_PKG_VERSION"),
+            crate::journaux::masquer(&d.rapport)
+        );
+    }
+    Ok(d)
+}
+
+/// Reposer le programme de la passerelle, sans toucher à ses données, puis la
+/// redémarrer.
+#[tauri::command]
+pub async fn cloud_provider_repair(
+    core: State<'_, Core>,
+    provider: String,
+) -> Result<CloudProviderStatus, String> {
+    let h = host(&core);
+    let p = cloud::find(&h, &provider).await?;
+    exiger_shell(&core, &p).await?;
+    cloud::gateway::uninstall(&h, &p).await?;
+    cloud::gateway::start(&h, &p).await
 }
 
 /// Installer la passerelle avec la commande déclarée par le manifeste.

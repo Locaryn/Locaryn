@@ -8,7 +8,7 @@
 //! On relève les descendants **avant** d'arrêter le parent : une fois celui-ci
 //! parti, plus rien ne relie ses enfants à lui.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System, UpdateKind};
 
 /// Un processus repéré : son numéro et l'heure de son démarrage, pour ne pas
@@ -17,6 +17,51 @@ use sysinfo::{Pid, ProcessRefreshKind, RefreshKind, System, UpdateKind};
 pub struct Repere {
     pub pid: u32,
     pub debut: u64,
+}
+
+/// Un processus, avec de quoi savoir à qui il appartient.
+#[derive(Debug, Clone)]
+pub struct Programme {
+    pub repere: Repere,
+    /// `None` : le système refuse de le dire (processus d'un autre compte).
+    pub chemin: Option<PathBuf>,
+    pub arguments: Vec<String>,
+}
+
+/// Le repère d'un processus vivant.
+pub fn repere(pid: u32) -> Option<Repere> {
+    photographier().process(Pid::from_u32(pid)).map(|p| Repere {
+        pid,
+        debut: p.start_time(),
+    })
+}
+
+/// Tous les processus de la machine dont l'exécutable porte ce nom.
+pub fn programmes_nommes(nom: &str) -> Vec<Programme> {
+    let sys = System::new_with_specifics(
+        RefreshKind::new().with_processes(
+            ProcessRefreshKind::new()
+                .with_exe(UpdateKind::Always)
+                .with_cmd(UpdateKind::Always),
+        ),
+    );
+    sys.processes()
+        .values()
+        // Sous Linux, les fils d'un processus y figurent aussi.
+        .filter(|p| p.thread_kind().is_none() && p.name().eq_ignore_ascii_case(nom))
+        .map(|p| Programme {
+            repere: Repere {
+                pid: p.pid().as_u32(),
+                debut: p.start_time(),
+            },
+            chemin: p.exe().map(Path::to_path_buf),
+            arguments: p
+                .cmd()
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect(),
+        })
+        .collect()
 }
 
 /// Une photographie des processus de la machine.
@@ -118,11 +163,35 @@ pub fn liberer_dossier(dossier: &Path) -> usize {
     tues
 }
 
-fn dans(chemin: &Path, base: &Path) -> bool {
+/// Le nom d'un processus (`node.exe`), et s'il tourne depuis `dossier`.
+/// `None` : il n'existe pas, ou plus.
+pub fn decrire(pid: u32, dossier: &Path) -> Option<(String, bool)> {
+    let sys = System::new_with_specifics(
+        RefreshKind::new().with_processes(
+            ProcessRefreshKind::new()
+                .with_exe(UpdateKind::Always)
+                .with_cwd(UpdateKind::Always)
+                .with_cmd(UpdateKind::Always),
+        ),
+    );
+    let p = sys.process(Pid::from_u32(pid))?;
+    let dedans = dossier
+        .canonicalize()
+        .is_ok_and(|base| tourne_depuis(p, &base));
+    Some((p.name().to_string_lossy().into_owned(), dedans))
+}
+
+/// Ce chemin est-il dans `base` ? Les deux sont comparés sous leur forme
+/// réelle (liens suivis) quand elle est lisible.
+pub fn dans(chemin: &Path, base: &Path) -> bool {
+    if chemin.starts_with(base) {
+        return true;
+    }
+    let base = base.canonicalize().unwrap_or_else(|_| base.to_path_buf());
     chemin
         .canonicalize()
-        .map(|c| c.starts_with(base))
-        .unwrap_or_else(|_| chemin.starts_with(base))
+        .map(|c| c.starts_with(&base))
+        .unwrap_or_else(|_| chemin.starts_with(&base))
 }
 
 fn tourne_depuis(p: &sysinfo::Process, base: &Path) -> bool {

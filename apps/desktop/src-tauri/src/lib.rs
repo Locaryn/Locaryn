@@ -16,6 +16,7 @@ use locaryn_agent_runtime::approval_gate;
 mod attention;
 mod client_cert;
 mod cloud_providers;
+mod commandes_ouvertes;
 mod compression;
 mod core_engines;
 mod extensions;
@@ -88,6 +89,23 @@ use uuid::Uuid;
 /// The window close button hides the desktop shell into the tray. Only the
 /// explicit tray quit action is allowed to terminate the process.
 static TRAY_QUIT_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+/// Fermer pour de vrai, service compris, au lieu de se ranger près de l'horloge.
+pub(crate) fn quitter(app: &tauri::AppHandle) {
+    TRAY_QUIT_REQUESTED.store(true, Ordering::SeqCst);
+    // La fenêtre d'abord : l'arrêt du service, des moteurs et des passerelles
+    // occupe le fil principal plusieurs secondes, et Windows la montrait
+    // « ne répond pas » jusqu'à la fin.
+    // `get_window` : dès qu'un onglet du navigateur intégré est ouvert, la
+    // fenêtre porte deux vues et `get_webview_window` ne la rend plus.
+    if let Some(fenetre) = app.get_window(startup::MAIN_LABEL) {
+        if let Err(e) = fenetre.hide() {
+            tracing::warn!(error = %e, "fenêtre non masquée avant la fermeture");
+        }
+    }
+    server_mode::stop_daemon();
+    app.exit(0);
+}
 
 /// Console processes inherit a new visible console from a GUI parent on
 /// Windows unless this flag is set. Keep every implementation subprocess
@@ -490,7 +508,7 @@ async fn core_health(core: State<'_, Core>) -> Result<Health, String> {
 /// destination in the native Save As dialog. The source is confined to the
 /// application's generated-audio directory so this command cannot become an
 /// arbitrary file-copy primitive.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_audio_as(source_path: String, destination_path: String) -> Result<(), String> {
     let source = std::fs::canonicalize(&source_path)
         .map_err(|e| format!("note vocale introuvable : {e}"))?;
@@ -517,7 +535,7 @@ fn save_audio_as(source_path: String, destination_path: String) -> Result<(), St
 /// Copy a generated image after the user explicitly selected a destination.
 /// Restrict the source to Locaryn's generated-image directory so exposing this
 /// command cannot turn the chat action into an arbitrary file-copy primitive.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_image_as(source_path: String, destination_path: String) -> Result<(), String> {
     let source = std::fs::canonicalize(&source_path)
         .map_err(|e| format!("image générée introuvable : {e}"))?;
@@ -737,12 +755,12 @@ impl ModelPreferences {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_model_preferences(core: State<'_, Core>) -> ModelPreferences {
     ModelPreferences::load(&core.data_dir)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_model_preferences(
     core: State<'_, Core>,
     mut preferences: ModelPreferences,
@@ -795,12 +813,12 @@ impl WindowPreferences {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_window_preferences(core: State<'_, Core>) -> WindowPreferences {
     WindowPreferences::load(&core.data_dir)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_window_preferences(
     core: State<'_, Core>,
     preferences: WindowPreferences,
@@ -890,10 +908,7 @@ async fn plan_task(
         .timeout(std::time::Duration::from_secs(90))
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client
-        .post(&url)
-        .json(&body)
-        .send()
+    let resp = locaryn_agent_runtime::petite_tache::envoyer(client.post(&url), body)
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {
@@ -1323,6 +1338,7 @@ async fn delete_session(core: State<'_, Core>, id: Uuid) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     pieces_jointes::oublier(&core.data_dir, id);
     compression::oublier(id);
+    locaryn_agent_runtime::commande::fermer_conversation(id);
     Ok(())
 }
 
@@ -5491,9 +5507,16 @@ async fn stop_generation(
     }
 }
 
+/// Arrêter un seul sous-agent, sans toucher à la conversation ni aux autres.
+/// Rend `false` s'il avait déjà fini.
+#[tauri::command]
+async fn stop_subagent(app: tauri::AppHandle, session_id: Uuid, agent_id: String) -> bool {
+    sous_agents::arreter_un(&app, session_id, &agent_id)
+}
+
 /// Le jeton Hugging Face des réglages, partagé avec le serveur de la machine :
 /// sans lui, un modèle verrouillé installé depuis le téléphone échouait.
-#[tauri::command]
+#[tauri::command(async)]
 fn set_hf_token_machine(token: String) -> Result<(), String> {
     locaryn_config::set_hf_token(&token).map_err(|e| e.to_string())
 }
@@ -6099,12 +6122,12 @@ impl InferenceConfig {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_inference_config(core: State<'_, Core>) -> InferenceConfig {
     InferenceConfig::load(&core.data_dir)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_inference_config(
     core: State<'_, Core>,
     config: InferenceConfig,
@@ -6570,7 +6593,7 @@ async fn delete_model_cmd(
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_models_folder(path: Option<String>) -> Result<(), String> {
     let repli = locaryn_config::models_dir();
     // Le fichier d'un modèle se montre sélectionné dans son dossier ; un
@@ -7256,13 +7279,7 @@ async fn boot(app: tauri::AppHandle) -> Result<(), Box<dyn std::error::Error + S
                     .menu(&menu)
                     .show_menu_on_left_click(false)
                     .on_menu_event(move |app, event| match event.id.as_ref() {
-                        "show" => {
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.unminimize();
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
-                        }
+                        "show" => startup::focus_existing(app),
                         "restart_daemon" => {
                             let app_handle = app.clone();
                             let s_item = status_item_ev.clone();
@@ -7283,9 +7300,7 @@ async fn boot(app: tauri::AppHandle) -> Result<(), Box<dyn std::error::Error + S
                             });
                         }
                         "quit" => {
-                            TRAY_QUIT_REQUESTED.store(true, Ordering::SeqCst);
-                            server_mode::stop_daemon();
-                            app.exit(0);
+                            quitter(app);
                         }
                         _ => {}
                     })
@@ -7296,12 +7311,7 @@ async fn boot(app: tauri::AppHandle) -> Result<(), Box<dyn std::error::Error + S
                             ..
                         } = event
                         {
-                            let app = tray.app_handle();
-                            if let Some(window) = app.get_webview_window("main") {
-                                let _ = window.unminimize();
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
+                            startup::focus_existing(tray.app_handle());
                         }
                     })
                     .build(&app)?;
@@ -7357,6 +7367,7 @@ async fn boot(app: tauri::AppHandle) -> Result<(), Box<dyn std::error::Error + S
 }
 
 pub fn run() {
+    locaryn_config::reseau::ecarter_la_boucle_locale_du_proxy();
     // Le journal va aussi dans un fichier : sur une application installée, la
     // console n'est visible de personne, et « À propos → Journaux » doit avoir
     // quelque chose à montrer.
@@ -7485,6 +7496,7 @@ pub fn run() {
             list_messages,
             send_message,
             stop_generation,
+            stop_subagent,
             compress_chat_context,
             run_terminal,
             run_terminal_stop,
@@ -7554,6 +7566,8 @@ pub fn run() {
             storage_root::espace_disque_modeles,
             storage_root::set_storage_root,
             storage_root::clean_temp,
+            storage_root::donnees_locaryn,
+            storage_root::remettre_a_zero,
             pull_model,
             cancel_pull_model,
             set_hf_token_machine,
@@ -7592,6 +7606,9 @@ pub fn run() {
             notifications::get_notification_prefs,
             notifications::set_notification_prefs,
             notifications::set_taskbar_progress,
+            commandes_ouvertes::commande_ouverte,
+            commandes_ouvertes::repondre_commande,
+            commandes_ouvertes::arreter_commande,
             attention::pending_attention,
             attention::answer_attention,
             attention::dismiss_attention,
@@ -7617,6 +7634,8 @@ pub fn run() {
             cloud_providers::serveur_modeles_ajouter,
             cloud_providers::serveur_modeles_retirer,
             cloud_providers::cloud_provider_status,
+            cloud_providers::cloud_provider_diagnostic,
+            cloud_providers::cloud_provider_repair,
             cloud_providers::cloud_provider_start,
             cloud_providers::cloud_provider_open_dashboard,
             cloud_providers::cloud_provider_install,
@@ -7767,6 +7786,9 @@ pub fn run() {
                 // Covers shutdown paths other than the tray menu as well. The
                 // child is killed before the desktop process disappears.
                 server_mode::stop_daemon();
+                // Les commandes laissées ouvertes par le modèle, avec tout ce
+                // qu'elles ont lancé.
+                locaryn_agent_runtime::commande::fermer_tout();
                 // Libérer la VRAM : tuer tous les moteurs d'inférence supervisés
                 // (llama-server et consorts). Sans ceci, ils restent en mémoire
                 // après la fermeture de l'application.

@@ -241,9 +241,17 @@ fn probe_static() -> StaticProbe {
     // machine — resterait « aucun GPU » jusqu'au prochain lancement. Un second
     // essai ne coûte qu'une fraction de seconde, et seulement quand le premier
     // n'a rien trouvé.
-    let gpu = probe_gpu().or_else(|| {
-        std::thread::sleep(Duration::from_millis(700));
-        probe_gpu()
+    //
+    // Le NPU se cherche pendant ce temps : chaque sonde lance un processus, et
+    // les enchaîner doublait l'attente du premier écran.
+    let (gpu, npu_name) = std::thread::scope(|portee| {
+        let npu = portee.spawn(probe_npu);
+        let gpu = probe_gpu().or_else(|| {
+            std::thread::sleep(Duration::from_millis(700));
+            probe_gpu()
+        });
+        // Une sonde qui panique vaut « pas de NPU », comme une sonde en échec.
+        (gpu, npu.join().unwrap_or(None))
     });
     let unified = gpu.as_ref().is_some_and(|g| g.unified);
     let (measured_bw, measured) = match sample_ram_bandwidth_gbps() {
@@ -281,7 +289,7 @@ fn probe_static() -> StaticProbe {
         ram_bandwidth_measured: measured,
         vram_bandwidth_gbps,
         unified_memory: unified,
-        npu_name: probe_npu(),
+        npu_name,
     }
 }
 

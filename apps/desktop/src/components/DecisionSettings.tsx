@@ -2,6 +2,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
 import { type EtatDecisions, core, isTauri } from "../lib/core";
 import { echecJournalise } from "../lib/messages";
+import { EtatPoint, LigneReglage } from "./reglages/Reglage";
 
 type Progres = { etape: string; detail: string; fini: boolean; erreur: string | null };
 
@@ -21,17 +22,19 @@ export function DecisionSettings() {
     core
       .decisionsEtat()
       .then(setEtat)
-      .catch(() => {
-        // Sans état lisible, la carte propose simplement l'installation.
-      });
+      // Sans état lisible, la ligne propose simplement l'installation.
+      .catch(echecJournalise("DecisionSettings : decisionsEtat"));
     if (!isTauri) return;
     const un = listen<Progres>("locaryn://laya-progres", (ev) => {
       setProgres(ev.payload.fini ? null : ev.payload);
       if (ev.payload.fini) {
         setErreur(ev.payload.erreur);
-        void core.decisionsEtat().then(setEtat);
+        core
+          .decisionsEtat()
+          .then(setEtat)
+          .catch(echecJournalise("DecisionSettings : decisionsEtat"));
       }
-    }).catch(echecJournalise("DecisionSettings : decisionsEtat"));
+    }).catch(echecJournalise("DecisionSettings : écoute de l'installation"));
     return () => {
       void un.then((f) => f?.());
     };
@@ -50,32 +53,29 @@ export function DecisionSettings() {
   }
 
   const enCours = progres !== null || etat?.en_cours === true;
+  const etatLisible = enCours
+    ? (progres?.detail ?? "Installation en cours…")
+    : etat?.installe
+      ? `Installé, sur ${etat.appareil === "cuda" ? "la carte NVIDIA" : "le processeur"}`
+      : "Non installé";
   return (
-    <div className="locaryn-field">
-      <span className="locaryn-field-label">Décisions rapides des morphs</span>
-      <p className="locaryn-field-hint">
-        Un petit modèle local aide le contrôle du bureau et du navigateur à choisir où cliquer et à
-        vérifier le résultat, en une fraction de seconde, sans occuper le modèle de conversation. Il
-        s'installe tout seul avec ces morphs (environ 1,3 Go, sur le disque de vos modèles).
-      </p>
-      <div className="locaryn-decisions-ligne">
-        <span className={`locaryn-decisions-etat${etat?.installe ? " is-ok" : ""}`}>
-          {enCours
-            ? (progres?.detail ?? "Installation en cours…")
-            : etat?.installe
-              ? `Installé${etat.appareil === "cuda" ? " (carte NVIDIA)" : " (processeur)"}`
-              : "Non installé"}
-        </span>
+    <>
+      <LigneReglage
+        nom="Décisions rapides"
+        aide="Un petit modèle local choisit où cliquer quand l'agent pilote le bureau ou le navigateur."
+        plus="Il répond en une fraction de seconde, sans occuper le modèle de conversation. Il s'installe tout seul quand une extension en a besoin : environ 1,3 Go, sur le disque de vos modèles."
+      >
+        <EtatPoint ton={etat?.installe && !enCours ? "actif" : "repos"}>{etatLisible}</EtatPoint>
         <button
           type="button"
-          className="locaryn-btn"
+          className="locaryn-btn-ghost"
           disabled={enCours}
           onClick={() => void installer()}
         >
           {etat?.installe ? "Réinstaller" : "Installer"}
         </button>
-      </div>
-      {erreur && <p className="locaryn-field-error">{erreur}</p>}
-    </div>
+      </LigneReglage>
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+    </>
   );
 }

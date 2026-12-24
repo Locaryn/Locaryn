@@ -241,8 +241,10 @@ pub fn rassembler_pour_envoi() -> String {
 }
 
 #[tauri::command]
-pub fn journaux_rassembler() -> String {
-    rassembler()
+pub async fn journaux_rassembler() -> Result<String, String> {
+    tokio::task::spawn_blocking(rassembler)
+        .await
+        .map_err(|e| format!("lecture des journaux interrompue : {e}"))
 }
 
 #[tauri::command]

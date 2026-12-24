@@ -1,0 +1,1881 @@
+/* ═══════════════════════════════════════════════════════════
+   LA CONVERSATION : le fil, les attentes, le champ de saisie
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── Le fil ── */
+.locaryn-chat {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--bg);
+}
+.locaryn-chat-stream,
+.locaryn-chat-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+/* Revenir au dernier message quand on est remonté lire. Collé au bas du fil,
+   il ne masque rien quand on y est déjà, puisqu'il n'existe pas. */
+.locaryn-jump-bottom {
+  position: sticky;
+  bottom: var(--space-3);
+  margin-top: auto;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  animation: locaryn-jump-in var(--dur-fast) var(--ease);
+  transition: border-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.locaryn-jump-bottom:hover {
+  border-color: var(--accent);
+}
+.locaryn-jump-bottom:active {
+  transform: translateY(1px);
+}
+.locaryn-jump-bottom:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@keyframes locaryn-jump-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .locaryn-jump-bottom {
+    animation: none;
+  }
+}
+/* Les messages d'avant, quand le fil n'en dessine que la fin. */
+.locaryn-fil-precedents {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.locaryn-fil-precedents:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+.locaryn-fil-precedents:active {
+  transform: translateY(1px);
+}
+.locaryn-fil-precedents:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.locaryn-chat-log {
+  align-self: flex-start;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.locaryn-chat-column {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  width: 100%;
+  max-width: var(--measure);
+  padding: var(--space-6) 28px var(--space-8);
+}
+.locaryn-fil-squelette {
+  /* Une lecture rapide ne montre rien : le squelette n'arrive qu'après. */
+  animation: lo-fade-in var(--dur-med) var(--ease) 140ms both;
+}
+.locaryn-fil-squelette > :nth-child(2) {
+  align-self: flex-end;
+}
+.locaryn-msg-anim {
+  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+}
+
+/* ── L'accueil d'une conversation vide ── */
+.locaryn-accueil {
+  width: 100%;
+  max-width: var(--measure);
+  margin: auto;
+  padding: var(--space-6) 28px;
+  animation: lo-fade-up var(--dur-slow) var(--ease-out) both;
+}
+.locaryn-accueil h1 {
+  margin: 0 0 var(--space-6);
+  color: var(--text);
+  font-size: clamp(24px, 4vw, 30px);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.locaryn-accueil-idee {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-md);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), padding var(--dur-med) var(--ease-out);
+}
+.locaryn-accueil-idee svg {
+  flex: none;
+  color: var(--text-faint);
+  transition: transform var(--dur-med) var(--ease-out);
+}
+.locaryn-accueil-idee:hover:not(:disabled) {
+  padding-left: var(--space-3);
+  color: var(--text);
+}
+.locaryn-accueil-idee:hover:not(:disabled) svg {
+  transform: translateX(3px);
+  color: var(--text);
+}
+.locaryn-accueil-idee:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ── Les messages ── */
+.locaryn-msg-demande {
+  display: flex;
+  justify-content: flex-end;
+}
+.locaryn-msg-user-cadre {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  /* La place de la barre reste libre à gauche, même pour un long message. */
+  max-width: min(78%, calc(100% - 180px));
+}
+.locaryn-msg-user {
+  max-width: 100%;
+  padding: 11px var(--space-4);
+  border-radius: 16px;
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-msg-text {
+  font-size: var(--text-md);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+/* La barre couvre toute la hauteur de la bulle et le pont jusqu'à elle : un
+   trajet en biais ne sort jamais de la zone de survol. Elle ne pousse rien. */
+.locaryn-msg-barre {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  align-items: center;
+  justify-content: flex-end;
+  width: max-content;
+  max-width: 180px;
+  min-height: 100%;
+  padding: 6px var(--space-1) 0 0;
+}
+/* Le pied d'une réponse vit dans l'intervalle avant la suite du fil. */
+.locaryn-msg-reponse {
+  position: relative;
+}
+.locaryn-msg-pied {
+  position: absolute;
+  /* L'interligne du texte rend cinq pixels : les icônes restent au-dessus du
+     séparateur qui suit. */
+  top: calc(100% - 5px);
+  left: calc(-1 * var(--space-2));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  max-width: calc(100% + var(--space-2));
+  height: 32px;
+}
+.locaryn-msg-barre,
+.locaryn-msg-pied {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease) 160ms;
+}
+.locaryn-msg-user-cadre:hover .locaryn-msg-barre,
+.locaryn-msg-barre:focus-within,
+.locaryn-msg-reponse:hover .locaryn-msg-pied,
+.locaryn-msg-pied:focus-within,
+.locaryn-msg-pied:has([data-noted="true"]),
+.locaryn-msg-anim:last-child .locaryn-msg-pied {
+  opacity: 1;
+  transition-delay: 0s;
+}
+.locaryn-msg-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.locaryn-msg-action:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-msg-action:active {
+  background: var(--surface-3);
+}
+.locaryn-msg-action[data-done="true"] {
+  color: var(--accent);
+}
+.locaryn-msg-heure,
+.locaryn-msg-speed {
+  padding: 0 var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Les images d'un message ── */
+.locaryn-msg-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.locaryn-msg-images + :not(:empty),
+.locaryn-msg-md:not(:empty) + .locaryn-msg-images {
+  margin-top: var(--space-3);
+}
+.locaryn-msg-images--generated {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  max-width: 520px;
+}
+.locaryn-msg-images--generated[data-count="1"] {
+  grid-template-columns: minmax(0, 420px);
+}
+.locaryn-msg-vignette {
+  display: block;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface-2);
+  cursor: zoom-in;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.locaryn-msg-vignette:hover {
+  opacity: 0.9;
+}
+.locaryn-msg-vignette img {
+  display: block;
+  max-width: 200px;
+  max-height: 200px;
+}
+.locaryn-msg-images--generated .locaryn-msg-vignette img {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: cover;
+}
+.locaryn-msg-vignette.is-neuve img {
+  animation: locaryn-image-arrive 620ms var(--ease-out) both;
+}
+@keyframes locaryn-image-arrive {
+  from {
+    opacity: 0;
+    filter: blur(14px);
+    transform: scale(1.03);
+  }
+}
+/* La place d'une image en création : une surface qui respire, sans rien
+   promettre de ce qui va s'y dessiner. */
+.locaryn-forge {
+  width: 100%;
+  border-radius: 12px;
+  background: linear-gradient(
+    100deg,
+    var(--surface-2) 30%,
+    var(--surface-3) 50%,
+    var(--surface-2) 70%
+  );
+  background-size: 300% 100%;
+  animation: locaryn-forge-souffle 2.8s linear infinite;
+}
+@keyframes locaryn-forge-souffle {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.locaryn-forge-suivi {
+  max-width: 420px;
+  margin-top: var(--space-2);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+.locaryn-forge-suivi.is-failed {
+  color: var(--danger);
+}
+
+/* ── Attendre : un fil, un mot, le temps écoulé ── */
+.locaryn-attente {
+  width: 100%;
+  max-width: 420px;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  animation: lo-fade-in var(--dur-med) var(--ease) both;
+}
+.locaryn-attente-ligne {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.locaryn-attente-ligne > :last-child:not(:first-child) {
+  flex: none;
+  color: var(--text-faint);
+}
+.locaryn-attente-ligne strong {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locaryn-attente-etapes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.locaryn-attente-etapes li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-dim);
+  transition: color var(--dur-med) var(--ease);
+}
+.locaryn-attente-etapes li::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--surface-3);
+  content: "";
+  transition: background-color var(--dur-med) var(--ease);
+}
+.locaryn-attente-etapes li[data-etat="encours"] {
+  color: var(--text);
+}
+.locaryn-attente-etapes li[data-etat="fini"]::before,
+.locaryn-attente-etapes li[data-etat="encours"]::before {
+  background: var(--accent);
+}
+
+/* ── Les outils : une ligne par appel ── */
+.locaryn-outils {
+  border-bottom: 1px solid var(--border);
+}
+.locaryn-outils-tout,
+.locaryn-outil-ligne {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+}
+button.locaryn-outil-ligne,
+.locaryn-outils-tout {
+  cursor: pointer;
+}
+.locaryn-outils-tout,
+.locaryn-outil {
+  border-top: 1px solid var(--border);
+}
+.locaryn-outils-tout:hover,
+button.locaryn-outil-ligne:hover {
+  color: var(--text);
+}
+.locaryn-outils-tout-voir {
+  margin-left: auto;
+  color: var(--text-faint);
+}
+.locaryn-outils-tout svg {
+  color: var(--text-faint);
+  transition: transform var(--dur-med) var(--ease-out);
+}
+.locaryn-outils-tout[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.locaryn-outil {
+  animation: lo-fade-in var(--dur-med) var(--ease) both;
+}
+.locaryn-outil-verbe {
+  flex: none;
+  min-width: 68px;
+  color: var(--text);
+}
+.locaryn-outil-cible {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locaryn-outil-resultat {
+  flex: none;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.locaryn-outil.is-error .locaryn-outil-resultat {
+  color: var(--danger);
+}
+.locaryn-outil-caret {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), transform var(--dur-med) var(--ease-out);
+}
+.locaryn-outil-ligne:hover .locaryn-outil-caret,
+.locaryn-outil-ligne:focus-visible .locaryn-outil-caret,
+.locaryn-outil-ligne[aria-expanded="true"] .locaryn-outil-caret {
+  opacity: 1;
+}
+.locaryn-outil-ligne[aria-expanded="true"] .locaryn-outil-caret {
+  transform: rotate(90deg);
+}
+/* Le fil se pose sur le séparateur : la ligne garde sa hauteur en finissant. */
+.locaryn-outil > .lo-progress {
+  height: 2px;
+  margin: -2px 0 0;
+}
+.locaryn-outil-detail {
+  padding: var(--space-2) 0 var(--space-3);
+  animation: lo-fade-in var(--dur-med) var(--ease) both;
+}
+.locaryn-outil-section {
+  margin: 0 0 var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.locaryn-outil-pre + .locaryn-outil-section {
+  margin-top: var(--space-3);
+}
+.locaryn-outil-pre {
+  max-height: 260px;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ── Carte d'une commande (wsl_run, ssh_exec, run_command) ──────────────
+   Écrite comme dans un terminal : où elle tourne, la commande, puis sa
+   sortie — en direct pendant qu'elle tourne. Plus de JSON à déchiffrer. */
+.locaryn-cmd {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.locaryn-cmd-tete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--text-xs);
+}
+.locaryn-cmd-lieu {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: #fff;
+  background: #3f6fd8;
+}
+.locaryn-cmd-lieu.is-wsl {
+  background: #d4561e;
+}
+.locaryn-cmd-lieu.is-ssh {
+  background: #7a4fd0;
+}
+.locaryn-cmd-lieu.is-local {
+  color: var(--text);
+  background: var(--surface-2);
+}
+.locaryn-cmd-root {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  color: var(--danger);
+  border: 1px solid currentColor;
+}
+.locaryn-cmd-dossier {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: var(--text-faint);
+}
+.locaryn-cmd-espace {
+  flex: 1;
+}
+.locaryn-cmd-code,
+.locaryn-cmd-delai {
+  flex: none;
+  color: var(--text-faint);
+}
+.locaryn-cmd-code.is-ok {
+  color: var(--accent);
+}
+.locaryn-cmd-code.is-ko {
+  color: var(--danger);
+}
+.locaryn-cmd-ligne {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow-x: auto;
+  white-space: pre;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.locaryn-cmd-invite {
+  margin-right: 0.6em;
+  color: var(--accent);
+  user-select: none;
+}
+.locaryn-cmd-sortie {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #0b0d10;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  color: #d6dde6;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.55;
+}
+.locaryn-cmd-sortie.is-vide {
+  color: var(--text-faint);
+  font-style: italic;
+}
+.locaryn-cmd-stderr {
+  display: block;
+  margin-top: var(--space-1);
+  color: #f08c7a;
+}
+.locaryn-cmd-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--text-dim);
+}
+/* Répondre soi-même à une commande qui attend, ou l'arrêter. */
+.locaryn-cmd-suite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.locaryn-cmd-saisie {
+  display: flex;
+  flex: 1 1 240px;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.locaryn-cmd-saisie input {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  outline: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.locaryn-cmd-saisie input:focus {
+  border-color: var(--accent);
+}
+.locaryn-cmd-touches {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+}
+.locaryn-cmd-bouton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease);
+}
+.locaryn-cmd-bouton:hover {
+  background: var(--surface-2);
+}
+.locaryn-cmd-bouton.is-arret {
+  color: var(--text-dim);
+}
+
+/* ── La réflexion du modèle ── */
+.locaryn-reason {
+  margin-bottom: var(--space-2);
+}
+.locaryn-reason-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.locaryn-reason-head:hover {
+  color: var(--text-dim);
+}
+.locaryn-reason-caret {
+  display: inline-flex;
+  transition: transform var(--dur-med) var(--ease-out);
+}
+.locaryn-reason-head[aria-expanded="true"] .locaryn-reason-caret {
+  transform: rotate(90deg);
+}
+.locaryn-reason-label {
+  flex: none;
+}
+.locaryn-reason-peek {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locaryn-reason-body {
+  max-height: 320px;
+  padding: var(--space-3) var(--space-4);
+  overflow-y: auto;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ── Le compte rendu d'un sous-agent, parti au modèle sans être écrit ici ── */
+.locaryn-rapport {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  border-block: 1px solid var(--border);
+  color: var(--text-dim);
+}
+.locaryn-rapport-tete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.locaryn-rapport-tete svg {
+  flex: none;
+}
+
+/* ── La fenêtre où l'on change de modèle : seule la liste défile ── */
+.locaryn-modal-overlay > dialog.locaryn-choix-modele {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 540px;
+  overflow: hidden;
+}
+.locaryn-choix-modele-tete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.locaryn-choix-modele-tete h3 {
+  flex: 1;
+  min-width: 0;
+}
+.locaryn-choix-modele > .locaryn-input {
+  min-height: 40px;
+  font-family: inherit;
+}
+.locaryn-choix-modele-liste {
+  flex: 1;
+  min-height: 0;
+  margin-inline: calc(-1 * var(--space-2));
+  overflow-y: auto;
+}
+.locaryn-choix-modele-liste .lo-lien {
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+}
+.locaryn-choix-modele-liste .lo-lien:hover,
+.locaryn-choix-modele-liste .lo-lien[aria-current="true"] {
+  background: var(--surface-2);
+}
+
+/* ── Les suites proposées ── */
+.locaryn-followups {
+  margin-top: var(--space-3);
+  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+}
+.locaryn-followups-label {
+  display: block;
+  padding-bottom: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.locaryn-followup {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease);
+}
+.locaryn-followup:hover {
+  color: var(--text);
+}
+
+/* ── Les messages en attente ── */
+/* La file vit au-dessus du composeur, à sa largeur exacte : elle en est le
+   prolongement, pas une bannière de la conversation. */
+.locaryn-queue {
+  max-width: var(--measure);
+  margin: 0 auto var(--space-2);
+  padding: var(--space-1);
+  border-radius: 20px;
+  background: var(--surface);
+  overflow: hidden;
+  animation: locaryn-queue-in 180ms var(--ease-out);
+}
+@keyframes locaryn-queue-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.locaryn-queue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.locaryn-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  /* Trois messages visibles, les suivants défilent : la file ne repousse
+     jamais la conversation hors de l'écran. */
+  max-height: min(220px, 32vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.locaryn-queue-list[hidden] {
+  display: none;
+}
+
+.locaryn-queue-fold {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.locaryn-queue-fold:hover {
+  color: var(--text-dim);
+}
+.locaryn-queue-fold:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.locaryn-queue-fold > svg {
+  flex: none;
+  transition: transform 160ms var(--ease-out);
+}
+.locaryn-queue-fold[aria-expanded="false"] > svg {
+  transform: rotate(-90deg);
+}
+/* Réduite, la file montre encore ce qui partira en premier. */
+.locaryn-queue-peek {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.locaryn-queue-item {
+  /* Sans cela, la liste plafonnée écrasait les messages les uns sur les
+     autres au lieu de défiler. */
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
+  border-radius: 14px;
+  transition: background-color 120ms ease;
+}
+.locaryn-queue-item:hover {
+  background: var(--surface-2);
+}
+
+.locaryn-queue-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.locaryn-queue-text {
+  font-size: var(--text-sm);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locaryn-queue-item--remis .locaryn-queue-text {
+  color: var(--text-dim);
+}
+/* Un message long tient sur une ligne ; un clic le déplie en entier, avec
+   son propre défilement au-delà de quelques lignes. */
+.locaryn-queue-text--toggle {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.locaryn-queue-text--toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+.locaryn-queue-item.is-open {
+  align-items: flex-start;
+}
+.locaryn-queue-item.is-open .locaryn-queue-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 7.5em;
+  overflow-y: auto;
+  line-height: 1.5;
+}
+
+.locaryn-queue-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-xs);
+  color: var(--accent);
+}
+.locaryn-queue-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: locaryn-queue-pulse 1.4s ease-in-out infinite;
+}
+@keyframes locaryn-queue-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.locaryn-queue-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, transform 80ms ease;
+}
+.locaryn-queue-btn:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.locaryn-queue-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.locaryn-queue-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.locaryn-queue-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.locaryn-queue-btn--icon {
+  width: 32px;
+  justify-content: center;
+  padding: 0;
+}
+.locaryn-queue-btn--icon:hover:not(:disabled) {
+  background: rgba(var(--danger-rgb), 0.08);
+  color: var(--danger);
+}
+
+/* ── Le champ de saisie ── */
+.locaryn-composer {
+  position: relative;
+  flex: none;
+  padding: var(--space-2) var(--space-6) var(--space-3);
+  background: var(--bg);
+}
+.locaryn-composer-card {
+  /* Bloc conteneur des lignes d'état qu'une extension pose au-dessus. */
+  position: relative;
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding: 7px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 8px 30px -18px rgba(0, 0, 0, 0.6);
+  transition: border-color var(--dur-med) var(--ease);
+}
+.locaryn-composer-card:focus-within {
+  border-color: var(--border-strong);
+}
+.locaryn-saisie {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+}
+.locaryn-composer-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 220px;
+  margin: 0;
+  /* Une ligne vide et une ligne écrite ont la même hauteur, en pixels
+     entiers : le premier caractère ne décale rien. */
+  padding: 11px var(--space-2);
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--text-md);
+  line-height: 22px;
+  transition: color 220ms ease;
+}
+.locaryn-composer-input::placeholder {
+  color: var(--text-faint);
+}
+/* Texte provisoire d'une extension (dictée en cours) : il passe en clair au
+   moment où elle le valide. */
+.locaryn-composer-input--brouillon {
+  color: var(--text-faint);
+  cursor: default;
+}
+.locaryn-saisie-joindre,
+.locaryn-envoi {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color var(--dur-med) var(--ease), color var(--dur-med) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.locaryn-saisie-joindre {
+  background: none;
+  color: var(--text-dim);
+}
+.locaryn-saisie-joindre:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-envoi {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.locaryn-envoi:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.locaryn-envoi:disabled {
+  background: var(--surface-2);
+  color: var(--text-faint);
+  cursor: default;
+}
+.locaryn-envoi.is-arret {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.locaryn-saisie-joindre:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* Les cases d'extension se centrent sur la dernière ligne du champ. */
+.locaryn-saisie .locaryn-extension-slot {
+  height: 44px;
+  max-height: 44px;
+  padding: 0 var(--space-1);
+}
+
+/* ── La ligne sous le champ ── */
+.locaryn-composer-ligne {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: var(--measure);
+  min-height: 36px;
+  margin: 0 auto;
+  padding: 2px var(--space-2) 0;
+}
+.locaryn-composer-ligne-espace {
+  flex: 1;
+}
+.locaryn-reglage {
+  position: relative;
+  min-width: 0;
+}
+.locaryn-ws {
+  position: relative;
+  min-width: 0;
+}
+.locaryn-reglage-bouton {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.locaryn-reglage-bouton svg {
+  flex: none;
+}
+.locaryn-reglage-bouton:hover:not(:disabled):not(.is-fixe),
+.locaryn-reglage-bouton[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-reglage-bouton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.locaryn-reglage-bouton.is-fixe {
+  cursor: default;
+}
+.locaryn-reglage-bouton.is-choisi,
+.locaryn-reglage-modele {
+  color: var(--text);
+}
+.locaryn-reglage-bouton.is-alerte,
+.locaryn-memory-bouton.is-danger {
+  color: var(--danger);
+}
+.locaryn-memory-bouton.is-warn {
+  color: var(--warn);
+}
+.locaryn-reglage-modele {
+  flex: 0 1 auto;
+  min-width: 72px;
+  max-width: 260px;
+}
+/* Un bouton d'extension posé sur la ligne en prend l'allure. */
+.locaryn-composer-ligne .locaryn-chip-btn {
+  border-color: transparent;
+}
+.locaryn-reglage-valeur {
+  min-width: 0;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.locaryn-composer-mesure {
+  flex: none;
+  padding: 0 var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Les menus de la ligne : ils s'ouvrent vers le haut ── */
+.locaryn-menu-haut,
+.locaryn-ws-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 940;
+  width: min(300px, calc(100vw - 32px));
+  max-height: min(380px, 60vh);
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  transform-origin: bottom left;
+  animation: locaryn-menu-haut var(--dur-med) var(--ease-out);
+}
+@keyframes locaryn-menu-haut {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.locaryn-menu-choix,
+.locaryn-ws-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.locaryn-menu-choix:hover,
+.locaryn-menu-choix:focus-visible,
+.locaryn-ws-item:hover,
+.locaryn-ws-item.locaryn-active,
+.locaryn-menu-choix[aria-selected="true"] {
+  background: var(--surface-2);
+}
+.locaryn-menu-choix > svg,
+.locaryn-ws-item > svg {
+  flex: none;
+}
+.locaryn-menu-texte,
+.locaryn-ws-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.locaryn-menu-texte small,
+.locaryn-ws-item-hint {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+/* La phrase entière est dans l'infobulle. */
+.locaryn-menu-texte small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.locaryn-ws-item-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locaryn-ws-sep {
+  padding: var(--space-2) 10px var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.locaryn-ws-sep:not(:first-child) {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
+}
+
+/* ── La fenêtre de contexte (mode expert) ── */
+.locaryn-ctx-gauge-zone {
+  position: relative;
+  flex: none;
+}
+.locaryn-ctx-gauge-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 var(--space-2);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.locaryn-ctx-gauge-wrap:hover {
+  background: var(--surface-2);
+}
+.locaryn-ctx-gauge-wrap::before,
+.locaryn-ctx-gauge-bar,
+.locaryn-ctx-gauge-hold {
+  position: absolute;
+  bottom: 3px;
+  left: var(--space-2);
+  height: 2px;
+  max-width: calc(100% - 2 * var(--space-2));
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  transition: width var(--dur-slow) var(--ease);
+}
+.locaryn-ctx-gauge-wrap::before {
+  right: var(--space-2);
+  background: var(--surface-3);
+  content: "";
+}
+.locaryn-ctx-gauge-warn {
+  background: var(--warn);
+}
+.locaryn-ctx-gauge-danger {
+  background: var(--danger);
+}
+.locaryn-ctx-gauge-hold {
+  width: 0;
+}
+.locaryn-ctx-gauge-label {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.locaryn-ctx-gauge-text-warn {
+  color: var(--warn);
+}
+.locaryn-ctx-gauge-text-danger {
+  color: var(--danger);
+}
+.locaryn-ctx-gauge-sep {
+  margin: 0 3px;
+}
+.locaryn-ctx-gauge-wrap.is-unknown::before,
+.locaryn-ctx-gauge-wrap.is-unknown .locaryn-ctx-gauge-bar {
+  display: none;
+}
+
+/* Le détail de la fenêtre, au-dessus de sa jauge. */
+.locaryn-ctx-details-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  border: none;
+  background: transparent;
+  cursor: default;
+}
+.locaryn-ctx-details {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  z-index: 20;
+  width: min(380px, calc(100vw - var(--space-8)));
+  padding: var(--space-3);
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-1);
+  font-size: var(--text-xs);
+  animation: locaryn-ctx-details-entree 0.16s ease-out;
+}
+@keyframes locaryn-ctx-details-entree {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .locaryn-ctx-details {
+    animation: none;
+  }
+}
+.locaryn-ctx-details-tete {
+  margin: 0 0 var(--space-3);
+  color: var(--text-dim);
+}
+.locaryn-ctx-details-note {
+  margin: var(--space-2) 0 0;
+  color: var(--text-dim);
+}
+
+/* ── Les pièces jointes ── */
+.locaryn-attach-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: 5px 5px var(--space-2);
+}
+.locaryn-attach-chip {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface-2);
+  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+}
+.locaryn-attach-chip img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* Un document n'a pas de miniature : il se nomme, et sa puce s'élargit. */
+.locaryn-attach-chip-doc,
+.locaryn-attach-chip:has(.locaryn-attach-doc) {
+  display: flex;
+  align-items: center;
+  width: auto;
+  max-width: min(260px, 60vw);
+  height: 44px;
+}
+.locaryn-attach-doc {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 38px 0 var(--space-3);
+  color: var(--text-dim);
+}
+.locaryn-attach-doc-name,
+.locaryn-msg-file-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Dit tout de suite de quel fichier il s'agit : le modèle ne lira pas un zip. */
+.locaryn-attach-doc-type {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.locaryn-attach-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+.locaryn-attach-remove svg {
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62);
+}
+.locaryn-attach-doc + .locaryn-attach-remove {
+  top: 6px;
+  right: 4px;
+}
+.locaryn-msg-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.locaryn-msg-files + .locaryn-msg-text {
+  margin-top: var(--space-2);
+}
+.locaryn-msg-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-3);
+}
+
+/* ── La palette des commandes et des mentions ── */
+.locaryn-slash {
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 50%;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: min(var(--measure), calc(100% - 2 * var(--space-6)));
+  max-height: min(380px, 50vh);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+  transform: translateX(-50%);
+  animation: locaryn-slash-entree var(--dur-med) var(--ease-out);
+}
+@keyframes locaryn-slash-entree {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+.locaryn-slash-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.locaryn-slash-liste {
+  overflow-y: auto;
+}
+.locaryn-slash-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-1) var(--space-3);
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.locaryn-slash-item.locaryn-active {
+  background: var(--surface-2);
+}
+.locaryn-slash-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-dim);
+}
+.locaryn-slash-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.locaryn-slash-label {
+  font-size: var(--text-sm);
+}
+.locaryn-slash-hint {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locaryn-slash-cmd {
+  flex: none;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+.locaryn-slash-pied {
+  display: flex;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+.locaryn-slash-pied kbd {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+}
+
+/* ── Fichiers glissés sur la conversation ────────────────────────────────── */
+.locaryn-depot {
+  position: absolute;
+  inset: var(--space-3);
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  border: 2px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+  animation: locaryn-depot-entree var(--dur-fast, 0.12s) var(--ease-out, ease-out);
+}
+.locaryn-depot-carte {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-8);
+  text-align: center;
+  color: var(--text);
+}
+.locaryn-depot-carte svg {
+  color: var(--accent);
+}
+.locaryn-depot-carte strong {
+  font-size: var(--text-md, 15px);
+}
+.locaryn-depot-carte span {
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+}
+@keyframes locaryn-depot-entree {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .locaryn-depot {
+    animation: none;
+  }
+}
+
+/* ── L'image en grand ── */
+.locaryn-vision-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  background: rgba(9, 10, 11, 0.93);
+  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  transition: background-color 260ms var(--ease);
+}
+.locaryn-vision-voile.is-sortie {
+  background: transparent;
+}
+.locaryn-vision {
+  position: static;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+}
+.locaryn-vision-cadre {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  outline: none;
+}
+.locaryn-vision-scene {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 64px var(--space-6) var(--space-4);
+  cursor: zoom-out;
+  touch-action: none;
+}
+/* La place finale se calcule depuis les proportions de l'image : elle est
+   connue avant le premier dessin, et une petite image est agrandie au plus
+   deux fois. */
+.locaryn-vision-image {
+  width: min(1100px, 100%, var(--large, 100%), calc((100dvh - 260px) * var(--ratio, 1)));
+  height: auto;
+  border-radius: 12px;
+  cursor: default;
+  visibility: hidden;
+}
+.locaryn-vision-image[data-prete="true"] {
+  visibility: visible;
+}
+.locaryn-vision-bas {
+  position: relative;
+  flex: none;
+  min-height: 172px;
+  padding: 0 var(--space-4) var(--space-3);
+  animation: lo-fade-up 380ms var(--ease-out) both;
+}
+.is-sortie .locaryn-vision-bas,
+.is-sortie .locaryn-vision-fermer {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease);
+  animation: none;
+}
+.locaryn-vision-actions,
+.locaryn-vision-minis {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+}
+.locaryn-vision-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: rgba(255, 255, 255, 0.82);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.locaryn-vision-action:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+.locaryn-vision-fermer {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 1;
+  width: 44px;
+  padding: 0;
+}
+.locaryn-vision-minis {
+  gap: 6px;
+  margin-top: var(--space-3);
+}
+.locaryn-vision-mini {
+  width: 60px;
+  height: 46px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  opacity: 0.5;
+  cursor: pointer;
+  transition: opacity var(--dur-med) var(--ease), transform var(--dur-med) var(--ease-out);
+}
+.locaryn-vision-mini:hover {
+  opacity: 0.8;
+}
+.locaryn-vision-mini[aria-current="true"] {
+  opacity: 1;
+  transform: scale(1.08);
+}
+.locaryn-vision-mini img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.locaryn-vision-retour {
+  min-height: 20px;
+  margin: var(--space-2) 0 0;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+/* ── Le focus, pareil partout ici ── */
+:is(
+    .locaryn-accueil-idee,
+    .locaryn-followup,
+    .locaryn-outil-ligne,
+    .locaryn-outils-tout,
+    .locaryn-reason-head,
+    .locaryn-msg-action,
+    .locaryn-msg-vignette,
+    .locaryn-saisie-joindre,
+    .locaryn-envoi,
+    .locaryn-reglage-bouton,
+    .locaryn-menu-choix,
+    .locaryn-ws-item,
+    .locaryn-ctx-gauge-wrap,
+    .locaryn-attach-remove,
+    .locaryn-slash-item,
+    .locaryn-vision-action,
+    .locaryn-vision-mini
+  ):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.locaryn-menu-choix:focus-visible,
+.locaryn-ws-item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* ── Fenêtre étroite ── */
+@media (max-width: 900px) {
+  .locaryn-chat-column,
+  .locaryn-accueil {
+    padding-right: var(--space-5);
+    padding-left: var(--space-5);
+  }
+  .locaryn-composer {
+    padding-right: var(--space-3);
+    padding-left: var(--space-3);
+  }
+  .locaryn-slash {
+    width: calc(100% - 2 * var(--space-3));
+  }
+  /* Les réglages gardent leur icône ; le modèle garde son nom. */
+  .locaryn-composer-ligne .locaryn-reglage .locaryn-reglage-valeur,
+  .locaryn-composer-ligne .locaryn-ws .locaryn-reglage-valeur {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .locaryn-forge,
+  .locaryn-msg-vignette.is-neuve img {
+    animation: none;
+  }
+  .locaryn-accueil-idee:hover:not(:disabled) {
+    padding-left: 0;
+  }
+}

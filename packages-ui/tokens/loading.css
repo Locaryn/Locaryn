@@ -1,162 +1,66 @@
 /* ═══════════════════════════════════════════════════════════
-   Locaryn — les quatre formes de chargement.
+   Locaryn — les formes d'attente.
 
-   Le système n'en a que quatre. Ne pas en inventer d'autres :
+   Une seule ligne graphique : le fil fin. Ne pas en inventer d'autres :
 
-   1. Progression ondulée déterminée — tout chargement dont on
-      connaît la fin (téléchargement, quantification, indexation,
-      import, mise à jour).
-   2. Onde courte — le modèle réfléchit avant le premier jeton,
-      une commande courte s'exécute, une transcription démarre.
-   3. Squelette — listes en attente.
-   4. Rotateur — action courte sans progression connue.
+   1. Fil fin — rempli quand on connaît la fin (téléchargement, mise à
+      jour, plan), parcouru par un segment quand on ne la connaît pas
+      (premier mot, outil en cours, connexion à reprendre).
+   2. Texte vivant — le mot qui dit ce qu'on attend, traversé d'une
+      lueur. Il accompagne le fil, ou le remplace dans une ligne.
+   3. Squelette — listes et conversations en attente.
+   4. Rotateur — dans un bouton ou une icône, là où un fil ne tient pas.
 
-   Le dessin vit dans @locaryn/ui-core (LoProgress, LoMorph,
-   LoSkeleton, LoSpinner) ; ce fichier ne porte que la matière.
+   Le dessin vit dans @locaryn/ui-core (LoProgress, LoSkeleton,
+   LoSpinner) ; ce fichier ne porte que la matière.
    ═══════════════════════════════════════════════════════════ */
 
-/* ── 1. Progression ondulée déterminée ──────────────────────
-   Deux copies du même tracé : le rail complet en --surface-3, la
-   part faite en --accent découpée à la valeur de progression. Les
-   deux ondulent ensemble ; un point marque la frontière. */
+/* ── 1. Fil fin ───────────────────────────────────────────── */
 .lo-progress {
-  position: relative;
-  height: 24px;
   width: 100%;
-  /* Pas de rognage ici : le rail et la part faite coupent deja leur propre
-     tracé de 900 px. Le seul effet qui restait à ce niveau était de couper le
-     point — moitié absente à 0 %, entièrement disparu à 100 %, c'est-à-dire
-     exactement au moment où l'on regarde s'il est arrivé au bout. */
-  overflow: visible;
-  /* Un seul défilement pour les deux tracés — voir `--lo-wave-x` dans
-     tokens.css. Sur l'ancêtre commun, pas sur chaque svg séparément. */
-  animation: lo-wave 0.9s linear infinite;
-}
-.lo-progress-rail,
-.lo-progress-done {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  overflow: hidden;
-}
-.lo-progress-rail {
-  right: 0;
-}
-.lo-progress-done {
-  transition: width var(--dur-slow) var(--ease);
-}
-.lo-progress svg {
-  display: block;
-  transform: translateX(var(--lo-wave-x, 0px));
-}
-.lo-progress-head {
-  position: absolute;
-  top: 50%;
-  width: 9px;
-  height: 9px;
-  margin: -4.5px 0 0 -4.5px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 3px var(--surface), 0 0 10px rgba(var(--accent-rgb), 0.5);
-  transition: left var(--dur-slow) var(--ease);
-}
-/* Sur une surface autre que --surface, le cerclage du point doit
-   reprendre la couleur du fond réel. */
-.lo-progress[data-on="bg"] .lo-progress-head {
-  box-shadow: 0 0 0 3px var(--bg), 0 0 10px rgba(var(--accent-rgb), 0.5);
-}
-.lo-progress[data-on="surface-2"] .lo-progress-head {
-  box-shadow: 0 0 0 3px var(--surface-2), 0 0 10px rgba(var(--accent-rgb), 0.5);
-}
-
-/* ── 1 bis. Progression ondulée indéterminée ────────────────
-   Durée inconnue : au lieu d'une part accomplie qui grandit, un faisceau
-   lumineux balaie l'onde continue. Les deux tracés (rail et surbrillance)
-   restent parfaitement alignés et synchrones ; seul le masque d'illumination
-   se déplace le long du rail. */
-.lo-progress-sweep .lo-progress-done {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  width: 100%;
-  -webkit-mask-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(0, 0, 0, 1) 25%,
-    rgba(0, 0, 0, 1) 75%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(0, 0, 0, 1) 25%,
-    rgba(0, 0, 0, 1) 75%,
-    transparent 100%
-  );
-  -webkit-mask-size: 35% 100%;
-  mask-size: 35% 100%;
-  -webkit-mask-repeat: no-repeat;
-  mask-repeat: no-repeat;
-  /* `alternate` : le faisceau va, puis revient — pas de retour instantané au
-     départ, qui se lisait comme une téléportation plutôt qu'un balayage. */
-  animation: lo-wave-sweep 1.9s cubic-bezier(0.4, 0, 0.2, 1) infinite alternate;
-  transition: none;
-}
-/* Pas de poignée : il n'y a pas de frontière entre fait et à faire. */
-.lo-progress-sweep .lo-progress-head {
-  display: none;
-}
-
-/* ── 2. Onde courte ─────────────────────────────────────────
-   Version compacte de l'onde indéterminée : le ruban ondule sur son
-   rail, s'élance, revient par une boucle, prend l'angle de la coche
-   et s'arrête dessus. La coche est droite, angle vif — seul le trajet
-   qui y mène est courbe. Six étincelles marquent l'arrivée.
-
-   Le tracé est recalculé image par image en JS : SMIL ne démarre pas
-   de façon fiable dans une WebView. */
-.lo-morph {
-  position: relative;
-  display: inline-block;
-  flex: none;
-}
-.lo-morph svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  /* Le ruban s'efface une fraction de seconde avant de repartir : sans ça,
-     le retour au rail se lit comme un saut. */
-  animation: lo-w-fade 4s linear infinite;
-}
-.lo-morph polyline {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2.6;
-  stroke-linecap: round;
-  stroke-linejoin: miter;
-  stroke-miterlimit: 4;
-}
-/* Les étincelles partent du bout de la coche, réparties en étoile. */
-.lo-morph-sparks > span {
-  position: absolute;
-  left: 37.3%;
-  top: 48.9%;
-  width: 0;
-  height: 0;
-}
-.lo-morph-sparks i {
-  position: absolute;
-  left: -1.5px;
-  top: -1.5px;
-  width: 3px;
   height: 3px;
-  border-radius: 50%;
+  margin-block: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--surface-3);
+}
+.lo-progress > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
   background: var(--accent);
-  animation: lo-spark 4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  transition: width 420ms var(--ease);
+}
+/* Fin inconnue : un segment parcourt le fil, sans prétendre à une part faite. */
+.lo-progress-sweep > i {
+  width: 34%;
+  animation: lo-fil 1.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+/* Mouvement réduit : un segment immobile se lirait « un tiers fait ». Le fil
+   entier s'allume à moitié, sans rien annoncer. */
+@media (prefers-reduced-motion: reduce) {
+  .lo-progress-sweep > i {
+    width: 100%;
+    opacity: 0.4;
+    animation: none;
+  }
+}
+
+/* ── 2. Texte vivant ──────────────────────────────────────── */
+.lo-lum {
+  color: transparent;
+  background: linear-gradient(90deg, var(--text-faint) 35%, var(--text) 50%, var(--text-faint) 65%)
+    0 0 / 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: lo-lum 1.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .lo-lum {
+    color: var(--text-dim);
+    background: none;
+    animation: none;
+  }
 }
 
 /* ── 3. Squelette ───────────────────────────────────────────

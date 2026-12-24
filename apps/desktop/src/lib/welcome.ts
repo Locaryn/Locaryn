@@ -9,33 +9,22 @@ import { useEffect, useState } from "react";
 import { core } from "./core";
 import { type UiMode, useProfile } from "./profile";
 
-export interface Welcome {
-  sub: string;
-  suggestions: string[];
-}
-
-const DEFAUTS: Record<UiMode, Welcome> = {
-  expert: {
-    sub: "Locaryn peut lire, chercher, éditer et exécuter du code dans ce projet ou en chat libre.",
-    suggestions: [
-      "Explique la structure de ce projet",
-      "Écris des tests unitaires pour la logique principale",
-      "Cherche les commentaires FIXME et TODO",
-    ],
-  },
-  simple: {
-    sub: "Posez une question ou demandez un coup de main : tout reste sur votre ordinateur.",
-    suggestions: [
-      "Aide-moi à écrire un message poli",
-      "Explique-moi un sujet simplement",
-      "Donne-moi des idées pour ce week-end",
-    ],
-  },
+const DEFAUTS: Record<UiMode, string[]> = {
+  expert: [
+    "Explique la structure de ce projet",
+    "Écris des tests unitaires pour la logique principale",
+    "Cherche les commentaires FIXME et TODO",
+  ],
+  simple: [
+    "Aide-moi à écrire un message poli",
+    "Explique-moi un sujet simplement",
+    "Donne-moi des idées pour ce week-end",
+  ],
 };
 
-/** Les phrases d'accueil à afficher pour ce niveau, personnalisées si elles
+/** Les trois idées à afficher pour ce niveau, personnalisées si elles
  *  existent. Jamais vide : les défauts servent tant que rien n'est préparé. */
-export function useWelcome(): Welcome {
+export function useWelcome(): string[] {
   const { mode } = useProfile();
   const [prepared, setPrepared] = useState<Record<UiMode, string[]>>({ simple: [], expert: [] });
 
@@ -51,8 +40,5 @@ export function useWelcome(): Welcome {
   }, []);
 
   const own = prepared[mode];
-  return {
-    sub: DEFAUTS[mode].sub,
-    suggestions: own.length >= 3 ? own.slice(0, 3) : DEFAUTS[mode].suggestions,
-  };
+  return own.length >= 3 ? own.slice(0, 3) : DEFAUTS[mode];
 }

@@ -1,7 +1,8 @@
-import { LoSwitch } from "@locaryn/ui-core";
 import { useEffect, useState } from "react";
 import { core } from "../lib/core";
+import { echecJournalise } from "../lib/messages";
 import { ecrirePressePapiers } from "../lib/pressePapiers";
+import { LigneBascule, LigneReglage } from "./reglages/Reglage";
 
 /**
  * Les journaux de l'application, à transmettre quand quelque chose ne va pas.
@@ -24,9 +25,8 @@ export function JournauxSettings() {
     core
       .rapportsEtat()
       .then(setRapports)
-      .catch(() => {
-        // Sans état lisible : pas d'envoi proposé, la copie reste.
-      });
+      // Sans état lisible : pas d'envoi proposé, la copie reste.
+      .catch(echecJournalise("JournauxSettings : rapportsEtat"));
   }, []);
 
   async function afficher() {
@@ -64,24 +64,13 @@ export function JournauxSettings() {
 
   return (
     <>
-      <h3 style={{ marginTop: 24 }}>Journaux et rapports</h3>
-      <p className="locaryn-field-hint">
-        En cas de problème, les journaux disent ce qui s'est passé. Votre dossier personnel, vos
-        clés et vos jetons y sont masqués.
-      </p>
-      <div className="locaryn-field-actions">
+      <LigneReglage
+        nom="Journaux"
+        aide="Ce qui s'est passé, en cas de problème. Dossier personnel, clés et jetons masqués."
+      >
         <button
           type="button"
           className="locaryn-btn-ghost"
-          style={{ fontSize: 12 }}
-          onClick={() => void (ouvert ? setOuvert(false) : afficher())}
-        >
-          {ouvert ? "Masquer les journaux" : "Voir les journaux"}
-        </button>
-        <button
-          type="button"
-          className="locaryn-btn-ghost"
-          style={{ fontSize: 12 }}
           onClick={() =>
             void core
               .journauxDossier()
@@ -91,66 +80,61 @@ export function JournauxSettings() {
         >
           Ouvrir le dossier
         </button>
-      </div>
+        <button
+          type="button"
+          className="locaryn-btn-ghost"
+          aria-expanded={ouvert}
+          onClick={() => void (ouvert ? setOuvert(false) : afficher())}
+        >
+          {ouvert ? "Masquer" : "Voir"}
+        </button>
+      </LigneReglage>
 
       {ouvert && (
-        <div className="locaryn-journaux">
-          <pre className="locaryn-journaux-texte" data-select-scope>
-            {texte ?? "Lecture…"}
+        <div className="lo-formulaire">
+          <pre className="lo-bloc" data-select-scope data-no-translate>
+            {texte ?? "…"}
           </pre>
-          <div className="locaryn-field-actions">
+          <button type="button" className="locaryn-btn-ghost" onClick={() => void afficher()}>
+            Actualiser
+          </button>
+          {rapports?.disponible && (
             <button
               type="button"
-              className="locaryn-btn-primary"
-              disabled={!texte}
-              onClick={() => void copier()}
+              className="locaryn-btn-ghost"
+              disabled={occupe}
+              onClick={() => void envoyer()}
             >
-              Copier
+              {occupe ? "Envoi…" : "Envoyer à l'équipe"}
             </button>
-            {rapports?.disponible && (
-              <button
-                type="button"
-                className="locaryn-btn"
-                disabled={occupe}
-                onClick={() => void envoyer()}
-              >
-                {occupe ? "Envoi…" : "Envoyer à l'équipe"}
-              </button>
-            )}
-            <button type="button" className="locaryn-btn-ghost" onClick={() => void afficher()}>
-              Actualiser
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={!texte}
+            onClick={() => void copier()}
+          >
+            Copier
+          </button>
         </div>
       )}
+      {message && !erreur && <p className="lo-regle-aide">{message}</p>}
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
 
       {rapports?.disponible && (
-        <div className="locaryn-field" style={{ marginTop: 12 }}>
-          <div className="locaryn-decisions-ligne">
-            <span className="locaryn-field-label" style={{ margin: 0 }}>
-              Envoyer automatiquement les rapports d'erreur
-            </span>
-            <LoSwitch
-              checked={rapports.actif}
-              onChange={(actif) => {
-                void core
-                  .rapportsRegler(actif)
-                  .then(setRapports)
-                  .catch((e) => setErreur(String(e)));
-              }}
-            />
-          </div>
-          <p className="locaryn-field-hint">
-            Envoi anonyme à chaque erreur : les journaux du service et du modèle, la version, les
-            morphs installés et le modèle utilisé. Jamais vos conversations, vos fichiers, votre
-            nom, vos chemins, votre adresse IP ni vos clés. Coupé, le bouton « Envoyer les journaux
-            » reste sous les erreurs ; un pouce sur une réponse envoie seulement l'échange noté.
-          </p>
-        </div>
+        <LigneBascule
+          nom="Rapports d'erreur"
+          aide="Envoi anonyme et automatique à chaque erreur."
+          plus="Partent : les journaux du service et du modèle, la version, les morphs installés et le modèle utilisé. Jamais vos conversations, vos fichiers, votre nom, vos chemins, votre adresse IP ni vos clés. Éteint, le bouton « Envoyer les journaux » reste sous les erreurs ; un pouce sur une réponse envoie seulement l'échange noté."
+          actif={rapports.actif}
+          onChange={(actif) => {
+            void core
+              .rapportsRegler(actif)
+              .then(setRapports)
+              .catch((e) => setErreur(String(e)));
+          }}
+        />
       )}
-
-      {message && !erreur && <p className="locaryn-field-hint">{message}</p>}
-      {erreur && <p className="locaryn-field-error">{erreur}</p>}
     </>
   );
 }

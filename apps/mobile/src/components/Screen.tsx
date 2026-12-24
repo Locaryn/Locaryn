@@ -10,23 +10,22 @@ type Props = {
 };
 
 /**
- * L'ossature commune des écrans secondaires.
- *
- * Une seule barre, une seule façon de revenir, un titre au même endroit.
- * Chaque écran la reprenait à sa manière, et le retour finissait décentré sur
- * l'un, absent sur l'autre.
+ * L'ossature commune des écrans secondaires : une seule barre, une seule façon
+ * de revenir, un titre au même endroit.
  */
 export function Screen({ title, onBack, action, children }: Props) {
   return (
-    <div className="lo-screen">
-      <div className="lo-bar">
-        <button type="button" className="lo-back" onClick={onBack} aria-label="Revenir">
-          <Icon name="back" />
+    <div className="lm-ecran">
+      <header className="lm-tete">
+        <button type="button" className="lo-icone" onClick={onBack} aria-label="Revenir">
+          <Icon name="back" size={22} />
         </button>
-        <span className="lo-bar-title">{title}</span>
+        <h1 className="lm-tete-titre">{title}</h1>
         {action}
-      </div>
-      <div className="lo-page">{children}</div>
+      </header>
+      <main className="lm-page">
+        <div className="lm-colonne">{children}</div>
+      </main>
     </div>
   );
 }

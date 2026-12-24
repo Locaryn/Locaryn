@@ -2,6 +2,7 @@
 
 /* Pouces : cibles de 40 px, comme les autres actions du message. */
 .locaryn-note {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -21,11 +22,6 @@
 }
 .locaryn-note-btn[data-done="true"] svg {
   animation: locaryn-note-pop 260ms var(--ease-out);
-}
-/* Une note donnée reste visible, hors survol. */
-.locaryn-msg-meta .locaryn-note[data-noted="true"] .locaryn-note-btn[data-done="true"] {
-  opacity: 1;
-  transform: none;
 }
 .locaryn-note-statut {
   font-size: var(--text-xs);
@@ -120,9 +116,6 @@
 }
 
 /* La question après un pouce baissé : ancrée sous les pouces. */
-.locaryn-note {
-  position: relative;
-}
 .locaryn-note-question {
   position: absolute;
   top: calc(100% + var(--space-2));
@@ -188,43 +181,9 @@
   margin-top: var(--space-1);
 }
 
-/* « J'ai un problème » : dans la barre du bas, la cible déborde de la barre
-   (40 px) sans l'épaissir. */
-.locaryn-probleme-declencheur {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 var(--space-2);
-  margin-right: var(--space-1);
-  background: none;
-  border: none;
-  border-radius: var(--radius-xs);
-  color: var(--text-dim);
-  font: inherit;
-  font-size: var(--text-xs);
-  cursor: pointer;
-  transition: color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
-}
-.locaryn-probleme-declencheur::before {
-  content: "";
-  position: absolute;
-  inset: -9px -2px;
-}
-.locaryn-probleme-declencheur:hover,
-.locaryn-probleme-declencheur[aria-expanded="true"] {
-  color: var(--text);
-  background: var(--surface-2);
-}
-.locaryn-probleme-declencheur:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+/* « J'ai un problème » : le panneau, sous la barre du haut. */
 .locaryn-probleme-panel {
   font-family: var(--font-sans);
-  width: min(400px, calc(100vw - 32px));
-  max-height: min(560px, calc(100vh - var(--statusbar-h) - 32px));
 }
 .locaryn-probleme-corps {
   display: flex;
@@ -286,8 +245,8 @@
   outline-offset: 1px;
 }
 .locaryn-probleme-choix[data-selected="true"] {
-  border-color: var(--accent);
-  background: var(--accent-fill);
+  border-color: var(--text-dim);
+  background: var(--surface-2);
 }
 .locaryn-probleme-case {
   display: flex;

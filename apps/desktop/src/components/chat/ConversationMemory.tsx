@@ -45,9 +45,10 @@ export function ConversationMemory({
     <div className="locaryn-usage locaryn-memory" ref={boite} data-simple-only>
       <button
         type="button"
-        className={`locaryn-usage-pill locaryn-memory-pill is-${teinte}`}
+        className={`locaryn-reglage-bouton locaryn-memory-bouton is-${teinte}`}
         onClick={() => setOuvert((o) => !o)}
         aria-expanded={ouvert}
+        aria-label={m.short}
         title={`${m.short} : ${m.percent} % de la mémoire utilisée`}
       >
         <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -61,7 +62,9 @@ export function ConversationMemory({
             transform="rotate(-90 9 9)"
           />
         </svg>
-        <span>{m.short}</span>
+        {/* Tant qu'il reste de la place, l'anneau suffit ; les mots viennent
+            quand il y a quelque chose à faire. */}
+        {teinte !== "ok" && <span className="locaryn-reglage-valeur">{m.short}</span>}
       </button>
       {ouvert && (
         <div className="locaryn-usage-pop" role="dialog" aria-label="Mémoire de la conversation">

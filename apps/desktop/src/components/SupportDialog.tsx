@@ -1,3 +1,4 @@
+import { Icon } from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -191,25 +192,21 @@ export function SupportDialog() {
         {vue === "question" && (
           <>
             <div className="locaryn-soutien-etoile" aria-hidden="true">
-              ⭐
+              <Icon name="star" size={32} />
             </div>
             <h2>Locaryn vous plaît ?</h2>
             <p className="locaryn-maj-texte">
-              Locaryn est développé bénévolement. Une étoile sur GitHub — depuis votre compte{" "}
-              <strong>@{etat.login}</strong> — aide le projet à se faire connaître et montre qu'il
-              est utile.
+              {`Locaryn est développé bénévolement. Une étoile sur GitHub, depuis votre compte @${etat.login}, aide le projet à se faire connaître et montre qu'il est utile.`}
             </p>
             <p className="locaryn-soutien-detail">
-              « Oui » met une étoile à Locaryn
               {morphs > 0
-                ? ` et aux ${morphs} morph${morphs > 1 ? "s" : ""} que vous utilisez`
-                : ""}
-              . « Je soutiens à fond » en met une à tous les dépôts du projet Locaryn.
+                ? `« Oui » met une étoile à Locaryn et aux morphs que vous utilisez (${morphs}). « Je soutiens à fond » en met une à tous les dépôts du projet Locaryn.`
+                : "« Oui » met une étoile à Locaryn. « Je soutiens à fond » en met une à tous les dépôts du projet Locaryn."}
             </p>
             <div className="locaryn-soutien-actions">
               <button
                 type="button"
-                className="locaryn-soutien-non"
+                className="locaryn-btn-ghost"
                 disabled={occupe}
                 onClick={() => {
                   // Le premier « Non » est déjà une réponse : retenue tout de
@@ -225,28 +222,25 @@ export function SupportDialog() {
               </button>
               <button
                 type="button"
-                className="locaryn-btn locaryn-soutien-oui"
+                className="locaryn-btn-ghost"
                 disabled={occupe}
                 onClick={() => void repondre("oui")}
               >
-                Oui ⭐
+                Oui
               </button>
               <button
                 type="button"
-                className="locaryn-soutien-fond"
+                className="locaryn-btn-primary"
                 disabled={occupe}
                 onClick={() => void repondre("tout")}
               >
-                JE SOUTIENS À FOND 🚀
+                Je soutiens à fond
               </button>
             </div>
           </>
         )}
         {vue === "sur" && (
           <>
-            <div className="locaryn-soutien-etoile" aria-hidden="true">
-              🥺
-            </div>
             <h2>Vous êtes sûr ?</h2>
             <p className="locaryn-maj-texte">
               Je maintiens Locaryn bénévolement, sur mon temps libre. Savoir que le projet plaît aux
@@ -256,7 +250,7 @@ export function SupportDialog() {
             <div className="locaryn-soutien-actions">
               <button
                 type="button"
-                className="locaryn-soutien-non"
+                className="locaryn-btn-ghost"
                 disabled={occupe}
                 onClick={() => void repondre("non")}
               >
@@ -264,11 +258,11 @@ export function SupportDialog() {
               </button>
               <button
                 type="button"
-                className="locaryn-btn locaryn-soutien-oui"
+                className="locaryn-btn-primary"
                 disabled={occupe}
                 onClick={() => void repondre("oui")}
               >
-                Bon, d'accord ⭐
+                Bon, d'accord
               </button>
             </div>
           </>
@@ -276,16 +270,12 @@ export function SupportDialog() {
         {vue === "merci" && (
           <>
             <div className="locaryn-soutien-etoile" aria-hidden="true">
-              💚
+              <Icon name="star" size={32} />
             </div>
             <h2>Merci !</h2>
             <p className="locaryn-maj-texte">{merci}</p>
             <div className="locaryn-soutien-actions">
-              <button
-                type="button"
-                className="locaryn-btn locaryn-soutien-oui"
-                onClick={() => setEtat(null)}
-              >
+              <button type="button" className="locaryn-btn-primary" onClick={() => setEtat(null)}>
                 Fermer
               </button>
             </div>

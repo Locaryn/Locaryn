@@ -1,0 +1,233 @@
+/* ═══════════════════════════════════════════════════════════
+   LA BASE : un écran tenu à bout de bras, touché du pouce
+   ═══════════════════════════════════════════════════════════ */
+:root {
+  /* Un cran au-dessus du bureau : le téléphone se lit de plus loin. */
+  --text-md: 16px;
+  --text-base: 15px;
+  --text-sm: 13px;
+  --text-xs: 12px;
+  --cible: 44px;
+  --marge: var(--space-5);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+/* L'encoche et la barre de gestes sont déjà laissées de côté par l'activité
+   Android (marges natives, clavier compris) : ajouter ici
+   env(safe-area-inset-*) doublerait la marge. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  overscroll-behavior: none;
+}
+body {
+  overflow: hidden;
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+/* Pendant la visée, la caméra se voit au travers de la page. */
+html.lo-scanning,
+html.lo-scanning body,
+html.lo-scanning #root {
+  background: transparent;
+}
+button,
+select,
+summary,
+label {
+  touch-action: manipulation;
+}
+h1,
+h2,
+h3 {
+  font-weight: 500;
+}
+
+/* ── Les cibles : 44 px au moins, partout ── */
+.lo-icone {
+  width: var(--cible);
+  height: var(--cible);
+}
+.lo-icone[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-btn-primary,
+.locaryn-btn-ghost,
+.locaryn-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--cible);
+  font-family: inherit;
+}
+.lo-regle-commande :is(.locaryn-btn-ghost, .locaryn-btn-primary),
+.lo-regle-commande > :is(.locaryn-select, .locaryn-input),
+.locaryn-input,
+.locaryn-select {
+  min-height: var(--cible);
+}
+.locaryn-btn-danger {
+  padding: 10px 16px;
+  border: 1px solid rgba(var(--danger-rgb), 0.55);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--danger);
+  font-size: var(--text-base);
+  cursor: pointer;
+}
+.locaryn-btn-danger:active:not(:disabled) {
+  background: rgba(var(--danger-rgb), 0.12);
+}
+.locaryn-btn-danger:disabled {
+  opacity: 0.55;
+}
+.lo-choix-option,
+.lo-precision > summary,
+.locaryn-ctx-item,
+.locaryn-ilot-passer,
+.locaryn-ilot-envoi,
+.lo-suite,
+.lo-case {
+  min-height: var(--cible);
+}
+.lo-teinte {
+  width: var(--cible);
+  height: var(--cible);
+}
+.lo-switch::after,
+.lo-regle-commande > .lo-switch::after {
+  position: absolute;
+  inset: -11px -6px;
+  content: "";
+}
+.locaryn-message-fermer {
+  width: var(--cible);
+  height: var(--cible);
+  margin: -12px -12px -12px 0;
+}
+.md-code-btn {
+  min-width: var(--cible);
+  min-height: var(--cible);
+}
+.md-code-bar {
+  margin: -16px -12px 0 0;
+}
+
+/* ── Un doigt n'a pas de survol : l'appui répond à sa place ── */
+.lm-ligne:active:not(:disabled),
+.lc-ligne:active,
+.lo-lien:active:not(:disabled),
+.lm-action:active,
+.lo-icone:active:not(:disabled),
+.lm-source:active,
+.lm-destinations button:active,
+.locaryn-followup:active,
+.locaryn-accueil-idee:active,
+.locaryn-btn-ghost:active:not(:disabled) {
+  background: var(--surface-2);
+}
+.locaryn-btn-primary:active:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+/* ── Les champs : on y écrit des mots, pas du code ── */
+.locaryn-input,
+.lo-recherche input {
+  font-family: inherit;
+  font-size: 16px;
+}
+.locaryn-input,
+.locaryn-select {
+  border-color: transparent;
+  background-color: var(--surface-2);
+}
+.locaryn-input:focus,
+.locaryn-select:focus {
+  border-color: var(--accent);
+}
+.locaryn-select {
+  font-size: var(--text-base);
+  text-overflow: ellipsis;
+}
+textarea.locaryn-input {
+  line-height: 1.5;
+  resize: none;
+}
+.lo-recherche input::-webkit-search-cancel-button {
+  display: none;
+}
+.lo-recherche > .lo-icone {
+  margin-right: calc(var(--space-3) * -1);
+}
+
+/* ── Ce que les panneaux d'extension dessinent avec nos classes ── */
+.locaryn-extension-slot {
+  display: contents;
+}
+.locaryn-textarea {
+  min-height: 96px;
+  resize: none;
+}
+.locaryn-card {
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--border);
+}
+.locaryn-card h3 {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-lg);
+}
+.locaryn-section-title {
+  padding: var(--space-2) 0 var(--space-3);
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+.locaryn-field-hint {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+}
+.locaryn-field-row {
+  display: flex;
+  gap: var(--space-2);
+}
+.locaryn-tag,
+.locaryn-tag-soft {
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+.locaryn-chip,
+.locaryn-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--cible);
+  min-height: var(--cible);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.locaryn-chip-on {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-chip-state {
+  color: var(--text-faint);
+}

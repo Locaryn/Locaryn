@@ -6,11 +6,13 @@
 // fenêtre, c'est un piège pour qui navigue au clavier.
 //
 // Un seul endroit porte donc la règle : Échap ferme, le clic dehors ferme, le
-// clic dedans ne ferme pas, et la carte s'annonce comme un vrai dialogue.
+// clic dedans ne ferme pas, le clavier reste dans la carte, et elle s'annonce
+// comme un vrai dialogue.
 
 import type { CSSProperties, ReactNode } from "react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { createPortal } from "react-dom";
+import { useFenetreModale } from "../hooks/useFenetreModale";
 
 type Props = {
   onClose: () => void;
@@ -27,9 +29,6 @@ type Props = {
   overlayClassName?: string;
 };
 
-/** Les fenêtres ouvertes, de la plus ancienne à celle du dessus. */
-const pile: object[] = [];
-
 export function ModalShell({
   onClose,
   children,
@@ -39,30 +38,8 @@ export function ModalShell({
   role = "dialog",
   overlayClassName = "locaryn-modal-overlay",
 }: Props) {
-  // Écoute au niveau du document : Échap doit fermer quel que soit l'élément
-  // qui a le focus, y compris un champ de saisie à l'intérieur de la carte.
-  // En phase de capture, et pour la fenêtre du dessus seulement : Échap ferme
-  // une fenêtre à la fois, et ne descend pas jusqu'à l'écran derrière — qui se
-  // fermait lui aussi (vu sur « Modèles » : annuler une suppression ramenait
-  // à la conversation).
-  const fermerRef = useRef(onClose);
-  fermerRef.current = onClose;
-  useEffect(() => {
-    const moi = {};
-    pile.push(moi);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || pile[pile.length - 1] !== moi) return;
-      e.preventDefault();
-      e.stopPropagation();
-      fermerRef.current();
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      const i = pile.indexOf(moi);
-      if (i >= 0) pile.splice(i, 1);
-    };
-  }, []);
+  const carte = useRef<HTMLDialogElement>(null);
+  useFenetreModale(carte, onClose);
 
   return createPortal(
     // Comparer la cible au conteneur remplace le `stopPropagation` que chaque
@@ -80,7 +57,9 @@ export function ModalShell({
           porte déjà la sémantique, et `open` le rend visible sans réclamer le
           fond natif — celui-ci est déjà dessiné au-dessus. */}
       <dialog
+        ref={carte}
         open
+        tabIndex={-1}
         className={className}
         style={style}
         aria-label={label}

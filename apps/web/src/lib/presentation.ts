@@ -18,11 +18,11 @@ export const PRESENTATION_WEB: PresentationStep[] = [
   {
     scene: "permissions",
     title: "Vous décidez de ce qu'il peut faire",
-    body: "Dans les réglages, cinq niveaux, de « Aperçu seul » à « Tout autoriser ». Survolez-les : chacun dit exactement ce qu'il laisse passer.",
+    body: "Sous le champ de saisie, cinq niveaux, de « Aperçu seul » à « Tout autoriser ». Chacun dit ce qu'il laisse passer, et vaut pour la conversation ouverte.",
   },
   {
     scene: "extensions",
-    title: "Morphs, skills et connecteurs",
-    body: "Les capacités installées sur l'ordinateur — image, voix, outils — sont disponibles ici. Le modèle peut aussi en installer, avec votre accord.",
+    title: "Des extensions pour aller plus loin",
+    body: "Les capacités installées sur l'ordinateur (image, voix, outils) sont disponibles ici. Le modèle peut aussi en installer, avec votre accord.",
   },
 ];

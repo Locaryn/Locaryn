@@ -1,0 +1,500 @@
+/* Lu par les lecteurs d'écran seulement. */
+.la-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@keyframes la-pouls {
+  50% {
+    transform: scale(0.6);
+    opacity: 0.6;
+  }
+}
+
+@keyframes lc-fondu {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* ── Colonne de gauche ─────────────────────────────────────── */
+.lc-rail {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 10px;
+  border-right: 1px solid var(--border);
+  background: var(--bg);
+}
+.lc-tete {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 44px;
+  margin-bottom: var(--space-1);
+  padding-right: var(--space-1);
+  -webkit-app-region: drag;
+}
+.lc-tete > * {
+  -webkit-app-region: no-drag;
+}
+.lc-marque {
+  height: 40px;
+  margin-right: auto;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+/* Replier la colonne se propose quand on s'en approche. */
+.lc-replier {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
+}
+.lc-rail:hover .lc-replier,
+.lc-tete:focus-within .lc-replier {
+  opacity: 1;
+}
+.lc-recherche {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text-faint);
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+}
+.lc-recherche:focus-within {
+  outline: 1px solid var(--border-strong);
+}
+.lc-recherche input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+}
+.lc-recherche input::placeholder {
+  color: var(--text-faint);
+}
+.lc-recherche input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* Une ligne de la colonne : conversation, projet, destination ou action. */
+.lc-ligne {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  font-size: var(--text-base);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.lc-ligne > svg {
+  flex: none;
+}
+.lc-ligne:hover,
+.lc-session:hover > .lc-ligne {
+  background: color-mix(in srgb, var(--surface-2) 60%, transparent);
+  color: var(--text);
+}
+.lc-ligne.is-actif {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.lc-ligne:focus-visible,
+.lc-marque:focus-visible,
+.lc-ligne-plus:focus-visible,
+.lc-branche:focus-visible,
+.lc-cloche:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.lc-ligne-nom {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-ligne-projet {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-compte {
+  flex: none;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.lc-nouvelle {
+  flex: none;
+  color: var(--text);
+}
+.lc-discrete {
+  color: var(--text-faint);
+}
+.lc-chevron {
+  display: inline-flex;
+  color: var(--text-faint);
+  transition: transform var(--dur-med) var(--ease);
+}
+[aria-expanded="true"] > .lc-chevron {
+  transform: rotate(90deg);
+}
+
+/* Une conversation en main : ce qui peut la recevoir s'allume. */
+.lc-ligne.is-cible {
+  background: var(--accent-fill);
+  color: var(--text);
+}
+.lc-corbeille {
+  flex: none;
+  color: var(--danger);
+}
+.lc-corbeille.is-cible {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  color: var(--danger);
+}
+.lc-corbeille > * {
+  pointer-events: none;
+}
+
+.lc-defile {
+  flex: 1;
+  min-height: 0;
+  margin: 0 -4px;
+  padding: 0 4px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
+}
+.lc-projets {
+  margin-bottom: 14px;
+}
+.lc-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lc-retrait {
+  padding-left: var(--space-4);
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+}
+.lc-vide {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+/* Une ligne et son bouton d'actions, qui prend la place de l'état au survol. */
+.lc-session {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.lc-ligne-plus {
+  position: absolute;
+  right: var(--space-1);
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.lc-ligne-plus:hover {
+  color: var(--text);
+}
+.lc-session:hover > .lc-ligne-plus,
+.lc-ligne-plus:focus-visible,
+.lc-ligne-plus[aria-expanded="true"] {
+  opacity: 1;
+}
+.lc-session:hover > .lc-ligne,
+.lc-session:focus-within > .lc-ligne {
+  padding-right: 38px;
+}
+
+/* Attend une réponse, cassée, au travail, finie pendant qu'on était ailleurs. */
+.lc-etat {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-300);
+}
+.lc-etat[data-etat="attente"] {
+  background: var(--warn);
+  animation: la-pouls 1.8s ease-in-out infinite;
+}
+.lc-etat[data-etat="erreur"] {
+  background: var(--danger);
+}
+.lc-etat[data-etat="en_cours"] {
+  background: var(--accent);
+  animation: la-pouls 1.4s ease-in-out infinite;
+}
+
+/* Cocher plusieurs conversations. */
+.locaryn-selection-bar {
+  display: grid;
+  flex: none;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-1) var(--space-3);
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+}
+.locaryn-selection-count {
+  padding: 0 var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+.locaryn-selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+.locaryn-selection-btn {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.locaryn-selection-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.locaryn-selection-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.locaryn-selection-btn:disabled {
+  color: var(--text-faint);
+  cursor: default;
+}
+.locaryn-selection-btn-danger:not(:disabled) {
+  color: var(--danger);
+}
+.locaryn-selection-move {
+  position: relative;
+}
+.locaryn-selection-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 60;
+  min-width: 180px;
+  max-height: 240px;
+  padding: var(--space-1);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+.locaryn-selection-menu .locaryn-ctx-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.locaryn-selection-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Les autres écrans, au pied de la colonne. */
+.lc-destinations {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--space-2);
+}
+/* Une destination qui vient d'arriver éclate une fois. */
+.lc-eclat {
+  background: var(--accent-fill);
+  color: var(--text);
+  animation: lc-eclat 720ms cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.lc-eclat::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 21px;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: lc-onde 900ms ease-out 120ms both;
+}
+@keyframes lc-eclat {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  55% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+@keyframes lc-onde {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(5.5);
+    opacity: 0;
+  }
+}
+
+/* Le modèle en mémoire : son nom, ce qu'il lui reste, et de quoi le libérer. */
+.locaryn-residency {
+  position: relative;
+  display: grid;
+  flex: none;
+  grid-template-columns: 18px 1fr auto;
+  column-gap: var(--space-3);
+  align-items: center;
+  margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3) 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+.locaryn-residency > .locaryn-res-dot {
+  justify-self: center;
+}
+.locaryn-res-name {
+  min-width: 0;
+  min-height: 32px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.locaryn-res-name:hover {
+  color: var(--text);
+}
+.locaryn-res-facts,
+.locaryn-res-hint {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.locaryn-res-facts span + span::before {
+  content: " · ";
+}
+.locaryn-res-hint.is-proche {
+  color: var(--warn);
+}
+.locaryn-res-eject {
+  grid-row: 1;
+  grid-column: 3;
+  min-height: 32px;
+  margin-right: calc(var(--space-2) * -1);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-faint);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.locaryn-res-eject:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.locaryn-res-eject:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.locaryn-res-name:focus-visible,
+.locaryn-res-eject:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.locaryn-res-panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 200;
+  width: min(380px, 80vw);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  color: var(--text);
+  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+}
+.locaryn-res-panel-head {
+  margin-bottom: var(--space-2);
+  padding: 0 var(--space-2);
+  color: var(--text);
+  font-size: var(--text-base);
+  font-weight: 500;
+}

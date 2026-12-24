@@ -8,6 +8,7 @@ import {
   type TachesDistantes,
   core,
 } from "./core";
+import { pickAnyFile } from "./dialog";
 import { type GenreMessage, afficherMessage } from "./messages";
 import { getProfile } from "./profile";
 
@@ -43,6 +44,11 @@ export interface LocarynPluginAPI {
   files: {
     /** Convert a host-owned path to a URL usable by an extension web component. */
     assetUrl: (path: string) => string;
+    /** Faire choisir un fichier par la fenêtre du système : son chemin, ou
+     *  `null` si la personne renonce. Un panneau ne lit pas le disque lui-même ;
+     *  il passe ce chemin à l'outil de son morph. Absent d'une application plus
+     *  ancienne : tester `typeof app.files.pick`. */
+    pick: (options: { label: string; extensions: string[] }) => Promise<string | null>;
   };
   audio: {
     isRecordingSupported: () => boolean;
@@ -297,6 +303,7 @@ class PluginBridgeManager {
           if (path.startsWith("data:") || /^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return path;
           return convertFileSrc(path.replace(/\\/g, "/"));
         },
+        pick: ({ label, extensions }) => pickAnyFile(label, extensions),
       },
       audio: {
         isRecordingSupported: () => {

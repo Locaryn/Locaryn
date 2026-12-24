@@ -1,4 +1,4 @@
-import { Icon } from "@locaryn/ui-core";
+import { Icon, LoProgress } from "@locaryn/ui-core";
 import { useState } from "react";
 
 const CLE_REPLI = "locaryn.suivi.replie";
@@ -123,6 +123,10 @@ export function TaskTracker({
           </button>
         )}
       </div>
+
+      {enCours && (
+        <LoProgress value={suivi.genre === "plan" && total > 0 ? faites / total : null} />
+      )}
 
       {!replie && (
         <>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { FREE_CHAT_PATH } from "../../lib/constants";
 import { type InstalledExtension, type Project, core } from "../../lib/core";
 import { echecJournalise } from "../../lib/messages";
+import { ModalShell } from "../ModalShell";
 import { getSlotContributions } from "../extensions/SlotRegistry";
 
 export type WorkspaceKind = "local" | "ssh" | "remote" | "none" | "cloud" | "temp";
@@ -56,7 +57,7 @@ type Props = {
 /**
  * Where the agent works: a local folder, an extension-provided SSH server,
  * a remote environment, or standalone.
- * Sits above the composer so the active working environment is always visible and configurable.
+ * Sits on the line below the composer so the active working environment is always visible and configurable.
  */
 export function WorkspacePicker({
   value,
@@ -147,8 +148,7 @@ export function WorkspacePicker({
     setOpen(false);
   }
 
-  function handleRemoveSsh(e: React.MouseEvent, id: string) {
-    e.stopPropagation();
+  function handleRemoveSsh(id: string) {
     const updated = sshWorkspaces.filter((s) => s.id !== id);
     setSshWorkspaces(updated);
     saveSshWorkspaces(updated);
@@ -176,46 +176,20 @@ export function WorkspacePicker({
     <div className="locaryn-ws" ref={ref}>
       <button
         type="button"
-        className="locaryn-ws-trigger"
+        className={`locaryn-reglage-bouton${isCustomSelected ? " is-choisi" : ""}`}
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
         title={displayTitle}
-        style={{
-          borderColor: isCustomSelected ? "var(--border-strong)" : "var(--border)",
-          color: isCustomSelected ? "var(--text)" : "var(--text-dim)",
-        }}
       >
-        <span style={{ display: "inline-flex" }}>
-          <Icon name={displayIcon} size={14} />
-        </span>
-        <span className="locaryn-ws-label">{displayLabel}</span>
-        <span className="locaryn-ws-caret">
-          <Icon name={open ? "caret-down" : "caret-right"} size={12} />
-        </span>
+        <Icon name={displayIcon} size={15} />
+        <span className="locaryn-reglage-valeur">{displayLabel}</span>
       </button>
 
       {open && (
         <div className="locaryn-ws-menu" role="menu">
           {/* ── Dossiers locaux ── */}
-          <div className="locaryn-ws-sep" style={{ marginTop: 0, borderTop: "none" }}>
-            <span>
-              <Icon name="project" size={14} /> Dossiers locaux
-            </span>
-            {onAddProject && (
-              <button
-                type="button"
-                className="locaryn-ws-add"
-                onClick={() => {
-                  setOpen(false);
-                  onAddProject();
-                }}
-                title="Ouvrir un dossier local"
-              >
-                +
-              </button>
-            )}
-          </div>
+          <div className="locaryn-ws-sep">Dossiers locaux</div>
 
           {onAddProject && (
             <button
@@ -225,13 +199,10 @@ export function WorkspacePicker({
                 setOpen(false);
                 onAddProject();
               }}
-              style={{ color: "var(--accent)" }}
             >
-              <span style={{ display: "inline-flex" }}>
-                <Icon name="project" size={15} />
-              </span>
+              <Icon name="plus" size={16} />
               <span className="locaryn-ws-item-text">
-                <span>+ Ouvrir un dossier local...</span>
+                <span>Ouvrir un dossier local</span>
                 <span className="locaryn-ws-item-hint">Choisir un dossier sur cette machine</span>
               </span>
             </button>
@@ -248,9 +219,7 @@ export function WorkspacePicker({
               }}
               title={p.path}
             >
-              <span style={{ display: "inline-flex" }}>
-                <Icon name="project" size={15} />
-              </span>
+              <Icon name="project" size={16} />
               <span className="locaryn-ws-item-text">
                 <span>{p.name}</span>
                 <span className="locaryn-ws-item-hint">{p.path}</span>
@@ -262,31 +231,17 @@ export function WorkspacePicker({
           {hasSshExtension && (
             <>
               <div className="locaryn-ws-sep">
-                <span>
-                  <Icon name="server" size={14} /> Emplacements SSH (
-                  {remoteProvider?.display_name || remoteProvider?.name})
-                </span>
-                <button
-                  type="button"
-                  className="locaryn-ws-add"
-                  onClick={() => setAddSshModalOpen(true)}
-                  title="Ajouter un emplacement SSH"
-                >
-                  +
-                </button>
+                Emplacements SSH ({remoteProvider?.display_name || remoteProvider?.name})
               </div>
 
               <button
                 type="button"
                 className="locaryn-ws-item"
                 onClick={() => setAddSshModalOpen(true)}
-                style={{ color: "var(--accent)" }}
               >
-                <span style={{ display: "inline-flex" }}>
-                  <Icon name="server" size={15} />
-                </span>
+                <Icon name="plus" size={16} />
                 <span className="locaryn-ws-item-text">
-                  <span>+ Ajouter un emplacement SSH...</span>
+                  <span>Ajouter un emplacement SSH</span>
                   <span className="locaryn-ws-item-hint">
                     Définir un serveur et dossier distant pour le chat
                   </span>
@@ -296,32 +251,34 @@ export function WorkspacePicker({
               {sshWorkspaces.map((s) => (
                 <div
                   key={s.id}
-                  style={{ display: "flex", alignItems: "center", width: "100%" }}
                   className={`locaryn-ws-item${value.kind === "ssh" && value.id === s.id ? " locaryn-active" : ""}`}
-                  onClick={() => {
-                    onChange({
-                      kind: "ssh",
-                      id: s.id,
-                      label: s.name,
-                      path: s.address,
-                      extensionId: s.extensionId,
-                    });
-                    setOpen(false);
-                  }}
-                  title={s.address}
                 >
-                  <span style={{ display: "inline-flex" }}>
-                    <Icon name="server" size={15} />
-                  </span>
-                  <span className="locaryn-ws-item-text" style={{ flex: 1 }}>
-                    <span>{s.name}</span>
-                    <span className="locaryn-ws-item-hint">{s.address}</span>
-                  </span>
+                  <button
+                    type="button"
+                    className="locaryn-ws-item-choix"
+                    title={s.address}
+                    onClick={() => {
+                      onChange({
+                        kind: "ssh",
+                        id: s.id,
+                        label: s.name,
+                        path: s.address,
+                        extensionId: s.extensionId,
+                      });
+                      setOpen(false);
+                    }}
+                  >
+                    <Icon name="server" size={16} />
+                    <span className="locaryn-ws-item-text" data-no-translate>
+                      <span>{s.name}</span>
+                      <span className="locaryn-ws-item-hint">{s.address}</span>
+                    </span>
+                  </button>
                   <button
                     type="button"
                     className="locaryn-icon-btn"
-                    style={{ padding: "4px", fontSize: "11px", opacity: 0.6 }}
-                    onClick={(e) => handleRemoveSsh(e, s.id)}
+                    onClick={() => handleRemoveSsh(s.id)}
+                    aria-label={`Retirer ${s.name}`}
                     title="Retirer cet emplacement"
                   >
                     <Icon name="close" size={16} />
@@ -334,11 +291,7 @@ export function WorkspacePicker({
           {/* ── Serveur distant / Mode client ── */}
           {cloudConnected && (
             <>
-              <div className="locaryn-ws-sep">
-                <span>
-                  <Icon name="server" size={14} /> Serveur distant (Mode Client)
-                </span>
-              </div>
+              <div className="locaryn-ws-sep">Serveur distant</div>
 
               <button
                 type="button"
@@ -354,9 +307,7 @@ export function WorkspacePicker({
                 }}
                 title="Exécuter et travailler dans l'environnement du serveur distant"
               >
-                <span style={{ display: "inline-flex" }}>
-                  <Icon name="server" size={15} />
-                </span>
+                <Icon name="server" size={16} />
                 <span className="locaryn-ws-item-text">
                   <span>
                     {remoteServerName ? `Serveur ${remoteServerName}` : "Serveur distant"}{" "}
@@ -373,11 +324,7 @@ export function WorkspacePicker({
           {/* ── Réinitialiser (Conversation libre) ── */}
           {isCustomSelected && (
             <>
-              <div className="locaryn-ws-sep">
-                <span>
-                  <Icon name="close" size={14} /> Réinitialiser
-                </span>
-              </div>
+              <div className="locaryn-ws-sep">Réinitialiser</div>
               <button
                 type="button"
                 className="locaryn-ws-item"
@@ -386,9 +333,7 @@ export function WorkspacePicker({
                   setOpen(false);
                 }}
               >
-                <span style={{ display: "inline-flex" }}>
-                  <Icon name="close" size={15} />
-                </span>
+                <Icon name="close" size={16} />
                 <span className="locaryn-ws-item-text">
                   <span>Aucun dossier spécifique</span>
                   <span className="locaryn-ws-item-hint">
@@ -403,70 +348,56 @@ export function WorkspacePicker({
 
       {/* Modal d'ajout rapide d'emplacement SSH */}
       {addSshModalOpen && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.65)",
-            zIndex: 9999,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "16px",
-          }}
-          onClick={() => setAddSshModalOpen(false)}
+        <ModalShell
+          onClose={() => setAddSshModalOpen(false)}
+          label="Ajouter un emplacement de travail SSH"
+          style={{ width: 440 }}
         >
-          <div
-            className="locaryn-card"
-            style={{ width: "100%", maxWidth: "440px", padding: "20px" }}
-            onClick={(e) => e.stopPropagation()}
+          <h3 className="lo-groupe-titre">Ajouter un emplacement de travail SSH</h3>
+          <form
+            className="lo-formulaire"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveNewSsh();
+            }}
           >
-            <h3 style={{ margin: "0 0 16px 0", fontSize: "16px" }}>
-              Ajouter un emplacement de travail SSH
-            </h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-              <div>
-                <label className="locaryn-field-label">Nom / Alias</label>
-                <input
-                  className="locaryn-input"
-                  placeholder="ex: Serveur Prod"
-                  value={sshName}
-                  onChange={(e) => setSshName(e.target.value)}
-                />
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "8px" }}>
-                <div>
-                  <label className="locaryn-field-label">Utilisateur</label>
-                  <input
-                    className="locaryn-input"
-                    placeholder="ubuntu"
-                    value={sshUser}
-                    onChange={(e) => setSshUser(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <label className="locaryn-field-label">Hôte / IP</label>
-                  <input
-                    className="locaryn-input"
-                    placeholder="192.168.1.100 ou srv.domaine.com"
-                    value={sshHost}
-                    onChange={(e) => setSshHost(e.target.value)}
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="locaryn-field-label">Répertoire distant cible</label>
-                <input
-                  className="locaryn-input"
-                  placeholder="/var/www/mon-projet ou /root"
-                  value={sshPath}
-                  onChange={(e) => setSshPath(e.target.value)}
-                />
-              </div>
-            </div>
-            <div
-              style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "20px" }}
-            >
+            <label className="lo-large">
+              Nom
+              <input
+                className="locaryn-input"
+                placeholder="ex: Serveur Prod"
+                value={sshName}
+                onChange={(e) => setSshName(e.target.value)}
+              />
+            </label>
+            <label>
+              Utilisateur
+              <input
+                className="locaryn-input"
+                placeholder="ubuntu"
+                value={sshUser}
+                onChange={(e) => setSshUser(e.target.value)}
+              />
+            </label>
+            <label>
+              Hôte / IP
+              <input
+                className="locaryn-input"
+                placeholder="192.168.1.100 ou srv.domaine.com"
+                value={sshHost}
+                onChange={(e) => setSshHost(e.target.value)}
+              />
+            </label>
+            <label className="lo-large">
+              Répertoire distant cible
+              <input
+                className="locaryn-input"
+                placeholder="/var/www/mon-projet ou /root"
+                value={sshPath}
+                onChange={(e) => setSshPath(e.target.value)}
+              />
+            </label>
+            <div className="lo-large lo-fin">
               <button
                 type="button"
                 className="locaryn-btn-ghost"
@@ -474,17 +405,12 @@ export function WorkspacePicker({
               >
                 Annuler
               </button>
-              <button
-                type="button"
-                className="locaryn-btn-primary"
-                disabled={!sshHost.trim()}
-                onClick={handleSaveNewSsh}
-              >
+              <button type="submit" className="locaryn-btn-primary" disabled={!sshHost.trim()}>
                 Sélectionner cet emplacement
               </button>
             </div>
-          </div>
-        </div>
+          </form>
+        </ModalShell>
       )}
     </div>
   );

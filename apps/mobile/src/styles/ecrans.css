@@ -1,0 +1,338 @@
+/* ═══════════════════════════════════════════════════════════
+   LES ÉCRANS : une colonne de lignes, l'entrée dans l'application
+   ═══════════════════════════════════════════════════════════ */
+.lm-page {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+.lm-colonne {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+  padding: var(--space-2) var(--marge) var(--space-12);
+}
+.lm-texte {
+  margin: 0;
+  padding: var(--space-2) 0;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.lm-colonne > .lm-lien {
+  margin-left: calc(var(--space-3) * -1);
+}
+
+/* ── Les lignes ── */
+.lm-ligne {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-2) 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text-dim);
+  font: inherit;
+  text-align: left;
+}
+.lm-ligne:last-child {
+  border-bottom-color: transparent;
+}
+.lm-ligne > svg {
+  flex: none;
+}
+.lm-ligne:disabled {
+  opacity: 0.5;
+}
+.lm-ligne[data-ton="danger"],
+.lm-ligne[data-ton="danger"] .lo-regle-nom {
+  color: var(--danger);
+}
+.lm-ligne .lo-regle-texte {
+  flex-basis: 0;
+}
+/* Nom à gauche, commande à droite, même sur 360 px ; un nom long se plie. */
+.lo-regle {
+  gap: var(--space-2) var(--space-4);
+  min-height: 60px;
+}
+.lo-regle:not([data-large="true"]) .lo-regle-texte {
+  flex-basis: 140px;
+}
+.lo-regle-commande > .locaryn-select {
+  max-width: 100%;
+}
+.lo-groupe {
+  padding-top: var(--space-6);
+}
+.lo-groupe-tete {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+.lo-teintes {
+  gap: 2px;
+  justify-content: flex-start;
+}
+.lo-teinte {
+  border: 4px solid var(--bg);
+  background-clip: padding-box !important;
+}
+.lm-deux-lignes {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.lm-squelette {
+  display: grid;
+  gap: 22px;
+  padding: var(--space-4) 0;
+  animation: lo-fade-in var(--dur-med) var(--ease) 140ms both;
+}
+.lm-echec {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+.lm-echec > svg {
+  flex: none;
+}
+.lm-echec > span {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.lm-onglets {
+  padding: var(--space-1) 0 var(--space-3);
+}
+.lm-onglets .lo-choix {
+  display: flex;
+}
+.lm-onglets .lo-choix-option {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.lm-filtres {
+  display: grid;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+}
+.lm-filtres > .lo-recherche {
+  margin: 0;
+}
+.lm-descente {
+  padding: var(--space-2) 0 var(--space-3);
+}
+.lm-descente > p:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.lm-details {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lm-details li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.lm-details li:last-child {
+  border-bottom: 0;
+}
+
+/* ── Les formulaires ── */
+.lm-champs,
+.lm-champ {
+  display: grid;
+  min-width: 0;
+}
+.lm-champs {
+  gap: var(--space-4);
+}
+.lm-champ {
+  gap: 6px;
+}
+.lm-champ > label {
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+.lm-champ > p {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+.lm-rangee {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.lm-entier {
+  width: 100%;
+  margin-top: var(--space-3);
+}
+.lm-quitter {
+  margin-top: var(--space-8);
+}
+.lm-audio {
+  width: 100%;
+}
+.lm-panneau {
+  min-width: 0;
+  overflow-x: clip;
+}
+.lm-widget {
+  display: contents;
+}
+
+/* ── La porte : rejoindre un serveur ── */
+.lm-porte {
+  display: grid;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: 420px;
+  margin-inline: auto;
+  padding: var(--space-8) var(--marge) var(--space-12);
+  animation: lo-fade-up var(--dur-slow) var(--ease-out) both;
+}
+.lm-porte > svg {
+  color: var(--text-dim);
+}
+.lm-porte > h1 {
+  margin: 0;
+  font-size: 28px;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.lm-porte > .lm-texte {
+  padding: 0 0 var(--space-2);
+  font-size: var(--text-base);
+}
+.lm-porte-suite {
+  display: grid;
+  gap: var(--space-4);
+}
+.lm-porte > .lm-lien {
+  justify-self: start;
+  margin-left: calc(var(--space-3) * -1);
+  font-size: var(--text-base);
+}
+.lm-porte :is(.locaryn-btn-primary, .locaryn-btn-ghost) {
+  min-height: 48px;
+}
+.lm-code {
+  min-height: 64px;
+  font-family: var(--font-mono);
+  font-size: 26px;
+  letter-spacing: 0.24em;
+  text-align: center;
+}
+.lm-reussite {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  margin: auto;
+  padding: var(--marge);
+  text-align: center;
+}
+.lm-reussite > p {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.lm-reussite > .lm-texte {
+  font-size: var(--text-base);
+}
+.lm-reussite svg {
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--space-3);
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+.lm-reussite path {
+  stroke-dasharray: 34;
+  animation: lm-coche 420ms var(--ease-out) 160ms backwards;
+}
+@keyframes lm-coche {
+  from {
+    stroke-dashoffset: 34;
+  }
+}
+
+/* ── La visée : la caméra est derrière la page ── */
+.lm-visee {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-6);
+  padding: var(--marge);
+  color: #fff;
+  text-align: center;
+}
+.lm-visee-cadre {
+  position: relative;
+  width: min(72vw, 52vh, 300px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  border-radius: 24px;
+  /* Le reste de l'image s'assombrit ; le cadre, lui, la laisse intacte. */
+  box-shadow: 0 0 0 200vmax rgba(9, 10, 11, 0.62);
+}
+.lm-visee-cadre > i {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--accent);
+  animation: lm-balaye 2.2s var(--ease) infinite alternate;
+}
+@keyframes lm-balaye {
+  to {
+    transform: translateY(min(72vw, 52vh, 300px));
+  }
+}
+.lm-visee > p,
+.lm-visee > button {
+  position: relative;
+  margin: 0;
+}
+.lm-visee > button {
+  border-color: rgba(255, 255, 255, 0.5);
+  color: #fff;
+}
+@media (max-height: 480px) {
+  .lm-visee {
+    flex-flow: row wrap;
+    gap: var(--space-4) var(--space-8);
+  }
+  .lm-porte {
+    padding-top: var(--space-2);
+  }
+}

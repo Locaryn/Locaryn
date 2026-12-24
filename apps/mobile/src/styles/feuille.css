@@ -1,0 +1,144 @@
+/* ═══════════════════════════════════════════════════════════
+   LA FEUILLE DU BAS : menus, formulaires, confirmations
+   ═══════════════════════════════════════════════════════════ */
+.lm-voile {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+.lm-voile-fond {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  background: rgba(9, 10, 11, 0.55);
+  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  transition: opacity var(--dur-med) var(--ease);
+}
+.lm-voile[data-sort="true"] > .lm-voile-fond {
+  opacity: 0;
+}
+.lm-feuille {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100% - var(--space-6));
+  border-radius: 22px 22px 0 0;
+  outline: none;
+  background: var(--surface);
+  animation: lm-monte 280ms var(--ease-out);
+}
+/* `translate` et non `transform` : la feuille se ferme d'où le doigt l'a
+   laissée, sans remonter d'abord. */
+@keyframes lm-monte {
+  from {
+    translate: 0 100%;
+  }
+}
+@keyframes lm-descend {
+  to {
+    translate: 0 100%;
+  }
+}
+/* Sa fin démonte la feuille : jamais retirée, même en mouvement réduit. */
+.lm-voile[data-sort="true"] > .lm-feuille {
+  animation: lm-descend var(--dur-med) var(--ease-in) forwards;
+}
+.lm-feuille-tete {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 64px;
+  padding: var(--space-3) var(--space-2) var(--space-1) var(--marge);
+  touch-action: none;
+}
+.lm-feuille-tete:has(> .lo-icone:nth-child(2)) {
+  padding-left: var(--space-2);
+}
+.lm-feuille-poignee {
+  position: absolute;
+  top: var(--space-2);
+  left: calc(50% - 18px);
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+.lm-feuille-titres {
+  flex: 1;
+  min-width: 0;
+}
+.lm-feuille-titres h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.lm-feuille-titres p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+.lm-feuille-corps {
+  flex: 1;
+  min-height: 0;
+  padding: var(--space-1) var(--marge) var(--space-5);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+/* Une action de texte s'aligne sur le texte, pas sur son bord. */
+.lm-feuille-corps > .lm-lien {
+  margin-left: calc(var(--space-3) * -1);
+}
+.lm-feuille-corps .lo-groupe:first-child {
+  padding-top: 0;
+}
+.lm-feuille-pied {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--marge) var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.lm-feuille-pied > button {
+  flex: 1;
+  min-height: 48px;
+}
+.lm-feuille .lo-teinte {
+  border-color: var(--surface);
+}
+
+/* Sur une tablette, la même feuille au milieu : le bas est loin des yeux. */
+@media (min-width: 800px) and (min-height: 600px) {
+  .lm-voile {
+    justify-content: center;
+  }
+  .lm-feuille {
+    max-height: 80%;
+    border-radius: 22px;
+  }
+  .lm-feuille-poignee {
+    display: none;
+  }
+  @keyframes lm-monte {
+    from {
+      opacity: 0;
+      translate: 0 16px;
+    }
+  }
+  @keyframes lm-descend {
+    to {
+      opacity: 0;
+      translate: 0 16px;
+    }
+  }
+}

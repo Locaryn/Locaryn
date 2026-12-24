@@ -1,7 +1,6 @@
 import { Icon } from "@locaryn/ui-core";
 import { open as ouvrirLien } from "@tauri-apps/plugin-shell";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { SEGMENT_LOCAL, useSegmentsAppairage } from "../hooks/useSegmentsAppairage";
 import {
   type PairingCode,
@@ -12,8 +11,13 @@ import {
 } from "../lib/core";
 import { annoncerTransport, choisirSegment, useModeAcces } from "../lib/modeAcces";
 import { ecrirePressePapiers } from "../lib/pressePapiers";
+import { ModalShell } from "./ModalShell";
 import { LOCAL_STEPS, PairingCheckerboard, PairingStepList, useStepProgress } from "./PairingSteps";
 import { DynamicPluginWidget } from "./extensions/DynamicPluginWidget";
+import { EtatPoint, GroupeReglages } from "./reglages/Reglage";
+
+const CONSIGNE =
+  "Avec l'appareil photo du téléphone, ou dans l'app Locaryn : « Scanner un QR code ».";
 
 /**
  * Panneau d'appairage.
@@ -41,15 +45,6 @@ export function PairingCodes() {
   const [enlarged, setEnlarged] = useState(false);
   /** Le QR qu'un panneau d'extension a demandé d'afficher en grand. */
   const [qrApporte, setQrApporte] = useState<string | null>(null);
-  // Échap referme le plein écran, comme toute fenêtre posée par-dessus.
-  useEffect(() => {
-    if (!enlarged) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setEnlarged(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [enlarged]);
   /** Le sens du glissement : la carte suit la direction du déplacement. */
   const [sens, setSens] = useState<"a" | "b">("a");
   const precedent = useRef<string>(segment);
@@ -98,7 +93,8 @@ export function PairingCodes() {
         })
         // Un etat illisible ne doit rien afficher plutot que de promettre a
         // tort : le code reste cache, et l'appairage attend.
-        .catch(() => {
+        .catch((e) => {
+          console.warn("[Appairage] état illisible :", e);
           if (!annule) setAppairage(null);
         });
     };
@@ -237,18 +233,16 @@ export function PairingCodes() {
   };
 
   return (
-    <aside className="locaryn-pairing-panel" aria-label="Appairage par QR">
-      <div className="locaryn-pairing-head">
-        <div>
-          <div className="locaryn-pairing-kicker">Appairage</div>
-          <h3 className="locaryn-pairing-title">Code QR à faire scanner</h3>
-        </div>
-        <span className={`locaryn-pairing-status${server?.running ? " is-on" : ""}`}>
-          {server?.running ? choisi.label : "Désactivé"}
-        </span>
-      </div>
-
-      <div key={mode} className={`locaryn-pairing-card locaryn-mode-${sens}`}>
+    <GroupeReglages
+      titre="Relier un appareil"
+      aide={
+        serverStopped && natif
+          ? "Choisissez d'abord un accès ci-dessus : le code à scanner apparaît aussitôt."
+          : "Un code à scanner, rien à taper."
+      }
+      action={server?.running && <EtatPoint ton="actif">{choisi.label}</EtatPoint>}
+    >
+      <div key={mode} className={`locaryn-mode-${sens}`}>
         {/* ── Ce qu'une extension ajoute, c'est elle qui le dessine ──
             L'application ne connait ni son transport ni sa facon d'appairer :
             elle lui prete la place et le style de la carte, rien de plus. */}
@@ -260,21 +254,6 @@ export function PairingCodes() {
           />
         )}
 
-        {serverStopped && natif && (
-          <div className="locaryn-pairing-notice">
-            <Icon name="server" size={15} />
-            <span>
-              Choisissez un mode d'accès dans <strong>Service & Mode Serveur</strong>. Le code
-              apparaîtra dès que le service sera en écoute.
-            </span>
-          </div>
-        )}
-
-        {/* L'obstacle du serveur appartient a la colonne de gauche, qui le dit
-            deja et porte le bouton pour le lever. Le repeter ici affichait la
-            meme phrase deux fois dans le meme ecran, juste sous une consigne
-            qui disait la meme chose autrement. */}
-
         {/* ── Pendant la fabrication : le damier pulse, les étapes s'égrènent ── */}
         {(busy || (code && !pret)) && (
           <div className="locaryn-pair-making">
@@ -284,103 +263,54 @@ export function PairingCodes() {
         )}
 
         {pret && code && (
-          <div className="locaryn-travel-code">
+          <div className="lo-appairage">
             <button
               type="button"
-              className="locaryn-travel-qr"
+              className="lo-qr"
               onClick={() => setEnlarged(true)}
               title="Afficher le code en grand"
-            >
-              {/* biome-ignore lint/security/noDangerouslySetInnerHtml: le SVG est produit par le démon local et ne contient pas de script. */}
-              <div dangerouslySetInnerHTML={{ __html: code.qr_svg }} />
-            </button>
-            <div className="locaryn-travel-say">
-              <p className="locaryn-travel-title">Scannez avec le téléphone</p>
-              <p className="locaryn-travel-sub">
-                Avec l'appareil photo du téléphone, ou dans l'app Locaryn : « Scanner un QR code ».
-              </p>
-
-              {/* Personne n'a encore scanné : on le dit, plutôt que de laisser
-                  un blanc qui passerait pour une panne. */}
-              {!appairage?.announced && !refus && (
-                <p className="locaryn-pairing-attente">
-                  <span style={{ display: "inline-flex" }} className="locaryn-spin">
-                    <Icon name="refresh" size={13} />
-                  </span>
-                  En attente du scan…
-                </p>
+              aria-label="Afficher le code en grand"
+              // biome-ignore lint/security/noDangerouslySetInnerHtml: le SVG est produit par le démon local et ne contient pas de script.
+              dangerouslySetInnerHTML={{ __html: code.qr_svg }}
+            />
+            <div className="lo-regle-texte">
+              <p className="lo-regle-aide">{CONSIGNE}</p>
+              {refus ? (
+                <p>Appareil refusé. Affichez un nouveau code pour recommencer.</p>
+              ) : appairage?.announced ? (
+                <AppareilAnnonce
+                  appairage={appairage}
+                  onRejeter={() => {
+                    core
+                      .rejectPairing()
+                      .then(() => {
+                        setRefus(true);
+                        setAppairage(null);
+                      })
+                      .catch((e) => setError(String(e)));
+                  }}
+                />
+              ) : (
+                // Personne n'a encore scanné : on le dit, plutôt que de laisser
+                // un blanc qui passerait pour une panne.
+                <EtatPoint ton="actif">En attente du scan</EtatPoint>
               )}
-
-              {refus && (
-                <p className="locaryn-pairing-attente">
-                  Appareil refusé. Son code ne vaut plus rien : affichez un nouveau QR pour
-                  recommencer.
-                </p>
-              )}
-
-              {appairage?.announced && !refus && (
-                <div className="locaryn-pairing-frappe">
-                  <div className="locaryn-pairing-frappe-qui">
-                    <Icon name="private" size={15} />
-                    <div>
-                      <p className="locaryn-pairing-frappe-nom">
-                        {appairage.device || "Un appareil"} tente de se connecter
-                      </p>
-                      <p className="locaryn-pairing-frappe-ou">
-                        depuis {appairage.ip ?? "une adresse inconnue"}
-                        {appairage.announced_seconds_ago !== null
-                          ? ` · il y a ${appairage.announced_seconds_ago} s`
-                          : ""}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Le nom vient de l'appareil et n'est pas verifiable :
-                      l'adresse, elle, est constatee. Le dire evite de prendre
-                      une etiquette pour une identite. */}
-                  <p className="locaryn-pairing-frappe-avis">
-                    Nom non vérifié : refusez si ce n'est pas le vôtre.
-                  </p>
-
-                  {appairage.pairing_code && (
-                    <div className="locaryn-pairing-code">
-                      <p className="locaryn-pairing-code-label">
-                        Code de confirmation — à saisir sur le téléphone
-                      </p>
-                      <p className="locaryn-pairing-code-value">{appairage.pairing_code}</p>
-                      <p className="locaryn-pairing-code-hint">
-                        {appairage.ttl_seconds > 0
-                          ? `Encore ${appairage.ttl_seconds} s, à usage unique.`
-                          : "Expiré : affichez un nouveau QR."}
-                        {appairage.attempts > 0 ? ` ${appairage.attempts} essai(s) manqué(s).` : ""}
-                      </p>
-                    </div>
-                  )}
-
+              <div className="lo-barre">
+                {(refus || appairage?.ttl_seconds === 0) && (
                   <button
                     type="button"
-                    className="locaryn-btn-ghost locaryn-btn-danger"
-                    onClick={() => {
-                      void core
-                        .rejectPairing()
-                        .then(() => {
-                          setRefus(true);
-                          setAppairage(null);
-                        })
-                        .catch((e) => setError(String(e)));
-                    }}
+                    className="locaryn-btn-primary"
+                    onClick={() => void charger()}
                   >
-                    Rejeter cet appareil
+                    Nouveau code
                   </button>
-                </div>
-              )}
-              <div className="locaryn-pairing-actions">
+                )}
                 <button
                   type="button"
                   className="locaryn-btn-ghost"
                   onClick={() => setEnlarged(true)}
                 >
-                  Plein écran
+                  Agrandir
                 </button>
                 <button
                   type="button"
@@ -402,54 +332,72 @@ export function PairingCodes() {
         )}
       </div>
 
-      {/* À la racine du document : rendu dans le panneau des réglages, dont un
-          parent crée son propre repère (transform, filtre), le « plein écran »
-          restait prisonnier de la zone qui défile. */}
-      {enlarged &&
-        qrGrand &&
-        createPortal(
-          <dialog open className="locaryn-qr-overlay" aria-label="Code QR d'appairage">
+      {enlarged && qrGrand && (
+        <ModalShell
+          label="Code à scanner"
+          onClose={() => setEnlarged(false)}
+          style={{ width: "min(560px, 90vw)" }}
+        >
+          <header className="lo-page-tete">
+            <h3 className="lo-groupe-titre lo-regle-texte">Code à scanner</h3>
             <button
               type="button"
-              className="locaryn-qr-overlay-veil"
-              aria-label="Fermer"
+              className="lo-icone"
               onClick={() => setEnlarged(false)}
-            />
-            <div className="locaryn-qr-overlay-card">
-              <div className="locaryn-qr-overlay-head">
-                <div>
-                  <h3>Code QR d'appairage</h3>
-                  <span className="locaryn-field-hint">{choisi.label}</span>
-                </div>
-                <button
-                  type="button"
-                  className="locaryn-icon-btn"
-                  onClick={() => setEnlarged(false)}
-                  aria-label="Fermer"
-                >
-                  <Icon name="close" size={16} />
-                </button>
-              </div>
-              <div
-                className="locaryn-qr-overlay-code"
-                // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG local
-                dangerouslySetInnerHTML={{ __html: qrGrand }}
-              />
-              <p className="locaryn-field-hint">
-                Avec l'appareil photo du téléphone, ou dans l'app Locaryn : « Scanner un QR code ».
-              </p>
-            </div>
-          </dialog>,
-          document.body,
-        )}
+              aria-label="Fermer"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </header>
+          <div
+            className="lo-qr lo-qr-grand"
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG local
+            dangerouslySetInnerHTML={{ __html: qrGrand }}
+          />
+          <p className="lo-note">{CONSIGNE}</p>
+        </ModalShell>
+      )}
 
       {!busy && code && !code.qr_svg && (
-        <div className="locaryn-pairing-warning">Le service n'a pas renvoyé d'image QR.</div>
+        <p className="lo-alerte">Le service n'a pas renvoyé d'image QR.</p>
       )}
-      {availabilityError && !server && (
-        <div className="locaryn-pairing-warning">{availabilityError}</div>
-      )}
+      {availabilityError && !server && <p className="lo-alerte">{availabilityError}</p>}
       {error && <div className="locaryn-vp-error">{error}</div>}
-    </aside>
+    </GroupeReglages>
+  );
+}
+
+type AnnonceProps = { appairage: PairingState; onRejeter: () => void };
+
+/** Un appareil a scanné : qui il dit être, d'où il vient, et le code à lui taper. */
+function AppareilAnnonce({ appairage: a, onRejeter }: AnnonceProps) {
+  return (
+    <div className="lo-alerte" role="status">
+      <strong>{`${a.device || "Un appareil"} veut se connecter`}</strong>
+      <p className="lo-regle-aide">
+        {`Depuis ${a.ip ?? "une adresse inconnue"}`}
+        {a.announced_seconds_ago !== null && `, il y a ${a.announced_seconds_ago} s`}
+      </p>
+      {/* Le nom vient de l'appareil et n'est pas vérifiable ; l'adresse, elle,
+          est constatée. Le dire évite de prendre une étiquette pour une identité. */}
+      <p className="lo-regle-aide">Nom non vérifié : refusez si ce n'est pas le vôtre.</p>
+      {a.pairing_code && (
+        <>
+          <p>Code à taper sur le téléphone</p>
+          <output className="lo-code" data-no-translate>
+            {a.pairing_code}
+          </output>
+          <p className="lo-regle-aide">
+            {a.ttl_seconds > 0
+              ? `Encore ${a.ttl_seconds} s, à usage unique.`
+              : "Expiré : affichez un nouveau code."}
+            {a.attempts > 0 && ` ${a.attempts} essai(s) manqué(s).`}
+          </p>
+        </>
+      )}
+      <button type="button" className="locaryn-btn-ghost locaryn-btn-danger" onClick={onRejeter}>
+        Refuser cet appareil
+      </button>
+    </div>
   );
 }

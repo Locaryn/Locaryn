@@ -49,8 +49,40 @@ pub struct EvenementSousAgent {
     /// Phase `accord` : la demande d'autorisation, telle que le fil l'émet.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accord: Option<serde_json::Value>,
+    /// Phase `outil` : ce que vise l'appel (un chemin, une commande…).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// L'étape du travail à laquelle il appartient, quand la conversation l'a
+    /// nommée en le lançant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub etape: Option<String>,
     /// Le temps accordé, en secondes : la tuile montre ce qu'il reste.
     pub limite_s: u64,
+}
+
+/// Le plus long qu'on montre de la cible d'un outil, en caractères.
+const CIBLE_MAX: usize = 160;
+
+/// Ce que vise un appel d'outil, pour le lire sans dérouler ses arguments :
+/// le chemin, la commande, l'adresse ou la recherche — jamais un contenu.
+fn cible_de_l_outil(args: &serde_json::Value) -> Option<String> {
+    const CLES: &[&str] = &[
+        "path",
+        "file_path",
+        "file",
+        "command",
+        "cmd",
+        "url",
+        "query",
+        "pattern",
+        "name",
+    ];
+    CLES.iter()
+        .filter_map(|cle| args.get(*cle)?.as_str())
+        .filter_map(|texte| texte.lines().next())
+        .map(str::trim)
+        .find(|ligne| !ligne.is_empty())
+        .map(|ligne| ligne.chars().take(CIBLE_MAX).collect())
 }
 
 /// Où envoyer les requêtes d'un modèle choisi.
@@ -225,7 +257,7 @@ where
                 texte.push_str(&text);
                 emettre("jeton", text, None);
             }
-            StreamEvent::ToolCall { tool, .. } => emettre("outil", tool, None),
+            StreamEvent::ToolCall { tool, args, .. } => emettre("outil", tool, Some(args)),
             StreamEvent::ToolApproval { .. } => {
                 emettre("accord", String::new(), serde_json::to_value(&ev).ok())
             }
@@ -294,29 +326,58 @@ fn retirer(parent: uuid::Uuid, id: &str) {
     }
 }
 
+/// Couper un sous-agent et le dire à l'interface. `false` s'il avait déjà fini.
+fn couper(app: &AppHandle, parent: uuid::Uuid, agent: EnCours, raison: &str) -> bool {
+    if agent.arret.is_finished() {
+        return false;
+    }
+    agent.arret.abort();
+    let ev = EvenementSousAgent {
+        id: agent.id,
+        parent: parent.to_string(),
+        nom: agent.nom,
+        modele: agent.modele,
+        phase: "echec",
+        texte: raison.into(),
+        accord: None,
+        detail: None,
+        etape: None,
+        limite_s: 0,
+    };
+    if let Err(e) = app.emit("sous-agent", ev) {
+        tracing::warn!(error = %e, "arrêt de sous-agent non transmis");
+    }
+    true
+}
+
 /// Arrêter les sous-agents d'une conversation — ce que « Stop » doit faire :
 /// ils continuaient après l'arrêt de la conversation qui les avait lancés.
 pub fn arreter(app: &AppHandle, parent: uuid::Uuid) -> usize {
     let agents = verrou().remove(&parent).unwrap_or_default();
-    let mut arretes = 0;
-    for a in agents.into_iter().filter(|a| !a.arret.is_finished()) {
-        a.arret.abort();
-        arretes += 1;
-        let ev = EvenementSousAgent {
-            id: a.id,
-            parent: parent.to_string(),
-            nom: a.nom,
-            modele: a.modele,
-            phase: "echec",
-            texte: "arrêté avec la conversation".into(),
-            accord: None,
-            limite_s: 0,
+    agents
+        .into_iter()
+        .filter_map(|a| couper(app, parent, a, "arrêté avec la conversation").then_some(()))
+        .count()
+}
+
+/// Arrêter un seul sous-agent : la conversation et les autres continuent.
+/// Rend `false` s'il est inconnu ou s'il avait déjà fini.
+pub fn arreter_un(app: &AppHandle, parent: uuid::Uuid, id: &str) -> bool {
+    let agent = {
+        let mut carte = verrou();
+        let Some(liste) = carte.get_mut(&parent) else {
+            return false;
         };
-        if let Err(e) = app.emit("sous-agent", ev) {
-            tracing::warn!(error = %e, "arrêt de sous-agent non transmis");
+        let Some(rang) = liste.iter().position(|a| a.id == id) else {
+            return false;
+        };
+        let agent = liste.remove(rang);
+        if liste.is_empty() {
+            carte.remove(&parent);
         }
-    }
-    arretes
+        agent
+    };
+    couper(app, parent, agent, "arrêté par la personne")
 }
 
 /// `/equipe` : la consigne qui fait travailler la demande par plusieurs
@@ -343,7 +404,10 @@ pub async fn consigne_equipe(core: &Core, demande: &str) -> String {
          modèle de la liste s'il y en a. Si la demande impose un modèle pour une partie, \
          respecte-le à la lettre ; s'il n'est pas dans la liste, dis-le au lieu d'en prendre un \
          autre en silence.\n\
-         4. Garde pour toi l'assemblage : à l'arrivée des comptes rendus, relis-les, vérifie le \
+         4. Si le travail avance par étapes (explorer, écrire, vérifier…), donne à chaque \
+         sous-agent le nom de la sienne dans `etape`, le même mot pour tous ceux d'une étape, et \
+         ne lance la suivante qu'une fois les comptes rendus de la précédente reçus.\n\
+         5. Garde pour toi l'assemblage : à l'arrivée des comptes rendus, relis-les, vérifie le \
          travail (fichiers, tests), corrige ce qui ne va pas, puis rends un bilan.\n\n\
          Modèles disponibles :\n{modeles}"
     )
@@ -403,6 +467,7 @@ pub async fn lancer(
     modele: String,
     nom: String,
     minutes: Option<u64>,
+    etape: Option<String>,
 ) -> Result<String, String> {
     let limite = duree_accordee(minutes);
     let core = app.state::<Core>();
@@ -476,7 +541,14 @@ pub async fn lancer(
             nom.clone(),
             cible.libelle.clone(),
         );
-        move |phase: &'static str, texte: String, accord: Option<serde_json::Value>| {
+        move |phase: &'static str, texte: String, charge: Option<serde_json::Value>| {
+            // La charge d'un appel d'outil est ses arguments : seule sa cible
+            // part à l'écran, pas le fichier entier qu'il écrit.
+            let (accord, detail) = if phase == "outil" {
+                (None, charge.as_ref().and_then(cible_de_l_outil))
+            } else {
+                (charge, None)
+            };
             let ev = EvenementSousAgent {
                 id: id.clone(),
                 parent: parent.clone(),
@@ -485,6 +557,8 @@ pub async fn lancer(
                 phase,
                 texte,
                 accord,
+                detail,
+                etape: etape.clone(),
                 limite_s: limite.as_secs(),
             };
             if let Err(e) = app.emit("sous-agent", ev) {
@@ -558,6 +632,23 @@ mod tests {
         assert_eq!(raison_du_vide(Some("HTTP 504".into()), "x"), "HTTP 504");
         assert!(raison_du_vide(None, "").contains("aucun texte"));
         assert!(raison_du_vide(None, "<think>je réfléchis</think>").contains("raisonnement"));
+    }
+
+    /// La cible d'un outil se lit d'une ligne, et un contenu n'en est pas une.
+    #[test]
+    fn la_cible_d_un_outil_est_courte() {
+        let cible = |v: serde_json::Value| cible_de_l_outil(&v);
+        assert_eq!(
+            cible(serde_json::json!({ "content": "secret", "path": "src/a.ts" })),
+            Some("src/a.ts".into())
+        );
+        assert_eq!(
+            cible(serde_json::json!({ "command": "pnpm test\necho fini" })),
+            Some("pnpm test".into())
+        );
+        assert_eq!(cible(serde_json::json!({ "content": "secret" })), None);
+        let longue = cible(serde_json::json!({ "query": "é".repeat(400) })).unwrap_or_default();
+        assert_eq!(longue.chars().count(), CIBLE_MAX);
     }
 
     /// Rien ou 0 : le défaut ; trop : le plafond.

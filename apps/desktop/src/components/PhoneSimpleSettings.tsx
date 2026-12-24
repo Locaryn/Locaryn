@@ -1,6 +1,6 @@
 import { Icon } from "@locaryn/ui-core";
 import { open } from "@tauri-apps/plugin-shell";
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   type PairingCode,
   type PairingState,
@@ -10,6 +10,7 @@ import {
   coreMode,
 } from "../lib/core";
 import { UserLoginQr } from "./UserLoginQr";
+import { LigneReglage, Precision } from "./reglages/Reglage";
 
 /**
  * Le téléphone, en mode simple : trois étapes et ce que ça permet, sans un
@@ -17,12 +18,7 @@ import { UserLoginQr } from "./UserLoginQr";
  * les réglages avancés, section « Serveur & fonctions ».
  */
 
-const PEUT = [
-  "Discuter avec vos modèles depuis le téléphone, où que vous soyez dans la maison.",
-  "Retrouver vos conversations, commencées ici ou là-bas.",
-];
-
-const LIMITES = [
+const BON_A_SAVOIR = [
   "Cet ordinateur fait le travail : il doit rester allumé, avec Locaryn ouvert ou réduit.",
   "Le téléphone doit être sur le même Wi‑Fi que l'ordinateur. Hors de chez vous, il ne le trouvera pas.",
   "Les réponses ne vont pas plus vite que sur l'ordinateur.",
@@ -30,40 +26,40 @@ const LIMITES = [
   "L'app existe pour Android. Sur iPhone, elle n'est pas encore disponible.",
 ];
 
-function Liste({ items, icone }: { items: string[]; icone: "check" | "info" }) {
+type EtapeProps = {
+  n: number;
+  titre: string;
+  aide: string;
+  fait?: boolean;
+  /** La commande tient sur la ligne ; sinon elle passe dessous. */
+  large?: boolean;
+  children?: ReactNode;
+};
+
+function Etape({ n, titre, aide, fait = false, large, children }: EtapeProps) {
   return (
-    <ul className="locaryn-phone-liste">
-      {items.map((t) => (
-        <li key={t}>
-          <Icon name={icone} size={14} />
-          <span>{t}</span>
-        </li>
-      ))}
-    </ul>
+    <LigneReglage
+      nom={titre}
+      aide={aide}
+      large={large}
+      avant={
+        <span className="lo-etape-n" data-fait={fait} aria-hidden="true">
+          {fait ? <Icon name="check" size={14} /> : n}
+        </span>
+      }
+    >
+      {children}
+    </LigneReglage>
   );
 }
 
-function Etape({
-  n,
-  titre,
-  fait,
-  children,
-}: {
-  n: number;
-  titre: string;
-  fait: boolean;
-  children: React.ReactNode;
-}) {
+function CodeQr({ svg }: { svg: string }) {
   return (
-    <li className={`locaryn-phone-etape${fait ? " locaryn-phone-etape-faite" : ""}`}>
-      <span className="locaryn-phone-etape-n" aria-hidden>
-        {fait ? <Icon name="check" size={14} /> : n}
-      </span>
-      <div className="locaryn-phone-etape-corps">
-        <h4>{titre}</h4>
-        {children}
-      </div>
-    </li>
+    <div
+      className="lo-qr"
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG produit par le service local.
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
   );
 }
 
@@ -190,171 +186,123 @@ export function PhoneSimpleSettings() {
   const compte = comptes.find((c) => c.role === "admin") ?? comptes[0] ?? null;
 
   return (
-    <section className="locaryn-phone">
-      <div className="locaryn-phone-intro">
-        <Icon name="device-mobile" size={22} />
-        <div>
-          <h3>Utiliser Locaryn sur votre téléphone</h3>
-          <p>Le téléphone se sert des modèles de cet ordinateur. Rien ne passe par Internet.</p>
-        </div>
-      </div>
-
-      <div className="locaryn-phone-colonnes">
-        <div>
-          <h4 className="locaryn-phone-sous-titre">Ce que vous pourrez faire</h4>
-          <Liste items={PEUT} icone="check" />
-        </div>
-        <div>
-          <h4 className="locaryn-phone-sous-titre">Bon à savoir</h4>
-          <Liste items={LIMITES} icone="info" />
-        </div>
-      </div>
-
-      <ol className="locaryn-phone-etapes">
-        <Etape n={1} titre="Installer l'app sur le téléphone" fait={false}>
-          <p>
-            Scannez ce code avec l'appareil photo du téléphone Android, puis ouvrez le fichier
-            téléchargé. Le téléphone peut demander d'autoriser l'installation : acceptez pour
-            Locaryn.
-          </p>
-          {app && (
-            <div className="locaryn-phone-qr-ligne">
-              <div
-                className="locaryn-phone-qr"
-                // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG produit localement à partir d'une adresse fixe.
-                dangerouslySetInnerHTML={{ __html: app.qr_svg }}
-              />
-              {coreMode === "tauri" && (
-                <button
-                  type="button"
-                  className="locaryn-btn-ghost"
-                  onClick={() => void open(app.url).catch((e: unknown) => setErreur(sansErreur(e)))}
-                >
-                  Ouvrir le lien sur l'ordinateur
-                </button>
-              )}
-            </div>
-          )}
-        </Etape>
-
-        <Etape n={2} titre="Ouvrir l'accès au téléphone" fait={ouvert}>
-          {ouvert ? (
-            <div className="locaryn-phone-ligne">
-              <p>L'accès est ouvert. Vous pouvez le fermer à tout moment.</p>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                disabled={occupe}
-                onClick={() => void fermer()}
-              >
-                Fermer l'accès
-              </button>
-            </div>
-          ) : (
-            <>
-              <p>
-                {sansCompte
-                  ? "Choisissez un nom et un mot de passe : ils empêchent quelqu'un d'autre sur le Wi‑Fi de se servir de votre ordinateur."
-                  : "Votre ordinateur accepte alors les téléphones que vous reliez vous-même."}
-              </p>
-              {sansCompte && (
-                <div className="locaryn-phone-form">
-                  <label>
-                    Nom
-                    <input
-                      className="locaryn-input"
-                      value={nom}
-                      autoComplete="username"
-                      disabled={occupe}
-                      onChange={(e) => setNom(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    Mot de passe
-                    <input
-                      className="locaryn-input"
-                      type="password"
-                      value={mdp}
-                      autoComplete="new-password"
-                      disabled={occupe}
-                      onChange={(e) => setMdp(e.target.value)}
-                    />
-                  </label>
-                </div>
-              )}
-              {server?.blocker && <p className="locaryn-field-hint">{server.blocker}</p>}
-              <button
-                type="button"
-                className="locaryn-btn-primary"
-                disabled={occupe || Boolean(server?.blocker)}
-                onClick={() => void ouvrir()}
-              >
-                {occupe ? "Ouverture…" : "Ouvrir l'accès"}
-              </button>
-              <p className="locaryn-field-hint">
-                Windows peut demander d'autoriser Locaryn sur le réseau : choisissez « réseaux
-                privés ».
-              </p>
-            </>
-          )}
-        </Etape>
-
-        <Etape n={3} titre="Relier le téléphone" fait={false}>
-          {!ouvert ? (
-            <p className="locaryn-field-hint">Ouvrez d'abord l'accès (étape 2).</p>
-          ) : (
-            <>
-              <p>
-                Visez ce code avec l'appareil photo du téléphone, ou touchez « Scanner un QR code »
-                dans l'app Locaryn.
-              </p>
-              {code?.qr_svg && (
-                <div
-                  className="locaryn-phone-qr"
-                  // biome-ignore lint/security/noDangerouslySetInnerHtml: SVG produit par le service local.
-                  dangerouslySetInnerHTML={{ __html: code.qr_svg }}
-                />
-              )}
-              {appairage?.announced && appairage.pairing_code && (
-                <div className="locaryn-phone-code">
-                  <p>
-                    <strong>{appairage.device || "Un téléphone"}</strong> veut se relier. Tapez ce
-                    code sur le téléphone :
-                  </p>
-                  <p className="locaryn-phone-code-valeur">{appairage.pairing_code}</p>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    onClick={() => void refuserAppareil()}
-                  >
-                    Ce n'est pas mon téléphone
-                  </button>
-                </div>
-              )}
-              {compte && (
-                <div className="locaryn-phone-ligne">
-                  <p>
-                    Le téléphone demande ensuite de se connecter. Montrez-lui ce code pour ne pas
-                    taper le mot de passe.
-                  </p>
-                  <button
-                    type="button"
-                    className="locaryn-btn-ghost"
-                    onClick={() => setQrConnexion(true)}
-                  >
-                    Code de connexion
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </Etape>
-      </ol>
-
-      {erreur && <p className="locaryn-vp-error">{erreur}</p>}
-      <p className="locaryn-field-hint">
-        Accès depuis l'extérieur, plusieurs comptes, port : Réglages avancés → Serveur & fonctions.
+    <>
+      <p className="lo-note">
+        Le téléphone se sert des modèles de cet ordinateur et retrouve vos conversations. Rien ne
+        passe par Internet.
       </p>
+      <Etape
+        n={1}
+        titre="Installer l'app sur le téléphone"
+        aide="Scannez ce code avec l'appareil photo du téléphone Android, puis ouvrez le fichier téléchargé."
+        large
+      >
+        {app && <CodeQr svg={app.qr_svg} />}
+        {app && coreMode === "tauri" && (
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            onClick={() => void open(app.url).catch((e: unknown) => setErreur(sansErreur(e)))}
+          >
+            Ouvrir le lien ici
+          </button>
+        )}
+      </Etape>
+
+      <Etape
+        n={2}
+        titre="Ouvrir l'accès au téléphone"
+        fait={ouvert}
+        large={!ouvert && sansCompte}
+        aide={
+          ouvert
+            ? "L'accès est ouvert. Vous pouvez le fermer à tout moment."
+            : (server?.blocker ??
+              (sansCompte
+                ? "Choisissez un nom et un mot de passe : ils protègent votre ordinateur des autres personnes sur le Wi‑Fi."
+                : "Si Windows le demande, autorisez Locaryn sur les réseaux privés."))
+        }
+      >
+        {!ouvert && sansCompte && (
+          <>
+            <input
+              className="locaryn-input"
+              placeholder="Nom"
+              aria-label="Nom"
+              value={nom}
+              autoComplete="username"
+              disabled={occupe}
+              onChange={(e) => setNom(e.target.value)}
+            />
+            <input
+              className="locaryn-input"
+              type="password"
+              placeholder="Mot de passe"
+              aria-label="Mot de passe"
+              value={mdp}
+              autoComplete="new-password"
+              disabled={occupe}
+              onChange={(e) => setMdp(e.target.value)}
+            />
+          </>
+        )}
+        <button
+          type="button"
+          className={ouvert ? "locaryn-btn-ghost" : "locaryn-btn-primary"}
+          disabled={occupe || (!ouvert && Boolean(server?.blocker) && !sansCompte)}
+          onClick={() => void (ouvert ? fermer() : ouvrir())}
+        >
+          {ouvert ? "Fermer l'accès" : occupe ? "Ouverture…" : "Ouvrir l'accès"}
+        </button>
+      </Etape>
+
+      <Etape
+        n={3}
+        titre="Relier le téléphone"
+        large={ouvert}
+        aide={
+          ouvert
+            ? "Visez ce code avec l'appareil photo, ou touchez « Scanner un QR code » dans l'app Locaryn."
+            : "Le code apparaît ici dès que l'accès est ouvert."
+        }
+      >
+        {ouvert && code?.qr_svg && <CodeQr svg={code.qr_svg} />}
+        {ouvert && appairage?.announced && appairage.pairing_code && (
+          <div className="lo-alerte">
+            <span>
+              <strong data-no-translate>{appairage.device || "Android"}</strong>{" "}
+              <span>veut se relier. Tapez ce code sur le téléphone :</span>
+            </span>
+            <p className="lo-code">{appairage.pairing_code}</p>
+            <button
+              type="button"
+              className="locaryn-btn-ghost"
+              onClick={() => void refuserAppareil()}
+            >
+              Ce n'est pas mon téléphone
+            </button>
+          </div>
+        )}
+        {ouvert && compte && (
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            title="Pour ouvrir la session sans taper le mot de passe"
+            onClick={() => setQrConnexion(true)}
+          >
+            Code de connexion
+          </button>
+        )}
+      </Etape>
+
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+      <Precision titre="Bon à savoir">
+        <ul className="lo-historique">
+          {BON_A_SAVOIR.map((t) => (
+            <li key={t}>{t}</li>
+          ))}
+        </ul>
+      </Precision>
 
       {qrConnexion && compte && (
         <UserLoginQr
@@ -363,6 +311,6 @@ export function PhoneSimpleSettings() {
           onClose={() => setQrConnexion(false)}
         />
       )}
-    </section>
+    </>
   );
 }

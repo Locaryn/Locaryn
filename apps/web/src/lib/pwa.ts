@@ -20,7 +20,8 @@ function loadState(): PwaState {
     const raw = localStorage.getItem(STATE_KEY);
     if (!raw) return { dismissed: false, installed: false, at: 0 };
     return { dismissed: false, installed: false, at: 0, ...(JSON.parse(raw) as Partial<PwaState>) };
-  } catch {
+  } catch (e) {
+    console.warn("Réponse à l'invitation d'installation illisible :", e);
     return { dismissed: false, installed: false, at: 0 };
   }
 }

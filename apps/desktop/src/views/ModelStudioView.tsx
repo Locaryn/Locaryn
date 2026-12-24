@@ -1,5 +1,5 @@
-import { Icon, type IconName } from "@locaryn/ui-core";
 import { useEffect, useState } from "react";
+import { GroupeReglages, LigneReglage } from "../components/reglages/Reglage";
 import {
   type InferenceConfig,
   type LoraAdapter,
@@ -14,47 +14,18 @@ type Props = {
 };
 
 /** What can genuinely be done to a model from this app, and what cannot. */
-const DOABLE: { icon: IconName; label: string; desc: string }[] = [
-  {
-    icon: "target",
-    label: "Adaptateurs LoRA",
-    desc: "Charger des .gguf et régler leur intensité à chaud, sans redémarrage.",
-  },
-  {
-    icon: "archive",
-    label: "Quantization",
-    desc: "Choisir la précision (Q4/Q5/Q6/Q8) au téléchargement dans le marketplace.",
-  },
-  {
-    icon: "memory",
-    label: "Compression du cache KV",
-    desc: "Cache 4/8-bit pour allonger le contexte à VRAM égale.",
-  },
-  {
-    icon: "extensions",
-    label: "Offload RAM / experts MoE",
-    desc: "Exécuter des modèles plus gros que la VRAM disponible.",
-  },
-  {
-    icon: "star",
-    label: "Décodage spéculatif",
-    desc: "Accélérer la génération avec un petit modèle draft.",
-  },
+const POSSIBLE = [
+  { nom: "Adaptateurs LoRA", aide: "Charger des .gguf et régler leur intensité, sans redémarrer." },
+  { nom: "Précision", aide: "Choisir Q4, Q5, Q6 ou Q8 au téléchargement." },
+  { nom: "Compression du cache", aide: "Un contexte plus long, à mémoire vidéo égale." },
+  { nom: "Partage avec la mémoire vive", aide: "Des modèles plus gros que la carte graphique." },
+  { nom: "Décodage spéculatif", aide: "Un petit modèle accélère les réponses d'un grand." },
 ];
 
-const NOT_DOABLE = [
-  {
-    label: "Entraînement LoRA / QLoRA",
-    why: "Rétropropagation — nécessite une pile Python (Unsloth, PEFT).",
-  },
-  {
-    label: "Distillation",
-    why: "Entraîne un modèle élève depuis un professeur : pile d'entraînement Python.",
-  },
-  {
-    label: "Abliteration (retrait des refus)",
-    why: "Chirurgie des poids (RepE / transformer-lens), en Python.",
-  },
+const AILLEURS = [
+  { nom: "Entraînement LoRA ou QLoRA", aide: "En Python, avec Unsloth ou PEFT." },
+  { nom: "Distillation", aide: "Un petit modèle apprend d'un grand, en Python." },
+  { nom: "Retrait des refus", aide: "Une chirurgie des poids, en Python." },
 ];
 
 /**
@@ -93,97 +64,62 @@ export function ModelStudioView({ onOpenMarketplace, onOpenSettings }: Props) {
     };
   }, []);
 
+  const adaptateurs = cfg?.lora_adapters ?? [];
   return (
     <section className="locaryn-view-container">
-      <div className="locaryn-view-header">
-        <h2>Édition & optimisation de modèle</h2>
-        <p className="locaryn-view-desc">
-          Ce que Locaryn peut appliquer à un modèle en local, et ce qui demande une pile
-          d'entraînement séparée. Rien n'est simulé ici.
-        </p>
-      </div>
-
-      <div className="locaryn-card">
-        <h3>Disponible dans l'application</h3>
-        <div className="locaryn-caps-grid" style={{ marginTop: 12 }}>
-          {DOABLE.map((d) => (
-            <div key={d.label} className="locaryn-cap-chip">
-              <span style={{ flex: "0 0 auto", display: "inline-flex" }}>
-                <Icon name={d.icon} size={18} />
-              </span>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 600 }}>{d.label}</div>
-                <div className="locaryn-field-hint" style={{ margin: 0 }}>
-                  {d.desc}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="locaryn-field" style={{ marginTop: 20 }}>
-          <div className="locaryn-field-label">Adaptateurs LoRA chargés</div>
-          {cfg && cfg.lora_adapters.length > 0 ? (
-            <ul className="locaryn-lora-list">
-              {cfg.lora_adapters.map((p) => (
-                <li key={p} className="locaryn-lora-row">
-                  <span className="locaryn-lora-path" title={p}>
-                    {p}
-                  </span>
-                  <span className="locaryn-lora-scale">
-                    {lora?.find((a) => a.path === p)?.scale?.toFixed(2) ?? "—"}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="locaryn-field-hint" style={{ fontStyle: "italic" }}>
-              Aucun adaptateur. Ajoutez-en depuis Paramètres → Moteur IA.
+      <div className="lo-page">
+        <header className="lo-page-tete">
+          <div className="lo-regle-texte">
+            <h2>Adapter un modèle</h2>
+            <p className="lo-regle-aide">
+              Ce que Locaryn sait faire, et ce qui se prépare ailleurs.
             </p>
-          )}
-          <div className="locaryn-field-actions" style={{ marginTop: 10 }}>
-            {onOpenSettings && (
-              <button type="button" className="locaryn-btn-ghost" onClick={onOpenSettings}>
-                <Icon name="settings" size={15} /> Gérer les adaptateurs
-              </button>
-            )}
           </div>
-        </div>
-      </div>
-
-      <div className="locaryn-card" style={{ marginTop: 16 }}>
-        <h3>Hors de portée de ce moteur</h3>
-        <p className="locaryn-field-hint">
-          llama.cpp exécute des modèles, il ne les entraîne pas. Ces opérations demandent PyTorch et
-          un GPU adapté ; le résultat (GGUF) se charge ensuite ici.
-        </p>
-        <ul className="locaryn-caps-unavailable" style={{ marginTop: 10 }}>
-          {NOT_DOABLE.map((n) => (
-            <li key={n.label}>
-              <strong>{n.label}</strong> — {n.why}
-            </li>
-          ))}
-        </ul>
-        <p className="locaryn-field-hint" style={{ marginTop: 12 }}>
-          En pratique : des modèles <em>déjà</em> distillés ou débridés existent publiquement et
-          s'exécutent tels quels dans Locaryn.
-        </p>
-        {onOpenMarketplace && (
-          <div className="locaryn-field-actions" style={{ marginTop: 10 }}>
+          {onOpenMarketplace && (
             <button type="button" className="locaryn-btn-primary" onClick={onOpenMarketplace}>
-              <Icon name="marketplace" size={15} /> Parcourir le marketplace
+              Trouver un modèle
             </button>
-          </div>
+          )}
+        </header>
+        <GroupeReglages titre="Ici">
+          {POSSIBLE.map((d) => (
+            <LigneReglage key={d.nom} nom={d.nom} aide={d.aide}>
+              {d === POSSIBLE[0] && onOpenSettings && (
+                <button type="button" className="locaryn-btn-ghost" onClick={onOpenSettings}>
+                  Gérer
+                </button>
+              )}
+            </LigneReglage>
+          ))}
+        </GroupeReglages>
+        {adaptateurs.length > 0 && (
+          <GroupeReglages titre="Adaptateurs chargés">
+            {adaptateurs.map((p) => (
+              <LigneReglage key={p} compacte nom={<span data-no-translate>{p}</span>}>
+                <span className="lo-valeur">
+                  {lora?.find((a) => a.path === p)?.scale?.toFixed(2) ?? "—"}
+                </span>
+              </LigneReglage>
+            ))}
+          </GroupeReglages>
+        )}
+        <GroupeReglages
+          titre="Ailleurs"
+          aide="Ce moteur exécute les modèles, il ne les entraîne pas. Le résultat, en GGUF, se charge ensuite ici."
+        >
+          {AILLEURS.map((n) => (
+            <LigneReglage key={n.nom} compacte nom={n.nom} aide={n.aide} />
+          ))}
+        </GroupeReglages>
+        {caps && (
+          <p className="lo-note" data-no-translate>
+            {[
+              caps.runtime_installed ? `llama.cpp ${caps.runtime_version ?? ""}` : "llama.cpp —",
+              caps.weight_formats.join(", "),
+            ].join(" · ")}
+          </p>
         )}
       </div>
-
-      {caps && (
-        <p className="locaryn-field-hint" style={{ marginTop: 14 }}>
-          Runtime :{" "}
-          {caps.runtime_installed ? `llama.cpp ${caps.runtime_version ?? ""}` : "non installé"} ·
-          formats supportés : {caps.weight_formats.join(", ")}
-        </p>
-      )}
     </section>
   );
 }

@@ -1,7 +1,7 @@
-import { Icon } from "@locaryn/ui-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type CloudModel, type CloudProvider, type MemorySortStatus, core } from "../lib/core";
 import { useSimpleUi } from "../lib/profile";
+import { LigneReglage } from "./reglages/Reglage";
 
 const POLL_MS = 700;
 
@@ -51,40 +51,48 @@ function ChoixModeleDistant({
 
   useEffect(() => {
     if (!fournisseur) return;
+    let annule = false;
     setModeles(null);
     setModele("");
+    setErreur(null);
     core
       .cloudProviderModels(fournisseur)
       .then((liste) => {
+        if (annule) return;
         const utiles = liste.filter(modeleDeConversation);
         setModeles(utiles);
         setModele(utiles[0]?.id ?? "");
       })
-      .catch((e: unknown) => setErreur(messageDe(e)));
+      .catch((e: unknown) => {
+        if (annule) return;
+        setModeles([]);
+        setErreur(messageDe(e));
+      });
+    return () => {
+      annule = true;
+    };
   }, [fournisseur]);
 
   if (fournisseurs && fournisseurs.length === 0) {
     return (
-      <div className="locaryn-sort-pick">
-        <p className="locaryn-sort-pick-note">
+      <div className="lo-formulaire">
+        <p className="lo-regle-aide">
           Aucun modèle distant n'est disponible. Chargez un modèle local en lui envoyant un message,
           ou ajoutez un fournisseur depuis les extensions, puis relancez le tri.
         </p>
-        <div className="locaryn-sort-pick-actions">
-          <button type="button" className="locaryn-btn-ghost" onClick={onAnnuler}>
-            Fermer
-          </button>
-        </div>
+        <button type="button" className="locaryn-btn-ghost" onClick={onAnnuler}>
+          Fermer
+        </button>
       </div>
     );
   }
 
   return (
-    <div className="locaryn-sort-pick">
+    <div className="lo-formulaire">
       <label>
         Fournisseur
         <select
-          className="locaryn-input"
+          className="locaryn-select"
           value={fournisseur}
           disabled={!fournisseurs}
           onChange={(e) => setFournisseur(e.target.value)}
@@ -99,7 +107,7 @@ function ChoixModeleDistant({
       <label>
         Modèle
         <select
-          className="locaryn-input"
+          className="locaryn-select"
           value={modele}
           disabled={!modeles || modeles.length === 0}
           onChange={(e) => setModele(e.target.value)}
@@ -113,20 +121,18 @@ function ChoixModeleDistant({
           ))}
         </select>
       </label>
-      <div className="locaryn-sort-pick-actions">
-        <button type="button" className="locaryn-btn-ghost" onClick={onAnnuler}>
-          Annuler
-        </button>
-        <button
-          type="button"
-          className="locaryn-btn-primary"
-          disabled={!fournisseur || !modele}
-          onClick={() => onLancer({ provider: fournisseur, model: modele })}
-        >
-          Trier avec ce modèle
-        </button>
-      </div>
-      <p className="locaryn-sort-pick-note">
+      <button type="button" className="locaryn-btn-ghost" onClick={onAnnuler}>
+        Annuler
+      </button>
+      <button
+        type="button"
+        className="locaryn-btn-primary"
+        disabled={!fournisseur || !modele}
+        onClick={() => onLancer({ provider: fournisseur, model: modele })}
+      >
+        Trier avec ce modèle
+      </button>
+      <p className="lo-regle-aide">
         Pour ce tri seulement : la conversation garde son modèle. Toute la mémoire part chez ce
         fournisseur, et le tri consomme son quota.
       </p>
@@ -152,21 +158,28 @@ export function MemorySortPanel({ onFinished }: { onFinished: () => void }) {
   const [choisir, setChoisir] = useState(false);
   const timer = useRef<number | null>(null);
   const wasRunning = useRef(false);
+  const vivant = useRef(true);
+  // Le parent en passe un neuf à chaque frappe dans sa boîte : lu par
+  // référence, sinon chaque lettre relançait la lecture de l'état.
+  const finiRef = useRef(onFinished);
+  finiRef.current = onFinished;
 
   const poll = useCallback(async () => {
     try {
       const s = await core.memorySortStatus();
+      if (!vivant.current) return;
       setStatus(s);
-      if (wasRunning.current && !s.running) onFinished();
+      if (wasRunning.current && !s.running) finiRef.current();
       wasRunning.current = s.running;
       if (s.running) timer.current = window.setTimeout(poll, POLL_MS);
     } catch (e) {
       setError(messageDe(e));
     }
-  }, [onFinished]);
+  }, []);
 
   // Un tri lancé avant l'ouverture de l'écran se retrouve en cours de route.
   useEffect(() => {
+    vivant.current = true;
     void poll();
     core
       .memorySortReady()
@@ -176,6 +189,7 @@ export function MemorySortPanel({ onFinished }: { onFinished: () => void }) {
         setPret(false);
       });
     return () => {
+      vivant.current = false;
       if (timer.current !== null) window.clearTimeout(timer.current);
     };
   }, [poll]);
@@ -204,39 +218,30 @@ export function MemorySortPanel({ onFinished }: { onFinished: () => void }) {
       : 0;
 
   return (
-    <section className="locaryn-sort" aria-live="polite">
-      <div className="locaryn-sort-head">
-        <div>
-          <h4>{simple ? "Ranger ma mémoire maintenant" : "Trier la mémoire maintenant"}</h4>
-          <p>
-            {simple
-              ? "Locaryn range déjà tout seul quand vous ne l'utilisez pas. Ce bouton le fait tout de suite, sur toutes vos conversations."
-              : "Relit tout l'historique, range les fiches et prépare les phrases d'accueil, sans attendre l'inactivité du modèle. Le modèle reste chargé pendant le tri."}
-          </p>
-          {pret === false && !running && (
-            <p>
-              Aucun modèle local n'est chargé : le tri se fera avec un modèle distant de votre
-              choix.
-            </p>
-          )}
-        </div>
+    <div aria-live="polite">
+      <LigneReglage
+        nom="Trier la mémoire"
+        aide={
+          pret === false && !running
+            ? "Aucun modèle local n'est chargé : le tri se fera avec un modèle distant de votre choix."
+            : "Locaryn la range déjà tout seul au repos. Ici, tout de suite."
+        }
+        plus={
+          simple
+            ? undefined
+            : "Relit tout l'historique, range les fiches et prépare les phrases d'accueil, sans attendre l'inactivité du modèle. Le modèle reste chargé pendant le tri."
+        }
+      >
         <button
           type="button"
-          className={pret === false ? "locaryn-btn-ghost" : "locaryn-btn-primary"}
+          className="locaryn-btn-ghost"
           disabled={running || pret === null}
           aria-expanded={pret === false ? choisir : undefined}
           onClick={cliquer}
         >
-          <Icon name={running ? "refresh" : "sparkle"} size={15} />
-          {running
-            ? "Tri en cours…"
-            : pret === false
-              ? "Choisir un modèle…"
-              : simple
-                ? "Ranger"
-                : "Trier"}
+          {running ? "Tri en cours…" : pret === false ? "Choisir un modèle…" : "Trier"}
         </button>
-      </div>
+      </LigneReglage>
 
       {choisir && !running && (
         <ChoixModeleDistant onLancer={(c) => void lancer(c)} onAnnuler={() => setChoisir(false)} />
@@ -245,64 +250,46 @@ export function MemorySortPanel({ onFinished }: { onFinished: () => void }) {
       {error && <div className="locaryn-vp-error">{error}</div>}
 
       {status && (running || status.finished) && <Avancement status={status} pct={pct} />}
-    </section>
+    </div>
   );
 }
 
+function pluriel(n: number, mot: string): string {
+  return `${n} ${mot}${n > 1 ? "s" : ""}`;
+}
+
+/** Ce que le tri a produit, en une phrase. */
+function bilanDuTri(s: MemorySortStatus): string {
+  const fin =
+    s.unloadInSecs === null
+      ? ""
+      : ` Le modèle quittera la mémoire dans ${Math.round(s.unloadInSecs / 60)} minutes sans utilisation.`;
+  return `Terminé : ${pluriel(s.factsLearned, "souvenir")}, ${pluriel(s.cardsMerged, "fusion")} de fiches, ${pluriel(s.suggestionsWritten, "suggestion")} d'accueil.${fin}`;
+}
+
 function Avancement({ status, pct }: { status: MemorySortStatus; pct: number }) {
+  const valeur = status.finished ? 100 : pct;
   return (
-    <div className="locaryn-sort-body">
+    <div className="lo-avancement">
       <div
-        className="locaryn-sort-bar"
+        className="lo-jauge"
         role="progressbar"
+        aria-label="Tri de la mémoire"
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={status.finished ? 100 : pct}
+        aria-valuenow={valeur}
       >
-        <span style={{ width: `${status.finished ? 100 : pct}%` }} />
+        <i style={{ width: `${valeur}%` }} />
       </div>
-      <div className="locaryn-sort-counters">
-        <span>
-          Conversations analysées{" "}
-          <strong>
-            {status.conversationsDone} / {status.conversationsTotal}
-          </strong>
-        </span>
-        <span>
-          Tâches{" "}
-          <strong>
-            {status.tasksDone} / {status.tasksTotal}
-          </strong>
-        </span>
-        <span className="locaryn-sort-phase">{status.phase}</span>
-      </div>
-
-      {status.recent.length > 0 && (
-        <ul className="locaryn-sort-recent">
-          {[...new Set(status.recent)].map((titre) => (
-            <li key={titre}>
-              <Icon name="check" size={12} /> {titre}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {status.finished && !status.error && (
-        <p className="locaryn-sort-done">
-          Terminé : {status.factsLearned} fait{status.factsLearned > 1 ? "s" : ""} retenu
-          {status.factsLearned > 1 ? "s" : ""}, {status.cardsMerged} fiche
-          {status.cardsMerged > 1 ? "s" : ""} réunie{status.cardsMerged > 1 ? "s" : ""},{" "}
-          {status.suggestionsWritten} phrase{status.suggestionsWritten > 1 ? "s" : ""} d'accueil
-          écrite{status.suggestionsWritten > 1 ? "s" : ""}.
-          {status.unloadInSecs !== null && (
-            <>
-              {" "}
-              Le modèle se déchargera après {Math.round(status.unloadInSecs / 60)} minutes sans
-              utilisation.
-            </>
-          )}
+      <p className="lo-regle-aide">
+        {`${status.phase} · ${status.conversationsDone}/${status.conversationsTotal} conversations · ${status.tasksDone}/${status.tasksTotal} tâches`}
+      </p>
+      {status.recent.length > 0 && !status.finished && (
+        <p className="lo-regle-aide" data-no-translate>
+          {[...new Set(status.recent)].join(", ")}
         </p>
       )}
+      {status.finished && !status.error && <p className="lo-regle-aide">{bilanDuTri(status)}</p>}
       {status.error && <div className="locaryn-vp-error">{status.error}</div>}
     </div>
   );

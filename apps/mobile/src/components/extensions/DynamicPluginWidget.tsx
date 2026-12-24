@@ -1,20 +1,23 @@
-import { Icon, type IconName } from "@locaryn/ui-core";
+import { Icon, LoSpinner, echecVisible, isIconName, texteErreur } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/core";
 import { type ResolvedSlotContribution, SURFACE } from "./SlotRegistry";
 
+/** Ce qu'une contribution peut lire et faire là où elle est posée. */
+export interface ContexteEmplacement {
+  input?: string;
+  setInput?: (text: string | ((prev: string) => string)) => void;
+  send?: () => void;
+  canCompose?: boolean;
+  onNavigate?: (destination: string) => void;
+  [key: string]: unknown;
+}
+
 interface Props {
   contribution: ResolvedSlotContribution;
-  context?: {
-    input?: string;
-    setInput?: (text: string | ((prev: string) => string)) => void;
-    send?: () => void;
-    canCompose?: boolean;
-    onNavigate?: (destination: string) => void;
-    [key: string]: unknown;
-  };
-  className?: string;
-  style?: React.CSSProperties;
+  context?: ContexteEmplacement;
+  /** Un panneau entier prend toute la largeur ; un bouton, sa place. */
+  panneau?: boolean;
 }
 
 type PluginApi = {
@@ -105,105 +108,119 @@ function installBridge(): PluginApi {
   return plugin;
 }
 
-export function DynamicPluginWidget({ contribution, context, className, style }: Props) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const container = useRef<HTMLDivElement | null>(null);
+/** Charger le code d'une extension, une seule fois par fichier. */
+async function charger(extensionId: string, entree: string): Promise<void> {
+  const plugin = installBridge();
+  const cle = `${extensionId}:${entree}`;
+  if (loadedScripts.has(cle)) return;
+  const source = await api.readExtensionAsset(extensionId, entree);
+  if (loadedScripts.has(cle)) return;
+  new Function("locaryn", "core", source)(plugin, api);
+  loadedScripts.add(cle);
+}
+
+/** Le composant qu'une extension dessine elle-même. */
+function ComposantExtension({ contribution, context, panneau }: Props) {
+  const { extensionId, entry, tag } = contribution;
+  const [etat, setEtat] = useState<"charge" | "pret" | "absent">("charge");
+  const [erreur, setErreur] = useState<string | null>(null);
+  const boite = useRef<HTMLDivElement | null>(null);
+  const element = useRef<(HTMLElement & { context?: unknown }) | null>(null);
+  const contexteRef = useRef(context);
+  contexteRef.current = context;
 
   useEffect(() => {
-    let cancelled = false;
-    if (contribution.type !== "custom-element" && contribution.type !== "script") return;
-    const tag = contribution.tag?.toLowerCase();
-    if (!tag || !contribution.entry) {
-      setError("Cette extension ne déclare pas de composant d'interface.");
-      return;
-    }
-
-    const mount = () => {
-      if (cancelled || !container.current || !customElements.get(tag)) return;
-      const element = document.createElement(tag);
+    let annule = false;
+    const nom = tag?.toLowerCase();
+    const monter = async () => {
+      if (!nom || !entry) throw new Error("aucun composant déclaré");
+      await charger(extensionId, entry);
+      if (annule || !boite.current) return;
+      if (!customElements.get(nom)) throw new Error("le composant n'a pas été enregistré");
+      const el: HTMLElement & { context?: unknown } = document.createElement(nom);
       // Lisible depuis CSS sans une ligne de script :
       // `mon-panneau[data-locaryn-surface="mobile"] { … }`.
-      element.setAttribute("data-locaryn-surface", SURFACE);
-      (element as unknown as { context?: unknown }).context = context;
-      container.current.replaceChildren(element);
+      el.setAttribute("data-locaryn-surface", SURFACE);
+      el.context = contexteRef.current;
+      element.current = el;
+      boite.current.replaceChildren(el);
+      setEtat("pret");
     };
-
-    void (async () => {
-      try {
-        installBridge();
-        const key = `${contribution.extensionId}:${contribution.entry}`;
-        if (!loadedScripts.has(key)) {
-          const source = await api.readExtensionAsset(
-            contribution.extensionId,
-            contribution.entry!,
-          );
-          if (cancelled) return;
-          const execute = new Function("locaryn", "core", source);
-          execute((window as unknown as { locaryn: PluginApi }).locaryn, api);
-          loadedScripts.add(key);
-        }
-        mount();
-      } catch (cause) {
-        if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
-      }
-    })();
-
+    monter().catch((e) => {
+      if (annule) return;
+      setErreur(texteErreur(e));
+      setEtat("absent");
+    });
     return () => {
-      cancelled = true;
-      container.current?.replaceChildren();
+      annule = true;
+      element.current = null;
+      boite.current?.replaceChildren();
     };
-  }, [contribution.extensionId, contribution.entry, contribution.tag, contribution.type, context]);
+  }, [extensionId, entry, tag]);
 
-  if (contribution.type === "custom-element" || contribution.type === "script") {
-    return (
-      <div
-        ref={container}
-        className={className}
-        style={{ display: "block", width: "100%", ...style }}
-      >
-        {error && <p className="lo-error">Interface de l'extension indisponible : {error}</p>}
-      </div>
-    );
-  }
+  // Le contexte change à chaque frappe : l'élément le reçoit, il n'est pas
+  // recréé — il perdait son état à chaque lettre.
+  useEffect(() => {
+    if (element.current) element.current.context = context;
+  }, [context]);
 
-  async function handleClick() {
-    if (contribution.action === "insert") {
-      const value = contribution.value ?? "";
-      context?.setInput?.((previous: string) => (previous ? `${previous} ${value}` : value));
-      return;
-    }
-    if (contribution.action === "navigate") {
-      context?.onNavigate?.(contribution.value ?? contribution.id);
-      return;
-    }
-    if (contribution.action === "tool") {
-      if (!contribution.value) return;
-      setBusy(true);
-      setError(null);
+  return (
+    <>
+      {etat === "charge" && panneau && <LoSpinner label="Ouverture de l'extension" />}
+      {erreur && (
+        <p className="lo-erreur" role="alert">
+          Interface de l'extension indisponible : {erreur}
+        </p>
+      )}
+      <div ref={boite} className={panneau ? "lm-panneau" : "lm-widget"} />
+    </>
+  );
+}
+
+/** Une action décrite par le manifeste : l'application dessine le bouton. */
+function BoutonExtension({ contribution, context }: Props) {
+  const [occupe, setOccupe] = useState(false);
+  const { action, id, value, label, hint, icon } = contribution;
+
+  async function agir() {
+    if (action === "insert") {
+      const ajout = value ?? "";
+      context?.setInput?.((avant) => (avant ? `${avant} ${ajout}` : ajout));
+    } else if (action === "navigate") {
+      context?.onNavigate?.(value ?? id);
+    } else if (action === "tool" && value) {
+      setOccupe(true);
       try {
-        const result = await api.runComposerTool(contribution.value, context?.input ?? "");
-        if (result) context?.setInput?.(result);
-      } catch (cause) {
-        setError(String(cause));
+        const texte = await api.runComposerTool(value, context?.input ?? "");
+        if (texte) context?.setInput?.(texte);
+      } catch (e) {
+        echecVisible(label || id)(e);
       } finally {
-        setBusy(false);
+        setOccupe(false);
       }
     }
   }
 
-  const iconName = (contribution.icon || "extensions") as IconName;
   return (
     <button
       type="button"
-      className={`lo-btn-ghost ${className || ""}`.trim()}
-      disabled={busy || context?.canCompose === false}
-      onClick={() => void handleClick()}
-      title={error || contribution.hint || contribution.label || contribution.id}
-      style={{ display: "inline-flex", alignItems: "center", gap: 4, ...style }}
+      className="lo-icone"
+      disabled={occupe || context?.canCompose === false}
+      onClick={() => void agir()}
+      aria-label={label || id}
+      title={hint || label || id}
     >
-      <Icon name={iconName} size={16} />
-      {contribution.label && <span>{contribution.label}</span>}
+      {occupe ? (
+        <LoSpinner size="sm" />
+      ) : (
+        <Icon name={isIconName(icon) ? icon : "extensions"} size={19} />
+      )}
     </button>
   );
+}
+
+export function DynamicPluginWidget(props: Props) {
+  const { type } = props.contribution;
+  if (type === "custom-element" || type === "script") return <ComposantExtension {...props} />;
+  return <BoutonExtension {...props} />;
 }

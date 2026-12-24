@@ -4,6 +4,7 @@ import { type DownloadEvent, check } from "@tauri-apps/plugin-updater";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type MajBeta, core, coreMode } from "../lib/core";
+import { langueDesDates } from "../lib/dates";
 import { notifierSysteme } from "../lib/osNotify";
 
 const RELEASES_URL = "https://github.com/Locaryn/Locaryn/releases";
@@ -207,7 +208,7 @@ function dateCourte(brut: string | undefined): string | null {
   if (!brut) return null;
   const d = new Date(brut.replace(/\s\+\d{4}$/, ""));
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString("fr-FR");
+  return d.toLocaleDateString(langueDesDates());
 }
 
 /**
@@ -378,10 +379,12 @@ export function UpdateDialog() {
   useEffect(() => {
     if (etat.sorte === "ferme" || etat.sorte === "telecharge") return;
     const surTouche = (e: KeyboardEvent) => {
-      if (e.key === "Escape") fermer();
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      fermer();
     };
-    window.addEventListener("keydown", surTouche);
-    return () => window.removeEventListener("keydown", surTouche);
+    document.addEventListener("keydown", surTouche);
+    return () => document.removeEventListener("keydown", surTouche);
   }, [etat.sorte, fermer]);
 
   async function installer(update: VersionTrouvee) {

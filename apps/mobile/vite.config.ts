@@ -2,16 +2,19 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+/** Le chemin absolu d'un morceau de packages-ui. */
+const partage = (chemin: string) =>
+  fileURLToPath(new URL(`../../packages-ui/${chemin}`, import.meta.url));
+
 export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      // Le même jeu d'icônes que l'application de bureau : un seul dessin par
+      // Les mêmes composants que l'application de bureau : un seul dessin par
       // idée, dans les deux interfaces. Chemin absolu : en relatif, la
       // compilation passe mais le serveur de développement ne résout rien.
-      "@locaryn/ui-core": fileURLToPath(
-        new URL("../../packages-ui/core/src/index.tsx", import.meta.url),
-      ),
+      "@locaryn/ui-core": partage("core/src/index.tsx"),
+      "@locaryn/ui-chat": partage("chat/src/index.tsx"),
     },
   },
   clearScreen: false,

@@ -1,6 +1,7 @@
-import { Icon, type IconName } from "@locaryn/ui-core";
-import { useEffect, useMemo, useState } from "react";
-import { type CloudModel, core as coreApi } from "../lib/core";
+import { Icon } from "@locaryn/ui-core";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type CloudModel, type CloudProvider, core as coreApi } from "../lib/core";
+import { etiquetteDuModele } from "../lib/etiquettesMateriel";
 import { echecJournalise } from "../lib/messages";
 import {
   type ModelFamily,
@@ -9,6 +10,7 @@ import {
   fetchFullRegistry,
   isChatModel,
 } from "../lib/modelRegistry";
+import { ModalShell } from "./ModalShell";
 import {
   BadgeEnLigne,
   formatContext,
@@ -16,6 +18,17 @@ import {
   useCloudProviders,
   useModelesEnLigne,
 } from "./cloud/CloudProviderFolder";
+import { ChoixReglage, EtatPoint, LigneLien } from "./reglages/Reglage";
+
+type Categorie = "all" | ModelOptionItem["category"];
+
+const CATEGORIES: readonly { value: Categorie; label: string }[] = [
+  { value: "all", label: "Tous" },
+  { value: "text", label: "Texte" },
+  { value: "code", label: "Code" },
+  { value: "reasoning", label: "Raisonnement" },
+  { value: "vision", label: "Vision" },
+];
 
 type Props = {
   isOpen: boolean;
@@ -34,7 +47,6 @@ export interface ModelOptionItem {
   size: string;
   category: "text" | "code" | "reasoning" | "vision";
   categoryLabel: string;
-  icon: IconName;
 }
 
 export function QuickModelSelector({
@@ -46,9 +58,8 @@ export function QuickModelSelector({
   onOpenMarketplace,
 }: Props) {
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "text" | "code" | "reasoning" | "vision">(
-    "all",
-  );
+  const champ = useRef<HTMLInputElement>(null);
+  const [activeTab, setActiveTab] = useState<Categorie>("all");
   const [registry, setRegistry] = useState<ModelFamily[]>(SEED_CATALOG);
   /* Les catalogues distants apportés par les morphs. Ils apparaissent comme un
      dossier au milieu des modèles installés : on clique, et on est dans la
@@ -61,6 +72,7 @@ export function QuickModelSelector({
 
   useEffect(() => {
     if (!isOpen) return;
+    champ.current?.focus();
     fetchFullRegistry()
       .then((res) => setRegistry(res.families))
       .catch(echecJournalise("QuickModelSelector : fetchFullRegistry"));
@@ -119,20 +131,16 @@ export function QuickModelSelector({
 
           let category: ModelOptionItem["category"] = "text";
           let categoryLabel = "Texte";
-          let icon: IconName = "chat";
 
           if (kind === "code") {
             category = "code";
             categoryLabel = "Code";
-            icon = "cpu";
           } else if (kind === "reasoning") {
             category = "reasoning";
             categoryLabel = "Raisonnement";
-            icon = "memory";
           } else if (kind === "vision") {
             category = "vision";
             categoryLabel = "Vision";
-            icon = "image";
           }
 
           // La liste vient du moteur local : un modèle y est local, que le
@@ -149,7 +157,6 @@ export function QuickModelSelector({
             size: match ? match.size : "",
             category,
             categoryLabel,
-            icon,
           };
         })
         // Only offer models suitable for chat (LLM / vision / code / reasoning) and strictly 100% local.
@@ -165,6 +172,8 @@ export function QuickModelSelector({
     let active = true;
     setCloudBusy(true);
     setCloudError(null);
+    // La liste du dossier d'avant proposait ses modèles sous ce fournisseur-ci.
+    setCloudModels([]);
     coreApi
       .cloudProviderModels(openFolder)
       .then((list) => {
@@ -185,6 +194,7 @@ export function QuickModelSelector({
   // liste d'un fournisseur qu'on avait quitté serait déroutant.
   useEffect(() => {
     if (!isOpen) {
+      setCloudError(null);
       setOpenFolder(null);
       setQuery("");
     }
@@ -235,6 +245,21 @@ export function QuickModelSelector({
     }
   }
 
+  async function choisirInstalle(tag: string) {
+    setCloudError(null);
+    try {
+      await onSelectModel(tag);
+      onClose();
+    } catch (e) {
+      setCloudError(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  function ouvrirCatalogue() {
+    onClose();
+    onOpenMarketplace?.();
+  }
+
   const filtered = useMemo(() => {
     let result = options;
 
@@ -259,380 +284,221 @@ export function QuickModelSelector({
   if (!isOpen) return null;
 
   return (
-    <div
-      className="locaryn-settings-backdrop"
-      onClick={(e) => {
-        // Seul un clic sur le fond ferme : un clic parti de la carte remonte jusqu'ici.
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalShell
+      label="Changer de modèle"
+      onClose={onClose}
+      className="locaryn-card locaryn-choix-modele"
     >
-      <div
-        className="locaryn-card"
-        style={{
-          width: "520px",
-          maxHeight: "80vh",
-          overflow: "hidden",
-          display: "flex",
-          flexDirection: "column",
-          margin: "60px auto",
-          border: "1px solid var(--border-strong)",
-          boxShadow: "0 16px 40px rgba(0,0,0,0.7)",
-        }}
-      >
-        {/* Header */}
-        <div className="locaryn-field-head" style={{ marginBottom: "10px" }}>
-          <h3
-            style={{
-              margin: 0,
-              fontSize: "var(--text-md)",
-              display: "flex",
-              alignItems: "center",
-              gap: "6px",
-            }}
+      <header className="locaryn-choix-modele-tete">
+        {openedProvider && (
+          <button
+            type="button"
+            className="lo-icone"
+            onClick={() => setOpenFolder(null)}
+            aria-label="Revenir aux modèles installés"
+            title="Revenir aux modèles installés"
           >
-            {openedProvider ? (
-              <>
-                <button
-                  type="button"
-                  className="locaryn-icon-btn"
-                  onClick={() => setOpenFolder(null)}
-                  title="Revenir aux modèles installés"
-                >
-                  <Icon name="back" size={15} />
-                </button>
-                <Icon name="cloud" size={15} /> {openedProvider.label}
-              </>
-            ) : (
-              <>
-                <Icon name="speed" size={15} /> Changer de Modèle Installé
-              </>
-            )}
-          </h3>
-          <button type="button" className="locaryn-icon-btn" onClick={onClose}>
-            <Icon name="close" size={16} />
+            <Icon name="back" size={18} />
           </button>
-        </div>
-
-        {/* Category Tabs (Text to Text, Code, Reasoning, Vision...) */}
-        <p style={{ margin: "0 0 10px", fontSize: "11px", color: "var(--text-faint)" }}>
-          {openedProvider
-            ? `Modèles servis par ${openedProvider.label}, facturés sur votre clé.`
-            : "Les fonctionnalités spécialisées sont fournies par leurs extensions."}
+        )}
+        <h3 className="lo-groupe-titre">{openedProvider?.label ?? "Changer de modèle"}</h3>
+        <button type="button" className="lo-icone" onClick={onClose} aria-label="Fermer">
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+      <input
+        ref={champ}
+        className="locaryn-input"
+        aria-label="Rechercher un modèle"
+        placeholder={
+          openedProvider
+            ? `Rechercher parmi ${modelesDuChat.length} modèles ${openedProvider.label}…`
+            : "Rechercher parmi vos modèles installés…"
+        }
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {!openedProvider && (
+        <FiltreCategories options={options} valeur={activeTab} onChange={setActiveTab} />
+      )}
+      {cloudError && (
+        <p className="locaryn-cloud-error" role="alert">
+          {cloudError}
         </p>
-        <div
-          style={{
-            display: openedProvider ? "none" : "flex",
-            gap: "4px",
-            marginBottom: "10px",
-            flexWrap: "wrap",
-          }}
-        >
-          <button
-            type="button"
-            className={`locaryn-chip${activeTab === "all" ? " locaryn-chip-on" : ""}`}
-            onClick={() => setActiveTab("all")}
-          >
-            Tous ({options.length})
-          </button>
-          <button
-            type="button"
-            className={`locaryn-chip${activeTab === "text" ? " locaryn-chip-on" : ""}`}
-            onClick={() => setActiveTab("text")}
-          >
-            <Icon name="chat" size={15} /> Text to Text (
-            {options.filter((o) => o.category === "text").length})
-          </button>
-          <button
-            type="button"
-            className={`locaryn-chip${activeTab === "code" ? " locaryn-chip-on" : ""}`}
-            onClick={() => setActiveTab("code")}
-          >
-            <Icon name="cpu" size={15} /> Code (
-            {options.filter((o) => o.category === "code").length})
-          </button>
-          <button
-            type="button"
-            className={`locaryn-chip${activeTab === "reasoning" ? " locaryn-chip-on" : ""}`}
-            onClick={() => setActiveTab("reasoning")}
-          >
-            <Icon name="memory" size={15} /> Raisonnement (
-            {options.filter((o) => o.category === "reasoning").length})
-          </button>
-          <button
-            type="button"
-            className={`locaryn-chip${activeTab === "vision" ? " locaryn-chip-on" : ""}`}
-            onClick={() => setActiveTab("vision")}
-          >
-            <Icon name="image" size={15} /> Vision (
-            {options.filter((o) => o.category === "vision").length})
-          </button>
-        </div>
-
-        {/* Search Bar */}
-        <input
-          className="locaryn-input"
-          placeholder={
-            openedProvider
-              ? `Rechercher parmi ${modelesDuChat.length} modèles ${openedProvider.label}…`
-              : "Rechercher parmi vos modèles installés…"
-          }
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          style={{ marginBottom: "10px" }}
-        />
-
-        {/* Models list */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: "6px",
-          }}
-        >
-          {/* Dans un dossier : la liste du fournisseur, et rien d'autre. */}
-          {openedProvider && (
-            <>
-              {cloudError && <div className="locaryn-cloud-error">{cloudError}</div>}
-              {cloudBusy && cloudModels.length === 0 && (
-                <div className="locaryn-cloud-empty">Lecture du catalogue…</div>
-              )}
-              {openedProvider.key_required && !openedProvider.has_key && (
-                <div className="locaryn-cloud-notice">
-                  Aucune clé enregistrée pour {openedProvider.label}. Ouvrez son dossier dans « Mes
-                  modèles » pour la coller — sans elle, le choix sera refusé.
-                </div>
-              )}
-              {filteredCloud.map((model) => {
-                const isActive = activeModel === model.id;
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    className={`locaryn-cloud-row${isActive ? " locaryn-active" : ""}`}
-                    onClick={() => void selectCloudModel(openedProvider.id, model.id)}
-                  >
-                    <span style={{ minWidth: 0, textAlign: "left" }}>
-                      <span className="locaryn-cloud-model-name">{model.name}</span>
-                      <span className="locaryn-cloud-model-id">{model.id}</span>
-                    </span>
-                    <span className="locaryn-cloud-model-facts">
-                      <span>{formatContext(model.context_length)}</span>
-                      <span>
-                        {model.prompt_price_per_m === 0
-                          ? "gratuit"
-                          : `${formatPrice(model.prompt_price_per_m)}/M`}
-                      </span>
-                      {isActive && <span className="locaryn-tag locaryn-tag-installed">Actif</span>}
-                    </span>
-                  </button>
-                );
-              })}
-              {!cloudBusy && filteredCloud.length === 0 && !cloudError && (
-                <div className="locaryn-cloud-empty">Aucun modèle ne correspond.</div>
-              )}
-            </>
-          )}
-
-          {/* Hors dossier : les dossiers d'abord, puis les modèles installés. */}
-          {!openedProvider &&
-            enLigneFiltres.map(({ provider, model }) => {
-              const isActive = provider.active_model === model.id;
-              return (
-                <button
-                  key={`direct:${provider.id}:${model.id}`}
-                  type="button"
-                  className={`locaryn-cloud-row${isActive ? " locaryn-active" : ""}`}
-                  onClick={() => void selectCloudModel(provider.id, model.id)}
-                >
-                  <span style={{ minWidth: 0, textAlign: "left" }}>
-                    <span className="locaryn-cloud-model-name">{model.name}</span>
-                    <span className="locaryn-cloud-model-id">{model.id}</span>
-                  </span>
-                  <span className="locaryn-cloud-model-facts">
-                    <BadgeEnLigne label={provider.label} />
-                    {isActive && <span className="locaryn-tag locaryn-tag-installed">Actif</span>}
-                  </span>
-                </button>
-              );
-            })}
-          {!openedProvider &&
-            cloudProviders
+      )}
+      <div className="locaryn-choix-modele-liste">
+        {openedProvider ? (
+          <ListeDuFournisseur
+            provider={openedProvider}
+            modeles={filteredCloud}
+            actif={activeModel}
+            lecture={cloudBusy}
+            onChoisir={(id) => void selectCloudModel(openedProvider.id, id)}
+          />
+        ) : (
+          <>
+            {enLigneFiltres.map(({ provider, model }) => (
+              <LigneChoix
+                key={`direct:${provider.id}:${model.id}`}
+                nom={model.name}
+                precision={model.id}
+                faits={<BadgeEnLigne etiquette={etiquetteDuModele({ provider, model })} />}
+                actif={provider.active_model === model.id}
+                onClick={() => void selectCloudModel(provider.id, model.id)}
+              />
+            ))}
+            {cloudProviders
               .filter((p) => !p.inline_models)
               .map((provider) => (
-                <button
+                <LigneLien
                   key={`cloud:${provider.id}`}
-                  type="button"
-                  className="locaryn-cloud-row locaryn-cloud-row-folder"
+                  nom={provider.label}
+                  aide={resumeDuFournisseur(provider)}
                   onClick={() => setOpenFolder(provider.id)}
-                  title={`Voir les modèles ${provider.label}`}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                    <Icon name="cloud" size={16} />
-                    <span style={{ minWidth: 0, textAlign: "left" }}>
-                      <span className="locaryn-cloud-model-name">{provider.label}</span>
-                      <span className="locaryn-cloud-model-id">
-                        {provider.active_model ??
-                          (typeof provider.usable_count === "number"
-                            ? `${provider.usable_count} modèles utilisables`
-                            : `${provider.model_count} modèles distants`)}
-                      </span>
-                    </span>
-                  </span>
-                  <Icon name="forward" size={15} />
-                </button>
+                />
               ))}
-
-          {!openedProvider && filtered.length === 0 ? (
-            <div style={{ textAlign: "center", color: "var(--text-faint)", padding: "24px" }}>
-              <p style={{ margin: "0 0 12px 0", fontSize: "13px" }}>
-                Aucun modèle correspondant dans cette catégorie.
-              </p>
-              {onOpenMarketplace && (
-                <button
-                  type="button"
-                  className="locaryn-btn-primary"
-                  style={{ fontSize: "12px" }}
-                  onClick={() => {
-                    onClose();
-                    onOpenMarketplace();
-                  }}
-                >
-                  <Icon name="forward" size={15} /> Installer des modèles dans le Marketplace
-                </button>
-              )}
-            </div>
-          ) : openedProvider ? null : (
-            filtered.map((item) => {
-              const isActive = activeModel === item.tag;
-              return (
-                <button
-                  key={item.tag}
-                  type="button"
-                  className="locaryn-box-variant-row"
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "10px 12px",
-                    background: isActive ? "rgba(100, 150, 255, 0.15)" : "var(--bg)",
-                    border: isActive ? "1px solid var(--accent)" : "1px solid var(--border)",
-                    borderRadius: "var(--radius-xs)",
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
-                  onClick={async () => {
-                    await onSelectModel(item.tag);
-                    onClose();
-                  }}
-                >
-                  <div
-                    className="locaryn-quick-model-info"
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "10px",
-                      // Un nom de modèle peut être un chemin de dépôt entier.
-                      // Sans plancher à zéro, la ligne refusait de rétrécir et
-                      // le nom passait sous les étiquettes de droite.
-                      minWidth: 0,
-                      flex: "1 1 auto",
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: "30px",
-                        height: "30px",
-                        borderRadius: "var(--radius-xs)",
-                        background: "rgba(255,255,255,0.05)",
-                        border: "1px solid var(--border)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        color: "var(--text-dim)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      <Icon name={item.icon} size={16} />
-                    </div>
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        className="locaryn-quick-model-name"
-                        style={{
-                          fontWeight: 600,
-                          fontSize: "13px",
-                          color: "var(--text)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                        title={item.name}
-                      >
-                        {item.name}
-                      </div>
-                      <div
-                        className="locaryn-quick-model-tag"
-                        style={{
-                          fontSize: "11px",
-                          color: "var(--text-faint)",
-                          marginTop: "2px",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                        title={`${item.brand} — ${item.tag}`}
-                      >
-                        {item.brand} — <code style={{ fontSize: "10px" }}>{item.tag}</code>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      // Les étiquettes gardent leur place : c'est le nom qui
-                      // cède, avec des points de suspension et son texte
-                      // complet en infobulle.
-                      flexShrink: 0,
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: "10px",
-                        padding: "2px 6px",
-                        borderRadius: "4px",
-                        background: "rgba(255,255,255,0.06)",
-                        color: "var(--text-faint)",
-                        border: "1px solid var(--border)",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {item.categoryLabel}
-                    </span>
-                    <span className="locaryn-tag" style={{ fontSize: "10px" }}>
-                      LOCAL
-                    </span>
-                    {isActive && (
-                      <span
-                        className="locaryn-tag locaryn-tag-installed"
-                        style={{ fontSize: "10px" }}
-                      >
-                        ACTIF
-                      </span>
-                    )}
-                  </div>
-                </button>
-              );
-            })
-          )}
-        </div>
+            {filtered.map((item) => (
+              <LigneChoix
+                key={item.tag}
+                nom={item.name}
+                precision={item.name === item.tag ? null : item.tag}
+                faits={<span>{item.categoryLabel}</span>}
+                actif={activeModel === item.tag}
+                onClick={() => void choisirInstalle(item.tag)}
+              />
+            ))}
+            {filtered.length === 0 && (
+              <AucunModele onCatalogue={onOpenMarketplace && ouvrirCatalogue} />
+            )}
+          </>
+        )}
       </div>
+    </ModalShell>
+  );
+}
+
+/** Les catégories présentes sur le disque ; une seule ne se filtre pas. */
+function FiltreCategories({
+  options,
+  valeur,
+  onChange,
+}: {
+  options: ModelOptionItem[];
+  valeur: Categorie;
+  onChange: (valeur: Categorie) => void;
+}) {
+  const choix = CATEGORIES.map((c) => ({
+    ...c,
+    nombre: options.filter((o) => c.value === "all" || o.category === c.value).length,
+  })).filter((c) => c.nombre > 0);
+  if (choix.length < 3) return null;
+  return (
+    <ChoixReglage
+      label="Type de modèle"
+      valeur={valeur}
+      options={choix.map((c) => ({ value: c.value, label: `${c.label} (${c.nombre})` }))}
+      onChange={onChange}
+    />
+  );
+}
+
+function resumeDuFournisseur(provider: CloudProvider): string {
+  if (provider.active_model) return provider.active_model;
+  return typeof provider.usable_count === "number"
+    ? `${provider.usable_count} modèles utilisables`
+    : `${provider.model_count} modèles distants`;
+}
+
+/** Un modèle à choisir : son nom, ce qui le distingue, et l'actif marqué. */
+function LigneChoix({
+  nom,
+  precision,
+  faits,
+  actif,
+  onClick,
+}: {
+  nom: string;
+  precision: string | null;
+  faits: ReactNode;
+  actif: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button type="button" className="lo-regle lo-lien" aria-current={actif} onClick={onClick}>
+      <span className="lo-regle-texte" data-no-translate>
+        <span className="lo-regle-nom" title={nom}>
+          {nom}
+        </span>
+        {precision && (
+          <span className="lo-regle-aide" title={precision}>
+            {precision}
+          </span>
+        )}
+      </span>
+      <span className="lo-regle-aide lo-faits">{faits}</span>
+      {actif && <EtatPoint ton="actif">Actif</EtatPoint>}
+    </button>
+  );
+}
+
+function ListeDuFournisseur({
+  provider,
+  modeles,
+  actif,
+  lecture,
+  onChoisir,
+}: {
+  provider: CloudProvider;
+  modeles: CloudModel[];
+  actif: string;
+  lecture: boolean;
+  onChoisir: (id: string) => void;
+}) {
+  return (
+    <>
+      {provider.key_required && !provider.has_key && (
+        <p className="locaryn-cloud-notice">
+          Aucune clé enregistrée pour {provider.label}. Ouvrez son dossier dans « Mes modèles » pour
+          la coller — sans elle, le choix sera refusé.
+        </p>
+      )}
+      {modeles.map((model) => (
+        <LigneChoix
+          key={model.id}
+          nom={model.name}
+          precision={model.id}
+          faits={
+            <>
+              <span>{formatContext(model.context_length)}</span>
+              <span>
+                {model.prompt_price_per_m === 0
+                  ? "gratuit"
+                  : `${formatPrice(model.prompt_price_per_m)}/M`}
+              </span>
+            </>
+          }
+          actif={actif === model.id}
+          onClick={() => onChoisir(model.id)}
+        />
+      ))}
+      {modeles.length === 0 && (
+        <p className="locaryn-cloud-empty">
+          {lecture ? "Lecture du catalogue…" : "Aucun modèle ne correspond."}
+        </p>
+      )}
+    </>
+  );
+}
+
+function AucunModele({ onCatalogue }: { onCatalogue?: () => void }) {
+  return (
+    <div className="locaryn-cloud-empty">
+      <p>Aucun modèle installé ne correspond.</p>
+      {onCatalogue && (
+        <button type="button" className="locaryn-btn-ghost" onClick={onCatalogue}>
+          Ouvrir le catalogue
+        </button>
+      )}
     </div>
   );
 }

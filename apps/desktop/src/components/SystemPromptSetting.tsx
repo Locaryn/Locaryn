@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { type SystemPrompt, core } from "../lib/core";
+import { LigneReglage, Precision } from "./reglages/Reglage";
 
 /**
  * Le caractère que vous donnez au modèle, si vous lui en donnez un.
@@ -46,72 +47,53 @@ export function SystemPromptSetting() {
   }
 
   const donne = state?.texte != null;
-  const [voirEnvoye, setVoirEnvoye] = useState(false);
 
   return (
-    <div className="locaryn-field">
-      <div className="locaryn-field-label">Caractère du modèle</div>
-      <p className="locaryn-field-hint">
-        Par défaut l'application ne pose rien devant le modèle : il répond avec son propre
-        caractère, exactement comme lancé hors d'elle. Écrivez ici ce que vous voulez qu'il soit —
-        un compagnon, un correcteur, un spécialiste d'un domaine — et ce texte ouvrira chaque
-        conversation.
-      </p>
-
-      <textarea
-        className="locaryn-textarea"
-        rows={8}
-        value={draft}
-        disabled={busy || !state}
-        placeholder="Tu es… (laissez vide pour ne rien poser devant le modèle)"
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => {
-          if (draft.trim() !== (state?.texte ?? "")) void enregistrer(draft.trim() || null);
-        }}
-      />
-
-      <div className="locaryn-field-actions" style={{ justifyContent: "flex-start", gap: 8 }}>
-        <button
-          type="button"
-          className="locaryn-btn-ghost"
-          disabled={busy || !donne}
-          onClick={() => void enregistrer(null)}
-        >
-          Ne rien poser
-        </button>
-      </div>
-
-      <p className="locaryn-field-hint">
-        {donne
-          ? "Ce texte ouvre chaque conversation — sauf les éphémères, qui repartent toujours de rien."
-          : "Rien n'est posé. Quand des outils sont offerts, l'assistant reçoit seulement de quoi s'en servir correctement : aller lire un fichier plutôt qu'en deviner le contenu."}
-      </p>
-
-      <button
-        type="button"
-        className="locaryn-btn-ghost"
-        style={{ alignSelf: "flex-start" }}
-        onClick={() => setVoirEnvoye((v) => !v)}
+    <>
+      <LigneReglage
+        nom="Caractère du modèle"
+        pour="reglage-caractere"
+        large
+        aide={
+          donne
+            ? "Ce texte ouvre chaque conversation, sauf les éphémères."
+            : "Rien n'est posé : le modèle répond avec son propre caractère. Écrivez ce que vous voulez qu'il soit."
+        }
       >
-        {voirEnvoye ? "Masquer" : "Voir ce qui est envoyé au modèle"}
-      </button>
-
-      {voirEnvoye && (
-        <pre
-          className="locaryn-code-block"
-          style={{ whiteSpace: "pre-wrap", maxHeight: 240, overflowY: "auto", fontSize: 11 }}
-        >
-          {state?.envoye?.trim() ? state.envoye : "(rien — aucun message système n'est envoyé)"}
-        </pre>
-      )}
-
-      <p className="locaryn-field-hint">
-        C'est le texte exact d'une conversation où des outils sont offerts. S'il est vide ou ne
-        contient que les règles d'outillage, alors un refus vient du modèle lui-même : c'est son
-        entraînement qui parle, et seul un autre modèle y changera quelque chose.
-      </p>
-
+        <textarea
+          id="reglage-caractere"
+          className="locaryn-input"
+          rows={4}
+          value={draft}
+          disabled={busy || !state}
+          placeholder="Tu es… (laissez vide pour ne rien poser devant le modèle)"
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            if (draft.trim() !== (state?.texte ?? "")) void enregistrer(draft.trim() || null);
+          }}
+        />
+        {donne && (
+          <button
+            type="button"
+            className="locaryn-btn-ghost"
+            disabled={busy}
+            onClick={() => void enregistrer(null)}
+          >
+            Ne rien poser
+          </button>
+        )}
+        <Precision titre="Voir ce qui est envoyé au modèle">
+          <pre className="lo-bloc">
+            {state?.envoye?.trim() ? state.envoye : "(rien — aucun message système n'est envoyé)"}
+          </pre>
+          <p>
+            C'est le texte exact d'une conversation où des outils sont offerts. S'il est vide ou ne
+            contient que les règles d'outillage, alors un refus vient du modèle lui-même : c'est son
+            entraînement qui parle, et seul un autre modèle y changera quelque chose.
+          </p>
+        </Precision>
+      </LigneReglage>
       {error && <div className="locaryn-vp-error">{error}</div>}
-    </div>
+    </>
   );
 }

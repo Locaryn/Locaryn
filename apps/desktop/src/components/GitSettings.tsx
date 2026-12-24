@@ -1,67 +1,66 @@
 import { useEffect, useState } from "react";
 import { type ReglagesGit, core } from "../lib/core";
+import { GroupeReglages, LigneBascule } from "./reglages/Reglage";
 
 /**
  * Le suivi Git du travail de l'agent : un dépôt créé dans un projet qui n'en a
- * pas, et Locaryn nommé co-auteur des commits qu'il fait. Les deux sont
- * allumés par défaut.
+ * pas, et Locaryn nommé co-auteur des commits qu'il fait.
+ *
+ * Le cœur garde la signature à deux endroits (réglages Git et profil) et ne
+ * signe que si les deux l'acceptent. Un seul interrupteur les tient ensemble :
+ * il n'est allumé que si les commits sont vraiment signés.
  */
 export function GitSettings() {
   const [r, setR] = useState<ReglagesGit | null>(null);
+  const [erreur, setErreur] = useState<string | null>(null);
 
   useEffect(() => {
     let vivant = true;
-    core
-      .gitReglages()
-      .then((v) => {
-        if (vivant) setR(v);
+    Promise.all([core.gitReglages(), core.commitContributeur()])
+      .then(([git, profil]) => {
+        if (vivant) setR({ ...git, co_auteur: git.co_auteur && profil });
       })
-      .catch(() => {
-        if (vivant) setR({ init_auto: true, co_auteur: true });
+      .catch((e) => {
+        if (vivant) setErreur(String(e));
       });
     return () => {
       vivant = false;
     };
   }, []);
 
-  if (!r) return null;
-  const appliquer = (suivant: ReglagesGit) => {
+  async function appliquer(suivant: ReglagesGit) {
+    const avant = r;
     setR(suivant);
-    void core.setGitReglages(suivant).catch(() => setR(r));
-  };
-
-  const options: { cle: keyof ReglagesGit; titre: string; aide: string }[] = [
-    {
-      cle: "init_auto",
-      titre: "Créer un dépôt Git dans les projets qui n'en ont pas",
-      aide: "Dès que l'agent écrit un fichier, chaque modification se suit et s'annule. Jamais à la racine d'un disque ni dans votre dossier personnel.",
-    },
-    {
-      cle: "co_auteur",
-      titre: "Ajouter Locaryn en co-auteur des commits de l'agent",
-      aide: "Les commits de l'agent portent « Co-Authored-By: Locaryn » : sur GitHub, on voit ce qui vient de lui. Vos propres commits ne changent pas.",
-    },
-  ];
+    setErreur(null);
+    try {
+      await core.setGitReglages(suivant);
+      if (suivant.co_auteur !== avant?.co_auteur) {
+        await core.definirCommitContributeur(suivant.co_auteur);
+      }
+    } catch (e) {
+      setR(avant);
+      setErreur(String(e));
+    }
+  }
 
   return (
-    <div className="locaryn-field locaryn-git-reglages">
-      <div className="locaryn-field-label">Suivi Git</div>
-      <p className="locaryn-field-hint">Pour tous les projets.</p>
-      <div className="locaryn-git-options">
-        {options.map((o) => (
-          <label key={o.cle} className="locaryn-git-option">
-            <input
-              type="checkbox"
-              checked={r[o.cle]}
-              onChange={(e) => appliquer({ ...r, [o.cle]: e.target.checked })}
-            />
-            <span className="locaryn-git-option-texte">
-              <span className="locaryn-git-option-titre">{o.titre}</span>
-              <span className="locaryn-field-hint">{o.aide}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-    </div>
+    <GroupeReglages titre="Git" aide="Pour tous les projets.">
+      {erreur && <div className="locaryn-vp-error">{erreur}</div>}
+      <LigneBascule
+        nom="Créer un dépôt Git"
+        aide="Dans un projet qui n'en a pas, dès que l'agent écrit : chaque modification se suit et s'annule."
+        plus="Jamais à la racine d'un disque ni dans votre dossier personnel."
+        actif={r?.init_auto ?? false}
+        disabled={r === null}
+        onChange={(v) => r && void appliquer({ ...r, init_auto: v })}
+      />
+      <LigneBascule
+        nom="Signer les commits"
+        aide="Les commits de l'agent portent « Co-Authored-By: Locaryn ». Les vôtres ne changent pas."
+        actif={r?.co_auteur ?? false}
+        disabled={r === null}
+        onChange={(v) => r && void appliquer({ ...r, co_auteur: v })}
+      />
+    </GroupeReglages>
   );
 }

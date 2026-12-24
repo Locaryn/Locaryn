@@ -477,14 +477,45 @@ function estSeparateurDeTableau(ligne: string): boolean {
   return /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(ligne) && ligne.includes("-");
 }
 
+/**
+ * Les derniers blocs de code colorés. Une réponse en cours est relue en entier
+ * à chaque image : sans cette mémoire, chaque bloc déjà fini était recoloré
+ * autant de fois qu'il arrivait de jetons après lui.
+ */
+const DEJA_COLORES = new Map<string, string>();
+const COLORES_MAXIMUM = 48;
+/** En dessous, colorer coûte moins cher que retenir. */
+const COLORES_A_PARTIR_DE = 120;
+
+function colorier(code: string, lang: string): string {
+  if (code.length < COLORES_A_PARTIR_DE) return highlightCode(code, lang);
+  const cle = `${lang}\n${code}`;
+  const connu = DEJA_COLORES.get(cle);
+  const html = connu ?? highlightCode(code, lang);
+  // Remis en fin de liste : le plus ancien non relu part le premier. Le bloc
+  // qui s'écrit change de clé à chaque image et ne chasse donc que lui-même.
+  if (connu !== undefined) DEJA_COLORES.delete(cle);
+  DEJA_COLORES.set(cle, html);
+  if (DEJA_COLORES.size > COLORES_MAXIMUM) {
+    const ancien = DEJA_COLORES.keys().next().value;
+    if (ancien !== undefined) DEJA_COLORES.delete(ancien);
+  }
+  return html;
+}
+
 function rendreBlocDeCode(lang: string, code: string[]): string {
   const lg = codeLanguage(lang);
   const langAttr = lg ? ` data-lang="${escapeHtml(lg)}"` : "";
-  return `<pre class="md-code"${langAttr}><code>${highlightCode(code.join("\n"), lg)}</code></pre>`;
+  return `<pre class="md-code"${langAttr}><code>${colorier(code.join("\n"), lg)}</code></pre>`;
 }
 
 /** Rend des lignes de blocs (récursif pour les listes et citations). */
 function rendreBlocs(lines: string[]): string {
+  return listerBlocs(lines).join("");
+}
+
+/** Le HTML de chaque bloc : un élément de premier niveau par entrée. */
+function listerBlocs(lines: string[]): string[] {
   const out: string[] = [];
   let i = 0;
   // Étapes « 1. … texte … 1. … » : une liste qui repart à 1 après une autre
@@ -671,10 +702,16 @@ function rendreBlocs(lines: string[]): string {
     i += 1;
   }
   flushPara();
-  return out.join("");
+  return out;
 }
 
 /** Render markdown to sanitized HTML (see safety model above). */
 export function renderMarkdown(src: string): string {
-  return rendreBlocs(separerLesClotures(src.replaceAll("\r\n", "\n").split("\n")));
+  return renderMarkdownBlocs(src).join("");
+}
+
+/** Le même rendu, bloc par bloc : une réponse en cours ne redessine que ceux
+ *  qui changent. */
+export function renderMarkdownBlocs(src: string): string[] {
+  return listerBlocs(separerLesClotures(src.replaceAll("\r\n", "\n").split("\n")));
 }

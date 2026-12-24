@@ -1,9 +1,9 @@
-import { Icon, LoProgress } from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppContextMenu } from "./components/AppContextMenu";
 import { AppDialogs } from "./components/AppDialogs";
 import { BatchStudio } from "./components/BatchStudio";
+import { ChoixNoyau } from "./components/ChoixNoyau";
 import { ConnectScreen } from "./components/ConnectScreen";
 import { ConnectorsSettings } from "./components/ConnectorsSettings";
 import { DownloadBubble } from "./components/DownloadBubble";
@@ -11,19 +11,17 @@ import { ExtensionsSettings } from "./components/ExtensionsSettings";
 import { FirstRunPresentation } from "./components/FirstRunPresentation";
 import { Messages } from "./components/Messages";
 import { ModelBrowser } from "./components/ModelBrowser";
-import { ModelResidency } from "./components/ModelResidency";
 import { ModeleTropLourd } from "./components/ModeleTropLourd";
-import { NAVIGABLE_VIEWS, isNativeViewAccessible } from "./components/NavDrawer";
+import { NAVIGABLE_VIEWS, isNativeViewAccessible, titreDeVue } from "./components/NavDrawer";
 import { Onboarding } from "./components/Onboarding";
 import { ProjectSettingsModal } from "./components/ProjectSettingsModal";
 import { SettingsPanel } from "./components/SettingsPanel";
-import { SignalerProbleme } from "./components/SignalerProbleme";
 import { SupportDialog } from "./components/SupportDialog";
-import { RunningTask, TaskCenter } from "./components/TaskCenter";
 import { TopBar } from "./components/TopBar";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { WebPermissionPrompt } from "./components/WebPermissionPrompt";
 import { ExtensionScreen } from "./components/extensions/ExtensionScreen";
+import { useSignalActivite } from "./hooks/useSignalActivite";
 import { useTheme } from "./hooks/useTheme";
 import { etatDeSession } from "./lib/attention";
 import { FREE_CHAT_PATH } from "./lib/constants";
@@ -48,7 +46,7 @@ import {
   listenInstallProgress,
   reportInstallProgress,
 } from "./lib/extensionInstallProgress";
-import { echecJournalise } from "./lib/messages";
+import { echecJournalise, echecVisible } from "./lib/messages";
 import type { ModelDownloadSource } from "./lib/modelRegistry";
 import { MODEL_INSTALL_EVENT, type PluginModelInstallRequest } from "./lib/pluginBridge";
 import { useProfile } from "./lib/profile";
@@ -101,20 +99,6 @@ function clampPanel(panel: PanelKey, value: number): number {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
 
-/** Le nom de l'ecran ouvert en page, annonce aux lecteurs d'ecran. */
-const OVERLAY_LABELS: Record<string, string> = {
-  models: "Marketplace",
-  installed: "Modèles installés",
-  settings: "Réglages",
-  account: "Compte et profil",
-  extensions: "Morphs et Skills",
-  connectors: "Connecteurs et MCP",
-  training: "Studio d'entraînement",
-  batch: "Traitement par lots",
-  figures: "Figures",
-  studio: "Studio",
-};
-
 /** Deux listes de conversations disent-elles la même chose ? (évite de
  *  re-rendre la barre latérale toutes les 10 s pour rien) */
 function memesSessions(a: Session[], b: Session[]): boolean {
@@ -132,6 +116,7 @@ const VUE_ACTIVE = "locaryn:vue-active";
 
 export function App() {
   useVeilleSysteme();
+  useSignalActivite();
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeProject, setActiveProject] = useState<Project | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
@@ -144,13 +129,12 @@ export function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [installedModels, setInstalledModels] = useState<string[]>([]);
   /**
-   * Les conversations qui attendent une réponse, et celles qui sont cassées.
+   * Les conversations dont un outil attend un accord.
    *
    * L'état est ici et non dans le chat : une conversation en pause pendant
    * qu'on regarde ailleurs est justement le cas où la pastille sert.
    */
-  const [sessionsEnAttente, setSessionsEnAttente] = useState<ReadonlySet<string>>(new Set());
-  const [sessionsEnErreur, setSessionsEnErreur] = useState<ReadonlySet<string>>(new Set());
+  const [accordsEnAttente, setAccordsEnAttente] = useState<ReadonlySet<string>>(new Set());
   /** Réponses finies pendant qu'on regardait une autre conversation. */
   const [sessionsTerminees, setSessionsTerminees] = useState<ReadonlySet<string>>(new Set());
   /** Conversations dont le modèle travaille en ce moment. */
@@ -228,6 +212,7 @@ export function App() {
     const fin = listen<string>("locaryn://reponse-finie", (ev) => {
       const id = ev.payload;
       setSessionsEnCours((p) => sans(p, id));
+      setAccordsEnAttente((p) => sans(p, id));
       if (id === sessionAfficheeRef.current) return;
       setSessionsTerminees((p) => (p.has(id) ? p : new Set([...p, id])));
     }).catch((e: unknown) => {
@@ -267,7 +252,7 @@ export function App() {
       try {
         await core.answerAttention(id, reponse);
       } catch (e) {
-        console.warn("réponse refusée:", e);
+        echecVisible("Envoi de la réponse")(e);
       } finally {
         void rechargerAttention();
       }
@@ -281,7 +266,7 @@ export function App() {
       try {
         await core.dismissAttention(id);
       } catch (e) {
-        console.warn("abandon refusé:", e);
+        echecVisible("Fermeture de la question")(e);
       } finally {
         void rechargerAttention();
       }
@@ -289,26 +274,27 @@ export function App() {
     [rechargerAttention],
   );
 
-  const noterEtatSession = useCallback((id: string, etat: "attente" | "erreur" | null) => {
-    const maj = (prev: ReadonlySet<string>, present: boolean) => {
-      if (present === prev.has(id)) return prev;
+  const noterAccord = useCallback((id: string, attendu: boolean) => {
+    setAccordsEnAttente((prev) => {
+      if (attendu === prev.has(id)) return prev;
       const suivant = new Set(prev);
-      if (present) suivant.add(id);
+      if (attendu) suivant.add(id);
       else suivant.delete(id);
       return suivant;
-    };
-    setSessionsEnAttente((p) => maj(p, etat === "attente"));
-    setSessionsEnErreur((p) => maj(p, etat === "erreur"));
+    });
   }, []);
 
   // Une question ou une panne allume la pastille de sa conversation, même
-  // quand on regarde ailleurs — c'est précisément le cas où elle sert.
-  useEffect(() => {
-    for (const s of sessions) {
-      const etat = etatDeSession(attention, s.id);
-      if (etat) noterEtatSession(s.id, etat);
+  // quand on regarde ailleurs : c'est précisément le cas où elle sert. Déduites
+  // de la liste, les pastilles s'éteignent avec elle.
+  const { sessionsEnAttente, sessionsEnErreur } = useMemo(() => {
+    const attente = new Set(accordsEnAttente);
+    const erreur = new Set<string>();
+    for (const { session_id: id } of attention) {
+      if (id) (etatDeSession(attention, id) === "erreur" ? erreur : attente).add(id);
     }
-  }, [attention, sessions, noterEtatSession]);
+    return { sessionsEnAttente: attente, sessionsEnErreur: erreur };
+  }, [accordsEnAttente, attention]);
   /**
    * Ce que les extensions actives savent faire.
    *
@@ -331,14 +317,8 @@ export function App() {
   const theme = useTheme();
   const profile = useProfile();
   /** Accueil et interface simplifiée : le téléchargement se suit dans la bulle
-   *  en bas à droite, pas dans la barre d'état. */
+   *  en bas à droite, pas dans la barre du haut. */
   const bulleTelechargement = !profile.onboarded || profile.mode === "simple";
-
-  const [downloadProgress, setDownloadProgress] = useState<{
-    tag: string;
-    progress: number;
-    status?: string;
-  } | null>(null);
 
   // Active top-level view: "chat" | "models" | "studio" | "training" | "connectors" | "settings" | "account"
   // Gardée pour la durée de la fenêtre : la mise à jour d'une extension
@@ -374,7 +354,6 @@ export function App() {
   useLayoutEffect(() => {
     setWorkspaceConversation(activeSession?.id ?? null);
   }, [activeSession?.id]);
-  const ongletActif = workspace.tabs.find((t) => t.id === workspace.active);
   // A run opens the pane that displays it, so output is never produced into a
   // panel the user cannot see.
   useEffect(() => {
@@ -396,7 +375,6 @@ export function App() {
     };
   }, []);
   const [showBottom, setShowBottom] = useState(false);
-  /** Chat governance dialog (the shield button in the top bar). */
   /** Project whose settings dialog is open (from the sidebar menu). */
   const [projectSettings, setProjectSettings] = useState<Project | null>(null);
 
@@ -448,9 +426,9 @@ export function App() {
   }, []);
 
   // Tailles des panneaux redimensionnables, en pixels.
-  const [leftW, setLeftW] = useState(260);
+  const [leftW, setLeftW] = useState(256);
   // La largeur du panneau de droite appartient à l'espace de la conversation.
-  const rightW = workspace.width ?? 340;
+  const rightW = workspace.width ?? 384;
   const setRightW = (v: number | ((w: number) => number)) =>
     setWorkspaceWidth(typeof v === "function" ? v(rightW) : v);
   const [bottomH, setBottomH] = useState(220);
@@ -501,13 +479,11 @@ export function App() {
           installed.filter((e) => e.enabled),
         ),
       );
-    } catch {
-      if (refreshId !== capabilitiesRefreshId.current) return;
-      // Registre illisible : on n'invente pas de capacités. L'interface se
-      // réduit à ce qui marche sans extension.
-      setActiveCapabilities([]);
-      setInstalledCores([]);
-      setActiveExtensions([]);
+    } catch (e) {
+      // Une lecture manquée ne dit rien des extensions : garder la dernière
+      // liste connue. La vider fermait le Studio et remettait les filtres du
+      // catalogue à zéro, le temps de la lecture suivante.
+      console.warn("[extensions] liste illisible, la précédente reste affichée :", e);
     }
   }, []);
 
@@ -578,11 +554,10 @@ export function App() {
   useEffect(() => {
     if (activeView === "chat") return;
     const surTouche = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // Un tiroir ouvert par-dessus l'ecran se ferme en premier : sinon Echap
-      // emporte le panneau entier et on repart au chat alors qu'on voulait
-      // seulement refermer le detail qu'on venait d'ouvrir.
-      if (document.querySelector(".locaryn-drawer-layer")) return;
+      // Ce qui s'ouvre par-dessus l'ecran (panneau, recherche, champ en cours
+      // de saisie) se ferme en premier et le dit par `preventDefault` : sinon
+      // Echap emportait l'ecran entier avec lui.
+      if (e.key !== "Escape" || e.defaultPrevented) return;
       setActiveView("chat");
     };
     window.addEventListener("keydown", surTouche);
@@ -605,6 +580,13 @@ export function App() {
   // store and asks for consent even with the panel closed.
   useEffect(() => {
     const unlisteners: (() => void)[] = [];
+    let ferme = false;
+    // L'écran peut partir avant que l'écoute soit posée : elle se retire alors
+    // en arrivant, au lieu de traiter chaque lien une seconde fois.
+    const garder = (un: () => void) => {
+      if (ferme) un();
+      else unlisteners.push(un);
+    };
 
     const handleUrl = (url: string) => {
       const intent = parseDeepLink(url);
@@ -626,10 +608,10 @@ export function App() {
       listen<string[]>("deep-link://new-url", (ev) => {
         ev.payload?.forEach(handleUrl);
       })
-        .then((un) => unlisteners.push(un))
+        .then(garder)
         .catch(echecJournalise("App : écoute des liens profonds"));
       listen<string>("locaryn://deep-link", (ev) => handleUrl(ev.payload))
-        .then((un) => unlisteners.push(un))
+        .then(garder)
         .catch(echecJournalise("App : écoute des liens profonds"));
     } else {
       // En démo (navigateur), on simule un lien par ancre : #locaryn://install?src=…
@@ -643,6 +625,7 @@ export function App() {
     }
 
     return () => {
+      ferme = true;
       for (const un of unlisteners) un();
     };
   }, []);
@@ -778,7 +761,7 @@ export function App() {
         setActiveSession(newS);
       }
     } catch (e) {
-      console.warn("Select project failed:", e);
+      echecVisible("Ouverture du projet")(e);
     }
   }
 
@@ -820,7 +803,7 @@ export function App() {
       setActiveSession(newS);
       setActiveView("chat");
     } catch (e) {
-      console.warn("Create session failed:", e);
+      echecVisible("Nouvelle conversation")(e);
     }
   }
 
@@ -834,7 +817,7 @@ export function App() {
     try {
       await core.archiveSession(s.id, true);
     } catch (e) {
-      console.error(e);
+      echecVisible("Archivage")(e);
       return;
     }
     setStandaloneSessions((prev) => prev.filter((x) => x.id !== s.id));
@@ -854,7 +837,7 @@ export function App() {
     try {
       await core.moveSession(s.id, projectId);
     } catch (e) {
-      console.error(e);
+      echecVisible("Rangement")(e);
       return;
     }
     const moved = { ...s, project_id: projectId };
@@ -912,7 +895,7 @@ export function App() {
     try {
       await core.renameSession(s.id, title);
     } catch (e) {
-      console.error(e);
+      echecVisible("Renommage")(e);
       return;
     }
     const rename = (list: Session[]) => list.map((x) => (x.id === s.id ? { ...x, title } : x));
@@ -1003,7 +986,7 @@ export function App() {
       setActiveSession(s);
       setActiveView("chat");
     } catch (e) {
-      console.error(e);
+      echecVisible("Conversation éphémère")(e);
     }
   }
 
@@ -1074,7 +1057,7 @@ export function App() {
       setProjects((prev) => [...prev, newP]);
       await handleSelectProject(newP);
     } catch (e) {
-      console.warn("Add project failed:", e);
+      echecVisible("Ajout du projet")(e);
     }
   }
 
@@ -1110,13 +1093,11 @@ export function App() {
         return;
       }
 
-      setDownloadProgress({ tag, progress: 0, status: "Démarrage du téléchargement..." });
       await core.pullModel(
         active.endpoint,
         tag,
         (pct, statusText) => {
           onProgress?.(pct);
-          setDownloadProgress({ tag, progress: pct, status: statusText });
           taskCenter.update(taskId, { progress: pct, detail: statusText ?? `${pct}%` });
         },
         heretic,
@@ -1124,12 +1105,9 @@ export function App() {
         selection,
         downloads,
       );
-      setDownloadProgress({ tag, progress: 100, status: "Téléchargement terminé" });
       taskCenter.done(taskId);
-      setTimeout(() => setDownloadProgress(null), 3000);
     } catch (e) {
       console.error("Pull failed", e);
-      setDownloadProgress(null);
       taskCenter.fail(taskId, String(e).replace(/^Error:\s*/, ""));
     } finally {
       await refreshHealth();
@@ -1139,11 +1117,9 @@ export function App() {
   async function handleCancelDownload() {
     try {
       await core.cancelPullModel();
-      setDownloadProgress(null);
     } catch (e) {
-      console.warn("Cancel pull failed:", e);
+      echecVisible("Annulation du téléchargement")(e);
     } finally {
-      setDownloadProgress(null);
       await refreshHealth();
     }
   }
@@ -1165,41 +1141,41 @@ export function App() {
 
     if (active && health?.active_provider?.model === tag) {
       const remaining = installedModels.filter((m) => m !== tag);
-      await core.configureProvider(active.endpoint, remaining[0] ?? null);
+      await core
+        .configureProvider(active.endpoint, remaining[0] ?? null)
+        .catch(echecVisible("Choix du modèle"));
     }
 
     await refreshHealth();
   }
 
-  async function handleDeleteSession(s: Session) {
-    if (!(await confirmer("Voulez-vous vraiment supprimer cette conversation ?"))) return;
+  /** L'archivage retire le projet de toutes les listes ; s'il était ouvert, la
+   *  conversation affichée part avec lui. */
+  function oublierProjet(p: Project) {
+    setProjects((prev) => prev.filter((x) => x.id !== p.id));
+    setSessionsByProject((prev) => {
+      const next = { ...prev };
+      delete next[p.id];
+      return next;
+    });
+    if (activeProject?.id === p.id) {
+      setActiveProject(null);
+      setSessions([]);
+      setActiveSession(null);
+    }
+  }
 
+  /** Utiliser un modèle installé dans la conversation, puis l'afficher. */
+  async function choisirModelePourLeChat(tag: string) {
     try {
-      await core.deleteSession(s.id);
+      const providers = await core.listProviders();
+      const active = providers.find((p) => p.is_active) ?? providers[0];
+      if (active) await core.configureProvider(active.endpoint, tag);
+      setActiveView("chat");
     } catch (e) {
-      console.warn("Delete session failed:", e);
+      echecVisible("Choix du modèle")(e);
     }
-
-    setStandaloneSessions((prev) => prev.filter((item) => item.id !== s.id));
-    setSessionsByProject((prev) => ({
-      ...prev,
-      [s.project_id]: (prev[s.project_id] ?? []).filter((item) => item.id !== s.id),
-    }));
-    setSessions((prev) => prev.filter((item) => item.id !== s.id));
-
-    if (activeSession?.id === s.id) {
-      const remaining = sessions.filter((item) => item.id !== s.id);
-      if (remaining.length > 0) {
-        setActiveSession(remaining[0]);
-      } else if (activeProject) {
-        const newS = await core.createSession(activeProject.id);
-        setSessionsByProject((prev) => ({ ...prev, [activeProject.id]: [newS] }));
-        setSessions([newS]);
-        setActiveSession(newS);
-      } else {
-        setActiveSession(null);
-      }
-    }
+    await refreshHealth();
   }
 
   // Panel Resizing Logic
@@ -1286,118 +1262,17 @@ export function App() {
           }}
         />
       )}
-      <DownloadBubble visible={bulleTelechargement} />
-      <TopBar
-        onToggleRail={() => setLeftOpen((v) => !v)}
-        activeView={activeView}
-        onSelectView={(v) => choisirVue(v as typeof activeView)}
-        mode={health?.mode ?? "local"}
-        demo={health?.version.includes("demo") ?? false}
-        conversationTitle={
-          activeSession?.ephemeral ? "Conversation éphémère" : (activeSession?.title ?? null)
-        }
-        provider={health?.active_provider ?? null}
-        showPreview={workspace.open && ongletActif?.kind !== "model"}
-        showBottom={showBottom}
-        showModelConfig={workspace.open && ongletActif?.kind === "model"}
-        onTogglePreview={() => setWorkspaceOpen(!workspace.open)}
-        onToggleBottom={() => setShowBottom(!showBottom)}
-        onToggleModelConfig={() => toggleTab("model")}
-        onChatSettingsClick={() => theme.setSettingsOpen(true)}
-        onNewEphemeralChat={
-          activeSession?.ephemeral ? handleNewStandaloneChat : handleNewEphemeralChat
-        }
-        isEphemeral={activeSession?.ephemeral ?? false}
-      />
+      <DownloadBubble visible={bulleTelechargement} onAnnuler={handleCancelDownload} />
 
-      {/* Choix du noyau à la création d'une conversation : Locaryn reste le
-          défaut ; un noyau installé (OpenClaw, Hermes…) prend la main sur la
-          mémoire, les skills et le fournisseur de cette session. */}
       {corePickerFor && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 1200,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "rgba(0,0,0,.45)",
-            backdropFilter: "blur(4px)",
+        <ChoixNoyau
+          noyaux={installedCores}
+          onChoisir={(noyau) => {
+            setCorePickerFor(null);
+            void createSessionWithCore(corePickerFor, noyau);
           }}
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setCorePickerFor(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Noyau de la conversation"
-            className="locaryn-card"
-            style={{ width: 460, maxWidth: "92vw", padding: 20 }}
-          >
-            <h3 style={{ fontSize: "var(--text-lg)", margin: "0 0 4px" }}>
-              Noyau de la conversation
-            </h3>
-            <p className="locaryn-field-hint" style={{ marginBottom: 16 }}>
-              Le noyau décide de la mémoire, des skills et du fournisseur de cette conversation.
-              Vous pouvez changer d'avis à chaque nouvelle conversation — le noyau Locaryn n'est
-              jamais remplacé.
-            </p>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <button
-                type="button"
-                className="locaryn-box-card"
-                style={{
-                  textAlign: "left",
-                  padding: 12,
-                  cursor: "pointer",
-                  borderColor: "var(--accent)",
-                }}
-                onClick={() => {
-                  setCorePickerFor(null);
-                  void createSessionWithCore(corePickerFor, null);
-                }}
-              >
-                <strong style={{ fontSize: 13 }}>Noyau Locaryn (défaut)</strong>
-                <span className="locaryn-field-hint" style={{ display: "block" }}>
-                  Le noyau natif : vos providers Locaryn, vos règles, vos outils.
-                </span>
-              </button>
-              {installedCores.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="locaryn-box-card"
-                  style={{ textAlign: "left", padding: 12, cursor: "pointer" }}
-                  onClick={() => {
-                    setCorePickerFor(null);
-                    void createSessionWithCore(corePickerFor, c.id);
-                  }}
-                >
-                  <strong style={{ fontSize: 13 }}>{c.name}</strong>
-                  {c.core?.driver && (
-                    <span className="locaryn-tag" style={{ marginLeft: 8 }}>
-                      {c.core.driver}
-                    </span>
-                  )}
-                  <span className="locaryn-field-hint" style={{ display: "block" }}>
-                    {c.description ?? "Noyau alternatif installé."}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                onClick={() => setCorePickerFor(null)}
-              >
-                Annuler
-              </button>
-            </div>
-          </div>
-        </div>
+          onFermer={() => setCorePickerFor(null)}
+        />
       )}
 
       <ProjectSettingsModal
@@ -1405,25 +1280,18 @@ export function App() {
         isOpen={projectSettings !== null}
         onClose={() => setProjectSettings(null)}
         onSave={async (updated) => {
-          try {
-            const saved = await core.updateProject(updated.id, updated.name, updated.trust_level);
-            setProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
-            if (activeProject?.id === saved.id) setActiveProject(saved);
-          } catch (e) {
-            console.warn("Project save failed:", e);
-          } finally {
-            setProjectSettings(null);
-          }
+          // Un refus remonte à la fenêtre, qui reste ouverte et le dit.
+          const saved = await core.updateProject(updated.id, updated.name, updated.trust_level);
+          setProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
+          if (activeProject?.id === saved.id) setActiveProject(saved);
+          setProjectSettings(null);
         }}
       />
 
       {theme.settingsOpen && (
         <SettingsPanel
           theme={theme}
-          onProviderChanged={refreshHealth}
           onOpenFullSettings={() => setActiveView("settings")}
-          activeCapabilities={activeCapabilities}
-          activeExtensions={activeExtensions}
           activeProject={activeProject}
           activeSession={activeSession}
           onTrustLevelChange={async (level) => {
@@ -1433,29 +1301,14 @@ export function App() {
               setActiveProject(updated);
               setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
             } catch (e) {
-              console.warn("Trust level change failed:", e);
+              echecVisible("Changement des autorisations")(e);
             }
           }}
-          onProjectArchived={(p) => {
-            setProjects((prev) => prev.filter((x) => x.id !== p.id));
-            setSessionsByProject((prev) => {
-              const next = { ...prev };
-              delete next[p.id];
-              return next;
-            });
-            if (activeProject?.id === p.id) {
-              setActiveProject(null);
-              setSessions([]);
-              setActiveSession(null);
-            }
-          }}
+          onProjectArchived={oublierProjet}
         />
       )}
 
-      <div
-        className="locaryn-body"
-        style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}
-      >
+      <div className="lc-corps">
         {leftOpen && (
           <>
             <div style={{ width: leftW, flex: "none" }}>
@@ -1476,37 +1329,18 @@ export function App() {
                 onNewSession={handleNewSession}
                 onNewStandaloneChat={handleNewStandaloneChat}
                 onAddProject={handleAddProject}
-                onDeleteSession={handleDeleteSession}
                 onSessionArchived={handleArchiveSession}
                 onSessionMoved={handleMoveSession}
                 onSessionRenamed={handleRenameSession}
                 onSessionRenamedByAi={handleRenameSessionByAi}
                 onSessionsMerged={handleMergeSessions}
-                onNewEphemeralChat={handleNewEphemeralChat}
+                onReplier={() => setLeftOpen(false)}
                 activeView={activeView}
                 onSelectView={(v) => choisirVue(v as typeof activeView)}
                 activeCapabilities={activeCapabilities}
                 installedExtensions={activeExtensions}
                 onOpenProjectSettings={(p) => setProjectSettings(p)}
-                onProjectArchived={(p) => {
-                  // Drop it from the sidebar and fall back to another project.
-                  setProjects((prev) => {
-                    const next = prev.filter((x) => x.id !== p.id);
-                    if (activeProject?.id === p.id) {
-                      const fallback = next[0] ?? null;
-                      setActiveProject(fallback);
-                      setSessions([]);
-                      setActiveSession(null);
-                      if (fallback) handleSelectProject(fallback);
-                    }
-                    return next;
-                  });
-                  setSessionsByProject((prev) => {
-                    const next = { ...prev };
-                    delete next[p.id];
-                    return next;
-                  });
-                }}
+                onProjectArchived={oublierProjet}
               />
             </div>
             <div
@@ -1524,240 +1358,255 @@ export function App() {
           </>
         )}
 
-        {/* Le chat reste monte quel que soit l'ecran ouvert : le demonter et le
+        <div className="lc-centre">
+          <TopBar
+            chat={activeView === "chat"}
+            titre={
+              activeView !== "chat"
+                ? titreDeVue(activeView, activeExtensions)
+                : activeSession?.ephemeral
+                  ? "Conversation éphémère"
+                  : activeSession?.title?.trim() || "Nouvelle conversation"
+            }
+            sessionId={activeSession?.id ?? null}
+            mode={health?.mode ?? "local"}
+            demo={health?.version.includes("demo") ?? false}
+            provider={health?.active_provider ?? null}
+            ephemere={activeSession?.ephemeral ?? false}
+            replie={!leftOpen}
+            espaceOuvert={workspace.open}
+            terminalOuvert={showBottom}
+            onDeplier={() => setLeftOpen(true)}
+            onEspace={() => setWorkspaceOpen(!workspace.open)}
+            onTerminal={() => setShowBottom((v) => !v)}
+            onParametresModele={() => toggleTab("model")}
+            onReglagesDuChat={() => theme.setSettingsOpen(true)}
+            onEphemere={activeSession?.ephemeral ? handleNewStandaloneChat : handleNewEphemeralChat}
+            onAnnulerTelechargement={handleCancelDownload}
+          />
+          <div className="lc-centre-corps">
+            {/* Le chat reste monte quel que soit l'ecran ouvert : le demonter et le
             remonter a chaque aller-retour vers les reglages perdait la position
             de defilement et relancait le rendu de toute la conversation.
             `display: contents` le laisse occuper la rangee comme avant ; un
             autre ecran le masque sans le demonter. */}
-        <div style={{ display: activeView === "chat" ? "contents" : "none" }}>
-          <ChatPanel
-            sessionId={activeSession?.id ?? null}
-            projectId={activeProject?.id ?? null}
-            connectionMode={health?.mode}
-            coreName={
-              activeSession?.core_id
-                ? (installedCores.find((c) => c.id === activeSession.core_id)?.name ??
-                  activeSession.core_id)
-                : null
-            }
-            onCreateSessionForPrompt={handleCreateSessionForPrompt}
-            onFirstMessage={handlePremierMessage}
-            attention={attention}
-            onAttentionAnswer={(id, reponse) => void repondreAttention(id, reponse)}
-            onAttentionDismiss={(id) => void ecarterAttention(id)}
-            onEtatChange={noterEtatSession}
-            onSessionMoved={(projectId) => {
-              if (activeSession) void handleMoveSession(activeSession, projectId);
-            }}
-            onOpenSettings={() => setActiveView("settings")}
-            ephemeral={activeSession?.ephemeral ?? false}
-            onNewChat={handleNewStandaloneChat}
-            onAddProject={async () => {
-              const path = await pickFolder();
-              if (!path) return;
-              const dossier =
-                path
-                  .replace(/[\\/]+$/, "")
-                  .split(/[\\/]/)
-                  .pop() ?? "projet";
-              // Annuler n'ajoute rien : `?? "projet"` créait le projet quand même.
-              const saisi = await demanderTexte("Nom du projet", dossier);
-              if (saisi === null) return;
-              handleAddProject(path, saisi.trim() || dossier);
-            }}
-            onOpenMarketplace={() => setActiveView("models")}
-            activeCapabilities={activeCapabilities}
-            extensions={activeExtensions}
-          />
-        </div>
+            <div style={{ display: activeView === "chat" ? "contents" : "none" }}>
+              <ChatPanel
+                sessionId={activeSession?.id ?? null}
+                projectId={activeProject?.id ?? null}
+                connectionMode={health?.mode}
+                coreName={
+                  activeSession?.core_id
+                    ? (installedCores.find((c) => c.id === activeSession.core_id)?.name ??
+                      activeSession.core_id)
+                    : null
+                }
+                onCreateSessionForPrompt={handleCreateSessionForPrompt}
+                onFirstMessage={handlePremierMessage}
+                attention={attention}
+                onAttentionAnswer={(id, reponse) => void repondreAttention(id, reponse)}
+                onAttentionDismiss={(id) => void ecarterAttention(id)}
+                onAccordAttendu={noterAccord}
+                onSessionMoved={(projectId) => {
+                  if (activeSession) void handleMoveSession(activeSession, projectId);
+                }}
+                onOpenSettings={() => setActiveView("settings")}
+                ephemeral={activeSession?.ephemeral ?? false}
+                onNewChat={handleNewStandaloneChat}
+                onAddProject={async () => {
+                  const path = await pickFolder();
+                  if (!path) return;
+                  const dossier =
+                    path
+                      .replace(/[\\/]+$/, "")
+                      .split(/[\\/]/)
+                      .pop() ?? "projet";
+                  // Annuler n'ajoute rien : `?? "projet"` créait le projet quand même.
+                  const saisi = await demanderTexte("Nom du projet", dossier);
+                  if (saisi === null) return;
+                  handleAddProject(path, saisi.trim() || dossier);
+                }}
+                onOpenMarketplace={() => setActiveView("models")}
+                activeCapabilities={activeCapabilities}
+                extensions={activeExtensions}
+              />
+            </div>
 
-        {/* Tout ecran autre que le chat s'affiche en page, a sa place, le rail a
+            {/* Tout ecran autre que le chat s'affiche en page, a sa place, le rail a
             gauche : les marketplaces, les reglages, le compte, les studios.
             Une fenetre posee par-dessus le chat, avec sa marge et son voile,
             les faisait passer pour un detour — alors qu'on y reste pour
             comparer, lire, installer, regler. */}
-        {activeView !== "chat" && (
-          <main className="locaryn-page" aria-label={OVERLAY_LABELS[activeView] ?? "Page"}>
-            {activeView === "models" && (
-              <div className="locaryn-view-container">
-                <div className="locaryn-view-header">
-                  {/* Un titre est un nom, pas une parenthèse d'explication : la
-                      provenance et la liste des familles vivent dans le contenu,
-                      qui les montre déjà. */}
-                  <h2>Marketplace</h2>
-                  <p className="locaryn-view-desc">
-                    Le catalogue complet. Chaque famille regroupe ses tailles, et chaque taille ses
-                    quantifications.
-                  </p>
-                </div>
-                <ModelBrowser
-                  onInstall={handleInstallModel}
-                  onCancelInstall={handleCancelDownload}
-                  onDelete={handleDeleteModel}
-                  installed={installedModels}
-                  activeCapabilities={activeCapabilities}
-                  activeExtensions={activeExtensions}
-                  onOpenTraining={() => setActiveView("training")}
-                  onSelectModelForChat={async (tag) => {
-                    try {
-                      const providers = await core.listProviders();
-                      const active = providers.find((p) => p.is_active) ?? providers[0];
-                      if (active) await core.configureProvider(active.endpoint, tag);
-                    } catch (e) {
-                      console.warn("configureProvider failed, navigating anyway:", e);
-                    }
-                    setActiveView("chat");
-                    refreshHealth();
-                  }}
-                  onLaunchAirllm={async (repo) => {
-                    try {
-                      await core.configureAirllmProvider(repo);
-                    } catch (e) {
-                      console.warn("configureAirllmProvider failed, navigating anyway:", e);
-                    }
-                    setActiveView("chat");
-                    refreshHealth();
-                  }}
+            {activeView !== "chat" && (
+              <main className="locaryn-page" aria-label={titreDeVue(activeView, activeExtensions)}>
+                {activeView === "models" && (
+                  <div className="locaryn-view-container">
+                    <header className="lo-page-tete">
+                      <h2>Catalogue</h2>
+                    </header>
+                    <ModelBrowser
+                      onInstall={handleInstallModel}
+                      onCancelInstall={handleCancelDownload}
+                      onDelete={handleDeleteModel}
+                      installed={installedModels}
+                      activeCapabilities={activeCapabilities}
+                      activeExtensions={activeExtensions}
+                      onOpenTraining={() => setActiveView("training")}
+                      onSelectModelForChat={(tag) => void choisirModelePourLeChat(tag)}
+                      onLaunchAirllm={async (repo) => {
+                        // Un refus remonte à la fiche du modèle, qui l'affiche.
+                        await core.configureAirllmProvider(repo);
+                        setActiveView("chat");
+                        await refreshHealth();
+                      }}
+                    />
+                  </div>
+                )}
+
+                {activeView === "extensions" && (
+                  <div className="locaryn-view-container">
+                    <div className="lo-page">
+                      <header className="lo-page-tete">
+                        <h2>Morphs</h2>
+                      </header>
+                      <ExtensionsSettings />
+                    </div>
+                  </div>
+                )}
+
+                {activeView === "installed" && (
+                  <InstalledModelsView
+                    installedModels={installedModels}
+                    onSelectModelForChat={choisirModelePourLeChat}
+                    onDeleteModel={handleDeleteModel}
+                    onOpenMarketplace={() => setActiveView("models")}
+                    extensions={activeExtensions}
+                  />
+                )}
+
+                {activeView === "batch" && <BatchStudio />}
+
+                {activeView === "figures" && (
+                  <FiguresView
+                    onOpenSession={(sess) => {
+                      handleSelectSession(sess);
+                      setActiveView("chat");
+                    }}
+                    onNewWithFigure={async (f) => {
+                      // Une conversation neuve, confiée à la figure : ses consignes
+                      // partent avec le premier message, sans que personne ait à les
+                      // recopier.
+                      try {
+                        const project = freeProject ?? (await core.freeChatProject());
+                        if (!freeProject) setFreeProject(project);
+                        const sess = await core.createSession(project.id);
+                        await core.attachFigure(sess.id, f.id);
+                        setStandaloneSessions((prev) => [sess, ...prev]);
+                        setActiveProject(null);
+                        setActiveSession(sess);
+                        setActiveView("chat");
+                      } catch (e) {
+                        echecVisible("Nouvelle conversation")(e);
+                      }
+                    }}
+                  />
+                )}
+
+                {activeView === "studio" && <StudioView extensions={activeExtensions} />}
+
+                {/* Plus dans le menu : on y arrive depuis le catalogue de modèles,
+            sur lequel ce studio agit. */}
+                {activeView === "training" && (
+                  <ModelStudioView
+                    onOpenMarketplace={() => setActiveView("models")}
+                    onOpenSettings={() => setActiveView("settings")}
+                  />
+                )}
+
+                {/* Un écran déclaré par une extension : l'application ne connaît pas
+            son nom, elle sait seulement qu'une extension le revendique. */}
+                <ExtensionScreen view={activeView} extensions={activeExtensions} />
+
+                {activeView === "connectors" && (
+                  <div className="locaryn-view-container">
+                    <div className="lo-page">
+                      <header className="lo-page-tete">
+                        <h2>Connecteurs</h2>
+                      </header>
+                      <ConnectorsSettings />
+                    </div>
+                  </div>
+                )}
+
+                {activeView === "account" && (
+                  <SettingsView
+                    theme={theme}
+                    projects={projects}
+                    sessionsByProject={sessionsByProject}
+                    standaloneSessions={standaloneSessions}
+                    activeCapabilities={activeCapabilities}
+                    initialSection="account"
+                    onOpenSession={(session) => {
+                      void handleSelectSession(session);
+                      setActiveView("chat");
+                    }}
+                    onOpenMarketplace={() => setActiveView("models")}
+                    onNavigate={(v) => choisirVue(v as typeof activeView)}
+                    onProjectArchived={oublierProjet}
+                  />
+                )}
+
+                {activeView === "settings" && (
+                  <SettingsView
+                    theme={theme}
+                    projects={projects}
+                    sessionsByProject={sessionsByProject}
+                    standaloneSessions={standaloneSessions}
+                    activeCapabilities={activeCapabilities}
+                    onOpenSession={(session) => {
+                      void handleSelectSession(session);
+                      setActiveView("chat");
+                    }}
+                    onOpenMarketplace={() => setActiveView("models")}
+                    onNavigate={(v) => choisirVue(v as typeof activeView)}
+                    onProjectArchived={oublierProjet}
+                  />
+                )}
+              </main>
+            )}
+          </div>
+          {activeView === "chat" && showBottom && (
+            <>
+              <div
+                className="locaryn-resizer locaryn-resizer-h"
+                onPointerDown={startDrag("bottomH")}
+                onKeyDown={nudgePanel("bottomH")}
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Hauteur du panneau du bas"
+                aria-valuenow={bottomH}
+                aria-valuemin={PANEL_LIMITS.bottomH.min}
+                aria-valuemax={PANEL_LIMITS.bottomH.max}
+                tabIndex={0}
+              />
+              <div
+                style={{
+                  height: bottomH,
+                  width: "100%",
+                  flex: "none",
+                  display: "flex",
+                  minHeight: 0,
+                }}
+              >
+                <BottomPanel
+                  cwd={activeProject?.path ?? null}
+                  sessionId={activeSession?.id ?? null}
+                  onFermer={() => setShowBottom(false)}
                 />
               </div>
-            )}
-
-            {activeView === "extensions" && (
-              <div className="locaryn-view-container">
-                <ExtensionsSettings />
-              </div>
-            )}
-
-            {activeView === "installed" && (
-              <InstalledModelsView
-                installedModels={installedModels}
-                onSelectModelForChat={async (modelTag) => {
-                  try {
-                    const providers = await core.listProviders();
-                    const active = providers.find((p) => p.is_active) ?? providers[0];
-                    if (active) await core.configureProvider(active.endpoint, modelTag);
-                  } catch (e) {
-                    console.warn("configureProvider failed:", e);
-                  }
-                  setActiveView("chat");
-                  refreshHealth();
-                }}
-                onDeleteModel={handleDeleteModel}
-                onOpenMarketplace={() => setActiveView("models")}
-                extensions={activeExtensions}
-              />
-            )}
-
-            {activeView === "batch" && <BatchStudio />}
-
-            {activeView === "figures" && (
-              <FiguresView
-                onOpenSession={(sess) => {
-                  handleSelectSession(sess);
-                  setActiveView("chat");
-                }}
-                onNewWithFigure={async (f) => {
-                  // Une conversation neuve, confiée à la figure : ses consignes
-                  // partent avec le premier message, sans que personne ait à les
-                  // recopier.
-                  try {
-                    const project = freeProject ?? (await core.freeChatProject());
-                    if (!freeProject) setFreeProject(project);
-                    const sess = await core.createSession(project.id);
-                    await core.attachFigure(sess.id, f.id);
-                    setStandaloneSessions((prev) => [sess, ...prev]);
-                    setActiveProject(null);
-                    setActiveSession(sess);
-                    setActiveView("chat");
-                  } catch (e) {
-                    console.error(e);
-                  }
-                }}
-              />
-            )}
-
-            {activeView === "studio" && (
-              <StudioView
-                installedModels={installedModels}
-                extensions={activeExtensions}
-                onCloseAudioGen={() => setActiveView("chat")}
-              />
-            )}
-
-            {/* Plus dans le menu : on y arrive depuis le catalogue de modèles,
-            sur lequel ce studio agit. */}
-            {activeView === "training" && (
-              <ModelStudioView
-                onOpenMarketplace={() => setActiveView("models")}
-                onOpenSettings={() => setActiveView("settings")}
-              />
-            )}
-
-            {/* Un écran déclaré par une extension : l'application ne connaît pas
-            son nom, elle sait seulement qu'une extension le revendique. */}
-            <ExtensionScreen view={activeView} extensions={activeExtensions} />
-
-            {activeView === "connectors" && (
-              <div className="locaryn-view-container">
-                <ConnectorsSettings />
-              </div>
-            )}
-
-            {activeView === "account" && (
-              <SettingsView
-                theme={theme}
-                projects={projects}
-                sessionsByProject={sessionsByProject}
-                standaloneSessions={standaloneSessions}
-                activeCapabilities={activeCapabilities}
-                initialSection="account"
-                onOpenSession={(session) => {
-                  void handleSelectSession(session);
-                  setActiveView("chat");
-                }}
-                onOpenMarketplace={() => setActiveView("models")}
-                onNavigate={(v) => choisirVue(v as typeof activeView)}
-                onProjectArchived={(p) => {
-                  setProjects((prev) => prev.filter((x) => x.id !== p.id));
-                  setSessionsByProject((prev) => {
-                    const next = { ...prev };
-                    delete next[p.id];
-                    return next;
-                  });
-                }}
-              />
-            )}
-
-            {activeView === "settings" && (
-              <SettingsView
-                theme={theme}
-                projects={projects}
-                sessionsByProject={sessionsByProject}
-                standaloneSessions={standaloneSessions}
-                activeCapabilities={activeCapabilities}
-                onOpenSession={(session) => {
-                  void handleSelectSession(session);
-                  setActiveView("chat");
-                }}
-                onOpenMarketplace={() => setActiveView("models")}
-                onNavigate={(v) => choisirVue(v as typeof activeView)}
-                onProjectArchived={(p) => {
-                  setProjects((prev) => prev.filter((x) => x.id !== p.id));
-                  setSessionsByProject((prev) => {
-                    const next = { ...prev };
-                    delete next[p.id];
-                    return next;
-                  });
-                  if (activeProject?.id === p.id) {
-                    setActiveProject(null);
-                    setSessions([]);
-                    setActiveSession(null);
-                  }
-                }}
-              />
-            )}
-          </main>
-        )}
+            </>
+          )}
+        </div>
 
         {/* La fenetre de mise a jour vit au-dessus de tout : elle ne s'affiche
           que lorsqu'il y a quelque chose a dire, et ce qu'elle dit vaut pour
@@ -1801,79 +1650,6 @@ export function App() {
           </>
         )}
       </div>
-
-      {activeView === "chat" && showBottom && (
-        <>
-          <div
-            className="locaryn-resizer locaryn-resizer-h"
-            onPointerDown={startDrag("bottomH")}
-            onKeyDown={nudgePanel("bottomH")}
-            role="separator"
-            aria-orientation="horizontal"
-            aria-label="Hauteur du panneau du bas"
-            aria-valuenow={bottomH}
-            aria-valuemin={PANEL_LIMITS.bottomH.min}
-            aria-valuemax={PANEL_LIMITS.bottomH.max}
-            tabIndex={0}
-          />
-          <div
-            style={{ height: bottomH, width: "100%", flex: "none", display: "flex", minHeight: 0 }}
-          >
-            <BottomPanel cwd={activeProject?.path ?? null} sessionId={activeSession?.id ?? null} />
-          </div>
-        </>
-      )}
-
-      {/* Barre d'état : à gauche l'état du service et le modèle chargé, au
-          centre ce qui tourne, à droite le centre de notifications. */}
-      <footer className="locaryn-footer-bar">
-        <div className="locaryn-footer-left">
-          <ModelResidency />
-        </div>
-        <div className="locaryn-footer-center">
-          <RunningTask />
-        </div>
-        <div className="locaryn-footer-actions">
-          {/* La bulle montre déjà ce téléchargement : pas de second suivi. */}
-          {downloadProgress && !bulleTelechargement && (
-            <>
-              <span
-                className="locaryn-footer-text"
-                title={downloadProgress.status ?? `Téléchargement de ${downloadProgress.tag}`}
-              >
-                {downloadProgress.status
-                  ? `${downloadProgress.status} (${downloadProgress.progress} %)`
-                  : `Téléchargement de ${downloadProgress.tag} — ${downloadProgress.progress} %`}
-              </span>
-              <div style={{ width: "120px" }}>
-                <LoProgress
-                  value={downloadProgress.progress / 100}
-                  on="surface"
-                  label={`Téléchargement de ${downloadProgress.tag}`}
-                />
-              </div>
-              <button
-                type="button"
-                className="locaryn-btn-ghost"
-                style={{
-                  color: "var(--danger)",
-                  border: "1px solid var(--danger)",
-                  padding: "2px 8px",
-                  fontSize: "11px",
-                }}
-                onClick={handleCancelDownload}
-                title="Annuler le téléchargement en cours"
-              >
-                <Icon name="close" size={15} /> Annuler
-              </button>
-            </>
-          )}
-          {/* Tout ne se voit pas comme une erreur : la personne décrit, tout part avec. */}
-          <SignalerProbleme />
-          {/* Notification center — always visible (downloads, generations, workflows). */}
-          <TaskCenter />
-        </div>
-      </footer>
     </div>
   );
 }

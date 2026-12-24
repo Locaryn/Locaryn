@@ -1,92 +1,59 @@
-import { Icon } from "@locaryn/ui-core";
 import { useState } from "react";
 import type { Project, TrustLevel } from "../lib/core";
+import { echecVisible } from "../lib/messages";
 import { TRUST_LEVELS, trustInfo } from "../lib/trust";
 import { ModalShell } from "./ModalShell";
 import { ProjectContextSettings } from "./ProjectContextSettings";
+import { LigneReglage } from "./reglages/Reglage";
 
 type Props = {
   project: Project | null;
   isOpen: boolean;
   onClose: () => void;
-  onSave?: (updated: Project) => void;
+  onSave?: (updated: Project) => Promise<void>;
 };
 
-const DEFAULT_PROTECTED_FILES = ".env\n.env.*\n*.pem\n*.key\nid_rsa\ncredentials.json\nsecrets/*";
-
-export function ProjectSettingsModal({ project, isOpen, onClose, onSave }: Props) {
-  const [trustLevel, setTrustLevel] = useState<TrustLevel>(project?.trust_level ?? "untrusted");
-  const [protectedFiles, setProtectedFiles] = useState(DEFAULT_PROTECTED_FILES);
-  const [requireWriteApproval, setRequireWriteApproval] = useState(true);
-  const [requireShellApproval, setRequireShellApproval] = useState(true);
-  const [allowedConnectors, setAllowedConnectors] = useState<Record<string, boolean>>({
-    postgres_mcp: false,
-    brave_web_search: true,
-    docker_engine: false,
-    lsp_plugin: true,
-  });
-
-  const [saved, setSaved] = useState(false);
-
+/** Ce qui ne vaut que pour un projet : la liberté laissée à l'agent, et ce
+ *  qu'il doit savoir. Les fiches s'enregistrent dès leur ajout. */
+export function ProjectSettingsModal({ project, isOpen, ...reste }: Props) {
+  // Monté avec le projet : ouvert avant lui, le choix partait toujours du
+  // niveau le plus strict, et « Enregistrer » l'appliquait sans prévenir.
   if (!isOpen || !project) return null;
+  return <Fenetre key={project.id} project={project} {...reste} />;
+}
 
-  function handleSave() {
-    if (project) {
-      const updated: Project = {
-        ...project,
-        trust_level: trustLevel,
-      };
-      onSave?.(updated);
-    }
-    setSaved(true);
-    setTimeout(() => {
-      setSaved(false);
-      onClose();
-    }, 1000);
+type FenetreProps = { project: Project } & Pick<Props, "onClose" | "onSave">;
+
+function Fenetre({ project, onClose, onSave }: FenetreProps) {
+  const [trustLevel, setTrustLevel] = useState<TrustLevel>(project.trust_level);
+
+  /** Un refus se voit, et la fenêtre reste ouverte sur le choix. */
+  async function enregistrer() {
+    await onSave?.({ ...project, trust_level: trustLevel }).catch(
+      echecVisible("Enregistrement du projet"),
+    );
   }
 
   return (
-    <ModalShell
-      onClose={onClose}
-      label="Paramètres du projet"
-      className="locaryn-card locaryn-modal-card locaryn-project-settings-modal"
-    >
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          marginBottom: "16px",
-        }}
+    <ModalShell onClose={onClose} label="Réglages du projet" style={{ width: 640 }}>
+      <h3 className="lo-groupe-titre" data-no-translate>
+        {project.name}
+      </h3>
+      <p className="lo-regle-aide" data-no-translate>
+        {project.path}
+      </p>
+      <LigneReglage
+        nom="Ce que l'agent peut faire seul"
+        aide={trustInfo(trustLevel).hint}
+        pour="projset-trust"
       >
-        <div>
-          <h3 style={{ margin: 0 }}>
-            <Icon name="settings" size={15} /> Paramètres du Projet : {project.name}
-          </h3>
-          <span style={{ fontSize: "var(--text-xs)", color: "var(--text-faint)" }}>
-            {project.path}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="locaryn-icon-btn locaryn-modal-close"
-          onClick={onClose}
-          aria-label="Fermer les paramètres du projet"
-        >
-          <Icon name="close" size={16} />
-        </button>
-      </div>
-
-      {/* 1. Trust Level */}
-      <div className="locaryn-field" style={{ marginBottom: "20px" }}>
-        <label htmlFor="projset-trust" className="locaryn-field-label">
-          Niveau de Confiance Global du Projet
-        </label>
         <select
           id="projset-trust"
           className="locaryn-select"
           value={trustLevel}
-          onChange={(e) => setTrustLevel(e.target.value as TrustLevel)}
+          onChange={(e) =>
+            setTrustLevel(TRUST_LEVELS.find((n) => n.value === e.target.value)?.value ?? trustLevel)
+          }
         >
           {TRUST_LEVELS.map((n) => (
             <option key={n.value} value={n.value}>
@@ -94,186 +61,16 @@ export function ProjectSettingsModal({ project, isOpen, onClose, onSave }: Props
             </option>
           ))}
         </select>
-        <p className="locaryn-field-hint">{trustInfo(trustLevel).hint}</p>
-      </div>
-
-      {/* 2. Protected & Excluded Files */}
-      <div className="locaryn-field" style={{ marginBottom: "20px" }}>
-        <label htmlFor="projset-protected" className="locaryn-field-label">
-          <Icon name="shield" size={15} /> Fichiers Protégés & Interdits à l'IA (Patterns Glob)
-        </label>
-        <textarea
-          id="projset-protected"
-          className="locaryn-input"
-          rows={4}
-          value={protectedFiles}
-          onChange={(e) => setProtectedFiles(e.target.value)}
-          style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-xs)" }}
-          placeholder=".env&#10;*.pem&#10;secrets/*"
-        />
-        <p className="locaryn-field-hint">
-          L'agent IA aura une interdiction absolue d'accéder, de lire ou de modifier les fichiers
-          correspondant à ces motifs.
-        </p>
-      </div>
-
-      {/* 3. Granular Confirmations */}
-      <div className="locaryn-field" style={{ marginBottom: "20px" }}>
-        {/* Titre d'un groupe de cases à cocher, pas l'étiquette d'un champ :
-            chaque case porte déjà la sienne. */}
-        <div className="locaryn-field-label">Confirmations demandées, action par action</div>
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px", marginTop: "6px" }}>
-          <label className="locaryn-checkbox-row">
-            <input
-              type="checkbox"
-              checked={requireWriteApproval}
-              onChange={(e) => setRequireWriteApproval(e.target.checked)}
-            />
-            <span>
-              Toujours demander la confirmation de l'utilisateur avant d'écrire ou modifier un
-              fichier
-            </span>
-          </label>
-          <label className="locaryn-checkbox-row">
-            <input
-              type="checkbox"
-              checked={requireShellApproval}
-              onChange={(e) => setRequireShellApproval(e.target.checked)}
-            />
-            <span>
-              Toujours demander la confirmation de l'utilisateur avant d'exécuter une commande
-              terminal
-            </span>
-          </label>
-        </div>
-      </div>
-
-      {/* 4. Connectors Allowed for this Project */}
-      <div className="locaryn-field">
-        {/* Idem : coiffe la liste des connecteurs, ne désigne aucun champ. */}
-        <div className="locaryn-field-label">
-          Extensions et connecteurs autorisés pour ce projet
-        </div>
-        <p className="locaryn-field-hint" style={{ marginBottom: "8px" }}>
-          Cochez les connecteurs auxquels ce projet a le droit d'accéder durant les sessions de
-          chat.
-        </p>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-          <label
-            className="locaryn-checkbox-row"
-            style={{
-              background: "var(--bg)",
-              padding: "8px 12px",
-              borderRadius: "var(--radius-xs)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={allowedConnectors.brave_web_search ?? true}
-              onChange={() => toggleEnable("brave_web_search")}
-            />
-            <div>
-              <span style={{ fontWeight: 700 }}>
-                <Icon name="search" size={15} /> Recherche Web Brave & Scraper
-              </span>
-              <span
-                style={{
-                  fontSize: "var(--text-xs)",
-                  color: "var(--text-faint)",
-                  display: "block",
-                }}
-              >
-                Autorise l'agent à effectuer des recherches en ligne pour la documentation du
-                projet.
-              </span>
-            </div>
-          </label>
-
-          <label
-            className="locaryn-checkbox-row"
-            style={{
-              background: "var(--bg)",
-              padding: "8px 12px",
-              borderRadius: "var(--radius-xs)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={allowedConnectors.postgres_mcp ?? false}
-              onChange={() => toggleEnable("postgres_mcp")}
-            />
-            <div>
-              <span style={{ fontWeight: 700 }}>Base de données PostgreSQL ou MySQL</span>
-              <span
-                style={{
-                  fontSize: "var(--text-xs)",
-                  color: "var(--text-faint)",
-                  display: "block",
-                }}
-              >
-                Permet d'inspecter les tables et schémas SQL pour ce projet.
-              </span>
-            </div>
-          </label>
-
-          <label
-            className="locaryn-checkbox-row"
-            style={{
-              background: "var(--bg)",
-              padding: "8px 12px",
-              borderRadius: "var(--radius-xs)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={allowedConnectors.lsp_plugin ?? true}
-              onChange={() => toggleEnable("lsp_plugin")}
-            />
-            <div>
-              <span style={{ fontWeight: 700 }}>
-                <Icon name="speed" size={15} /> Language Server Protocol (LSP)
-              </span>
-              <span
-                style={{
-                  fontSize: "var(--text-xs)",
-                  color: "var(--text-faint)",
-                  display: "block",
-                }}
-              >
-                Analyse de type précise et autocomplétion pour le code du projet.
-              </span>
-            </div>
-          </label>
-        </div>
-      </div>
-
-      {/* Le contexte du projet. Il s'enregistre de lui-meme a chaque fiche
-          ajoutee, sans passer par le bouton d'enregistrement ci-dessous : une
-          fiche perdue parce qu'on a ferme la fenetre serait une mauvaise
-          surprise. */}
-      <div className="locaryn-field" style={{ marginTop: "24px" }}>
-        <ProjectContextSettings projectId={project.id} />
-      </div>
-
-      <div
-        className="locaryn-field-actions"
-        style={{ marginTop: "24px", display: "flex", justifyContent: "flex-end", gap: "8px" }}
-      >
+      </LigneReglage>
+      <ProjectContextSettings projectId={project.id} />
+      <div className="lo-fin">
         <button type="button" className="locaryn-btn-ghost" onClick={onClose}>
           Annuler
         </button>
-        <button type="button" className="locaryn-btn-primary" onClick={handleSave}>
-          {saved ? "Enregistré" : "Enregistrer les paramètres du projet"}
+        <button type="button" className="locaryn-btn-primary" onClick={() => void enregistrer()}>
+          Enregistrer
         </button>
       </div>
     </ModalShell>
   );
-
-  function toggleEnable(key: string) {
-    setAllowedConnectors((prev) => ({ ...prev, [key]: !prev[key] }));
-  }
 }

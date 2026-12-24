@@ -54,6 +54,29 @@ pub fn texte_en_boucle(texte: &str) -> bool {
     })
 }
 
+/// Ce qui distingue un tour des précédents : ses appels et leurs arguments.
+///
+/// Suivre une commande ouverte, c'est redemander la même chose exprès : quand
+/// l'appel nomme une `session`, le dernier résultat compte aussi. Attendre une
+/// longue compilation n'est pas une boucle ; relire dix fois la même question
+/// sans y répondre en est une.
+pub fn signature_du_tour(appels: &[(&str, &str)], dernier_resultat: &str) -> String {
+    let mut signature = appels
+        .iter()
+        .map(|(nom, arguments)| format!("{nom}\u{1f}{arguments}"))
+        .collect::<Vec<_>>()
+        .join("\u{1e}");
+    let suivi = |arguments: &str| {
+        serde_json::from_str::<serde_json::Value>(arguments)
+            .is_ok_and(|a| a.get("session").is_some())
+    };
+    if appels.iter().all(|(_, arguments)| suivi(arguments)) {
+        signature.push('\u{1e}');
+        signature.push_str(dernier_resultat);
+    }
+    signature
+}
+
 /// Période la plus longue examinée dans la suite des tours.
 const CYCLE_MAX: usize = 8;
 
@@ -90,6 +113,19 @@ mod tests {
                           Regardons d'abord ce que contient le dossier src.\n\n";
         let texte = format!("Voici mon plan.\n\n{}", paragraphe.repeat(12));
         assert!(texte_en_boucle(&texte));
+    }
+
+    #[test]
+    fn suivre_une_commande_n_est_pas_une_boucle_tant_qu_elle_avance() {
+        let lire = [("command_session", r#"{"session":"c1"}"#)];
+        let tour = |vu: &str| signature_du_tour(&lire, vu);
+        assert_ne!(tour("[running] 10%"), tour("[running] 20%"));
+        assert_eq!(tour("[waiting] Nom :"), tour("[waiting] Nom :"));
+        let autre = [("read_file", r#"{"path":"a"}"#)];
+        assert_eq!(
+            signature_du_tour(&autre, "1"),
+            signature_du_tour(&autre, "2")
+        );
     }
 
     #[test]

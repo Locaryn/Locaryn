@@ -235,6 +235,20 @@ export function claimantOf(weightName: string, claims: ExtensionWeightClaim[]): 
   );
 }
 
+/** Le catalogue déjà affiché, sans ce qu'apportait une extension retirée.
+ *  Les catégories suivent les capacités actives : l'écran les écarte lui-même. */
+export function garderExtensionsActives(
+  catalogue: ExtensionMarketplaceCatalog,
+  extensions: Pick<InstalledExtension, "id">[],
+): ExtensionMarketplaceCatalog {
+  const actives = new Set(extensions.map((e) => e.id));
+  return {
+    categories: catalogue.categories,
+    models: catalogue.models.filter((m) => m.marketplaceOwner && actives.has(m.marketplaceOwner)),
+    claims: catalogue.claims.filter((c) => actives.has(c.extensionId)),
+  };
+}
+
 /** Load every enabled extension catalogue declared through a data slot.
  *
  *  `readAsset` est fourni par l'appelant : passez la variante qui suit

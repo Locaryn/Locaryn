@@ -23,12 +23,15 @@ function titleFor(install: boolean, done: boolean, fr: boolean): string {
  * La bulle de téléchargement, en bas à droite.
  *
  * Pendant l'accueil et en interface simplifiée, personne ne regarde la barre
- * d'état : le téléchargement du modèle doit se voir sans la chercher. Une
+ * du haut : le téléchargement du modèle doit se voir sans la chercher. Une
  * installation d'extension s'y montre dans toutes les interfaces : elle part
  * souvent d'une conversation, loin des réglages. La bulle n'existe que le
  * temps du travail, puis annonce sa fin.
  */
-export function DownloadBubble({ visible }: { visible: boolean }) {
+export function DownloadBubble({
+  visible,
+  onAnnuler,
+}: { visible: boolean; onAnnuler: () => void }) {
   const { lang } = useI18n();
   const tasks = useTasks().filter((t) => t.type === "download" && (visible || isInstall(t)));
   const running = tasks.find((t) => t.status === "running");
@@ -73,6 +76,17 @@ export function DownloadBubble({ visible }: { visible: boolean }) {
       <span className="lo-bubble-pct" data-no-translate>
         {done ? "100%" : `${pct}%`}
       </span>
+      {!done && !install && (
+        <button
+          type="button"
+          className="lw-icon-btn"
+          aria-label="Annuler le téléchargement"
+          title="Annuler le téléchargement"
+          onClick={onAnnuler}
+        >
+          <Icon name="x" size={16} />
+        </button>
+      )}
     </output>
   );
 }

@@ -102,12 +102,11 @@ function Slider({ label, id, value, min, max, step, format, onChange }: SliderPr
 type Props = {
   /** Current context window size (from the model config), used to compute usage pct. */
   onParamsChange?: (params: ModelParams) => void;
-  onClose?: () => void;
   /** La conversation ouverte : c'est elle dont on regle les permissions. */
   sessionId?: string | null;
 };
 
-export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) {
+export function ModelConfigPanel({ onParamsChange, sessionId }: Props) {
   const [params, setParams] = useState<ModelParams>(DEFAULT_MODEL_PARAMS);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -260,34 +259,11 @@ export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) 
 
   return (
     <aside className="lmc-panel">
-      <div
-        className="lmc-header"
-        style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}
-      >
-        <span className="lmc-title">
-          <Icon name="settings" size={15} /> Paramètres du Modèle
-        </span>
-        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-          <button
-            type="button"
-            className="lmc-reset-btn"
-            onClick={reset}
-            title="Réinitialiser les paramètres"
-          >
-            Reset
-          </button>
-          {onClose && (
-            <button
-              type="button"
-              className="locaryn-icon-btn"
-              onClick={onClose}
-              title="Fermer ce panneau"
-              style={{ fontSize: "14px", padding: "2px 6px" }}
-            >
-              <Icon name="close" size={16} />
-            </button>
-          )}
-        </div>
+      <div className="lmc-header">
+        <span className="lmc-title">Paramètres de génération</span>
+        <button type="button" className="lmc-reset-btn" onClick={reset}>
+          Réinitialiser
+        </button>
       </div>
 
       <div className="lmc-body">
@@ -300,7 +276,7 @@ export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) 
         )}
         <Slider
           id="lmc-temperature"
-          label="Temperature"
+          label="Température"
           value={affiches.temperature}
           min={0}
           max={2}
@@ -332,7 +308,7 @@ export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) 
 
         <Slider
           id="lmc-repeat-penalty"
-          label="Repeat penalty"
+          label="Pénalité de répétition"
           value={affiches.repeat_penalty}
           min={1}
           max={2}
@@ -407,7 +383,7 @@ export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) 
 
         <Slider
           id="lmc-max-tokens"
-          label="Max new tokens"
+          label="Longueur maximale de la réponse"
           value={params.max_tokens}
           min={0}
           max={16384}
@@ -421,10 +397,10 @@ export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) 
         <div className="lmc-field">
           <div className="lmc-field-head">
             <label htmlFor="lmc-seed" className="lmc-label">
-              Seed
+              Graine
             </label>
             <span className="lmc-value lmc-value-mono">
-              {params.seed === -1 ? "random" : params.seed}
+              {params.seed === -1 ? "Au hasard" : params.seed}
             </span>
           </div>
           <div className="lmc-seed-row">
@@ -441,7 +417,7 @@ export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) 
               type="button"
               className="lmc-seed-rand"
               onClick={() => update("seed", Math.floor(Math.random() * 2147483647))}
-              title="Random seed"
+              title="Figer la graine"
             >
               <Icon name="refresh" size={14} />
             </button>
@@ -449,7 +425,7 @@ export function ModelConfigPanel({ onParamsChange, onClose, sessionId }: Props) 
               type="button"
               className="lmc-seed-rand"
               onClick={() => update("seed", -1)}
-              title="Set to random"
+              title="Tirer la graine au hasard"
             >
               ∞
             </button>

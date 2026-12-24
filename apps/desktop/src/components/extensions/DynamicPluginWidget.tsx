@@ -15,6 +15,9 @@ interface Props {
   };
   className?: string;
   style?: React.CSSProperties;
+  /** Dans une barre du composeur : l'élément tient dans une case bornée, et
+   *  l'attente ou la panne se réduit à une icône. */
+  compact?: boolean;
 }
 
 const loadedScripts = new Set<string>();
@@ -31,12 +34,36 @@ const loadedScripts = new Set<string>();
  *  remplace la définition. */
 const registeredTags = new Map<string, string>();
 
-export function DynamicPluginWidget({ contribution, context, className, style }: Props) {
+/** Le côté d'une case du composeur, et ce qu'un arrondi peut lui ajouter. */
+const CASE_PX = 34;
+
+/**
+ * Marque l'élément plus grand que sa case (`data-deborde`) : la feuille de
+ * style le coupe alors, au lieu de le laisser recouvrir le champ et Envoyer.
+ * On mesure la boîte de l'élément, pas ce qu'il dessine : un menu en position
+ * absolue ne l'agrandit pas et reste donc entier.
+ */
+function bornerDansSaCase(contenu: HTMLElement, element: HTMLElement): () => void {
+  const boite = contenu.parentElement;
+  const mesurer = () => {
+    const largeur = Math.max(CASE_PX, boite?.clientWidth ?? 0);
+    const trop = element.offsetHeight > CASE_PX || element.offsetWidth > largeur + 1;
+    contenu.toggleAttribute("data-deborde", trop);
+  };
+  mesurer();
+  const observateur = new ResizeObserver(mesurer);
+  observateur.observe(element);
+  return () => observateur.disconnect();
+}
+
+export function DynamicPluginWidget({ contribution, context, className, style, compact }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** Vrai une fois l'élément personnalisé réellement posé dans le conteneur. */
   const [mounted, setMounted] = useState(false);
   const customElementContainerRef = useRef<HTMLDivElement | null>(null);
+  /** Le contexte que l'élément a reçu en dernier. */
+  const contextePose = useRef<Props["context"]>(undefined);
 
   // ── Chargement dynamique du script / custom element si requis ──────────
   useEffect(() => {
@@ -129,7 +156,12 @@ export function DynamicPluginWidget({ contribution, context, className, style }:
         context?: unknown;
         pluginUpdated?: () => void;
       };
-      existing.context = context;
+      // Seulement s'il a changé : le panneau d'une extension se redessine quand
+      // on le lui pose, et cette fonction passe à chaque rendu.
+      if (contextePose.current !== context) {
+        contextePose.current = context;
+        existing.context = context;
+      }
       const renderedVersion = host.firstElementChild.getAttribute("data-locaryn-extension-version");
       if (renderedVersion !== contribution.extensionVersion) {
         host.firstElementChild.setAttribute(
@@ -150,6 +182,7 @@ export function DynamicPluginWidget({ contribution, context, className, style }:
     // `mon-panneau[data-locaryn-surface="desktop"] { … }`.
     el.setAttribute("data-locaryn-surface", SURFACE);
     (el as unknown as { context?: unknown }).context = context;
+    contextePose.current = context;
     host.appendChild(el);
     setMounted(true);
     setError(null);
@@ -161,7 +194,31 @@ export function DynamicPluginWidget({ contribution, context, className, style }:
     }
   });
 
+  useEffect(() => {
+    const contenu = customElementContainerRef.current;
+    const element = mounted && compact ? contenu?.firstElementChild : null;
+    if (!contenu || !(element instanceof HTMLElement)) return;
+    return bornerDansSaCase(contenu, element);
+  }, [mounted, compact]);
+
   // ── Rendu Custom Element ─────────────────────────────────────────────
+  if (contribution.type === "custom-element" && compact) {
+    return (
+      <div className={`locaryn-extension-case ${className ?? ""}`.trim()} style={style}>
+        <div ref={customElementContainerRef} className="locaryn-extension-case-contenu" />
+        {!mounted && (
+          <span
+            className="locaryn-extension-case-attente"
+            role={error ? "alert" : "status"}
+            title={error ? `Interface indisponible — ${error}` : `${contribution.extensionName}…`}
+          >
+            {error ? <Icon name="warning" size={15} /> : <LoSpinner size="sm" />}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   if (contribution.type === "custom-element") {
     return (
       <div className={className} style={{ display: "block", width: "100%", ...style }}>

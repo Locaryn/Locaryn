@@ -1,20 +1,15 @@
 import { coreMode } from "./core";
 
 /**
- * The in-app camera scanner.
+ * Le lecteur de codes de l'application.
  *
- * It exists because the camera-app route is not guaranteed. Android hands a
- * `locaryn://` link to us when the camera or the browser offers to open it, and
- * many do — but plenty of camera apps only surface `http(s)` links and stay
- * silent on a custom scheme. Telling someone "scan it with your camera" and
- * having nothing happen is worse than one extra tap, so this is the path that
- * always works.
+ * Android nous confie les liens `locaryn://` quand l'appareil photo propose de
+ * les ouvrir, mais beaucoup d'appareils photo ne montrent que les liens web et
+ * restent muets sur les autres. Ce chemin-ci marche toujours.
  */
-export function isScannerAvailable(): boolean {
-  // In a browser there is no camera plugin, but the flow after a scan still
-  // needs to be workable — that is where the layout is built.
-  return true;
-}
+
+/** Refermer une caméra déjà refermée échoue sans conséquence. */
+const cameraDejaFermee = (e: unknown) => console.warn("caméra déjà refermée :", e);
 
 /** Le renoncement en cours : appelé par `annulerScan` pour régler la promesse
  *  du scan immédiatement, sans attendre que le greffon rende la main. */
@@ -36,7 +31,7 @@ export async function annulerScan(): Promise<void> {
   renoncer = null;
   if (coreMode !== "tauri") return;
   const mod = await import("@tauri-apps/plugin-barcode-scanner");
-  await mod.cancel().catch(() => {});
+  await mod.cancel().catch(cameraDejaFermee);
 }
 
 /**
@@ -50,8 +45,8 @@ export async function annulerScan(): Promise<void> {
  */
 export async function scan(pendant?: (ouvert: boolean) => void): Promise<string | null> {
   if (coreMode !== "tauri") {
-    // Stands in for a code, so the screens after it can be developed in a
-    // browser. The verification it feeds is in Rust and is tested there.
+    // Un code factice : les écrans d'après se travaillent dans un navigateur.
+    // La vérification qu'il nourrit est en Rust, et testée là-bas.
     return "locaryn://travel?demo=1";
   }
   const mod = await import("@tauri-apps/plugin-barcode-scanner");
@@ -111,7 +106,7 @@ export async function scan(pendant?: (ouvert: boolean) => void): Promise<string 
     document.documentElement.classList.remove("lo-scanning");
     renoncer = null;
     pendant?.(false);
-    await mod.cancel().catch(() => {});
+    await mod.cancel().catch(cameraDejaFermee);
   }
 }
 

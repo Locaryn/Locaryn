@@ -391,25 +391,43 @@ impl StdioTransport {
                 ))
             })?;
         match reply {
-            Ok(_) => self.notify("notifications/initialized").await,
+            Ok(_) => self.notify("notifications/initialized", None).await,
             Err(McpError::JsonRpc { code: -32601, .. }) => Ok(()),
             Err(e) => Err(e),
         }
     }
 
     /// Une notification : un message sans `id`, qui n'attend aucune réponse.
-    async fn notify(&mut self, method: &str) -> Result<(), McpError> {
+    async fn notify(
+        &mut self,
+        method: &str,
+        params: Option<serde_json::Value>,
+    ) -> Result<(), McpError> {
         use tokio::io::AsyncWriteExt;
-        let mut line = serde_json::to_string(&serde_json::json!({
-            "jsonrpc": "2.0",
-            "method": method,
-        }))
-        .map_err(|e| McpError::Protocol(format!("serialize: {e}")))?;
+        let mut message = serde_json::json!({ "jsonrpc": "2.0", "method": method });
+        if let Some(params) = params {
+            message["params"] = params;
+        }
+        let mut line = serde_json::to_string(&message)
+            .map_err(|e| McpError::Protocol(format!("serialize: {e}")))?;
         line.push('\n');
         self.stdin
             .write_all(line.as_bytes())
             .await
             .map_err(|e| McpError::Transport(format!("write: {e}")))
+    }
+
+    /// Personne n'attend plus la réponse à la dernière requête.
+    async fn annuler_le_dernier(&mut self) -> Result<(), McpError> {
+        let requete = self
+            .next_id
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .saturating_sub(1);
+        self.notify(
+            "notifications/cancelled",
+            Some(serde_json::json!({ "requestId": requete })),
+        )
+        .await
     }
 
     /// Rendre le processus, et attendre qu'il soit vraiment parti.
@@ -1131,77 +1149,6 @@ where
 // Real MCP client implementations
 // ============================================================================
 
-/// Stdio-based MCP client.
-pub struct StdioClient {
-    transport: tokio::sync::Mutex<StdioTransport>,
-}
-
-impl StdioClient {
-    pub async fn new(
-        command: &str,
-        args: &[String],
-        env: &HashMap<String, String>,
-    ) -> Result<Self, McpError> {
-        let transport = StdioTransport::spawn(command, args, env).await?;
-        Ok(Self {
-            transport: tokio::sync::Mutex::new(transport),
-        })
-    }
-}
-
-#[async_trait::async_trait]
-impl McpClient for StdioClient {
-    async fn discover(&self) -> Result<ServerCapabilities, McpError> {
-        let mut t = self.transport.lock().await;
-
-        // First send `tools/list` to get available tools.
-        let result = t.call("tools/list", None).await?;
-
-        let tools: Vec<ToolDescriptor> = result
-            .get("tools")
-            .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().filter_map(tool_from_json).collect())
-            .unwrap_or_default();
-
-        Ok(ServerCapabilities {
-            tools,
-            resources: Vec::new(),
-            prompts: Vec::new(),
-        })
-    }
-
-    async fn invoke_tool(
-        &self,
-        name: &str,
-        args: &serde_json::Value,
-    ) -> Result<serde_json::Value, McpError> {
-        let mut t = self.transport.lock().await;
-        let params = serde_json::json!({
-            "name": name,
-            "arguments": args,
-        });
-        let result = t.call("tools/call", Some(params)).await?;
-
-        // Extract text content from the response `content` array.
-        let content = result
-            .get("content")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|c| c.get("text").and_then(|t| t.as_str()))
-                    .collect::<Vec<_>>()
-                    .join("")
-            })
-            .unwrap_or_default();
-
-        Ok(serde_json::json!(content))
-    }
-
-    async fn shutdown(&self) -> Result<(), McpError> {
-        self.transport.lock().await.shutdown().await
-    }
-}
-
 /// A no-op client used as a fallback when connection fails.
 pub struct StubClient;
 
@@ -1249,7 +1196,8 @@ pub fn build_client(entry: &McpServerEntry) -> Box<dyn McpClient> {
                 command,
                 args: entry.args.clone(),
                 env: entry.env.clone(),
-                spawned: tokio::sync::Mutex::new(None),
+                spawned: Arc::default(),
+                annonces: std::sync::Mutex::default(),
             })
         }
         Transport::Http => {
@@ -1272,37 +1220,79 @@ pub fn build_client(entry: &McpServerEntry) -> Box<dyn McpClient> {
 // Lazy initialization wrappers — build_client returns immediately without
 // blocking. The real client is created on first discover/invoke call.
 
+/// Temps laissé à un appel en cours avant d'arrêter son serveur.
+const ATTENTE_DU_SERVEUR: std::time::Duration = std::time::Duration::from_secs(2);
+
 struct LazyStdio {
     command: String,
     args: Vec<String>,
     env: HashMap<String, String>,
-    spawned: tokio::sync::Mutex<Option<StdioTransport>>,
+    spawned: Arc<tokio::sync::Mutex<Option<StdioTransport>>>,
+    /// Les derniers outils annoncés : pendant un appel (une commande de
+    /// plusieurs minutes), le serveur est pris, et les autres conversations
+    /// attendaient sa fin pour commencer à répondre.
+    annonces: std::sync::Mutex<Option<ServerCapabilities>>,
+}
+
+impl LazyStdio {
+    async fn transport<'a>(
+        &self,
+        place: &'a mut Option<StdioTransport>,
+    ) -> Result<&'a mut StdioTransport, McpError> {
+        match place {
+            Some(t) => Ok(t),
+            None => Ok(
+                place.insert(StdioTransport::spawn(&self.command, &self.args, &self.env).await?)
+            ),
+        }
+    }
+
+    fn deja_annonces(&self) -> Option<ServerCapabilities> {
+        self.annonces
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+/// Un appel en cours. Abandonné avant sa réponse (la personne arrête), le
+/// serveur en est prévenu : sinon il menait sa commande au bout, pour rien.
+struct AppelEnCours(Option<tokio::sync::OwnedMutexGuard<Option<StdioTransport>>>);
+
+impl Drop for AppelEnCours {
+    fn drop(&mut self) {
+        let (Some(mut place), Ok(tokio)) = (self.0.take(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        tokio.spawn(async move {
+            if let Some(t) = place.as_mut() {
+                if let Err(e) = t.annuler_le_dernier().await {
+                    tracing::warn!(error = %e, "annulation non transmise au serveur MCP");
+                }
+            }
+        });
+    }
 }
 
 #[async_trait::async_trait]
 impl McpClient for LazyStdio {
     async fn discover(&self) -> Result<ServerCapabilities, McpError> {
-        let mut guard = self.spawned.lock().await;
-        if guard.is_none() {
-            *guard = Some(StdioTransport::spawn(&self.command, &self.args, &self.env).await?);
-        }
-        guard
-            .as_mut()
-            .unwrap()
+        let mut place = match self.spawned.try_lock() {
+            Ok(place) => place,
+            Err(_) => match self.deja_annonces() {
+                Some(connus) => return Ok(connus),
+                None => self.spawned.lock().await,
+            },
+        };
+        let result = self
+            .transport(&mut place)
+            .await?
             .call("tools/list", None)
-            .await
-            .map(|result| {
-                let tools = result
-                    .get("tools")
-                    .and_then(|v| v.as_array())
-                    .map(|arr| arr.iter().filter_map(tool_from_json).collect())
-                    .unwrap_or_default();
-                ServerCapabilities {
-                    tools,
-                    resources: Vec::new(),
-                    prompts: Vec::new(),
-                }
-            })
+            .await?;
+        let caps = parse_tools_from_result(&result);
+        *self.annonces.lock().unwrap_or_else(|e| e.into_inner()) = Some(caps.clone());
+        Ok(caps)
     }
 
     async fn invoke_tool(
@@ -1310,34 +1300,30 @@ impl McpClient for LazyStdio {
         name: &str,
         args: &serde_json::Value,
     ) -> Result<serde_json::Value, McpError> {
-        let mut guard = self.spawned.lock().await;
-        if guard.is_none() {
-            *guard = Some(StdioTransport::spawn(&self.command, &self.args, &self.env).await?);
-        }
+        let mut place = self.spawned.clone().lock_owned().await;
+        self.transport(&mut place).await?;
         let params = serde_json::json!({
             "name": name,
             "arguments": args,
         });
-        let result = guard
-            .as_mut()
-            .unwrap()
-            .call("tools/call", Some(params))
-            .await?;
-        let content = result
-            .get("content")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|c| c.get("text").and_then(|t| t.as_str()))
-                    .collect::<Vec<_>>()
-                    .join("")
-            })
-            .unwrap_or_default();
-        Ok(serde_json::json!(content))
+        let mut appel = AppelEnCours(Some(place));
+        let result = match appel.0.as_mut().and_then(|p| p.as_mut()) {
+            Some(t) => t.call("tools/call", Some(params)).await,
+            None => Err(McpError::Transport("serveur non démarré".into())),
+        };
+        // La réponse est là : plus rien à annuler.
+        appel.0 = None;
+        Ok(extract_text_content(&result?))
     }
 
+    /// Arrêter le serveur et ce qu'il a lancé. Un appel qui n'en finit pas ne
+    /// retient pas l'arrêt : le serveur meurt alors avec son dernier usage.
     async fn shutdown(&self) -> Result<(), McpError> {
-        Ok(())
+        let prise = tokio::time::timeout(ATTENTE_DU_SERVEUR, self.spawned.lock()).await;
+        match prise.ok().and_then(|mut place| place.take()) {
+            Some(mut transport) => transport.shutdown().await,
+            None => Ok(()),
+        }
     }
 }
 
@@ -1600,6 +1586,72 @@ mod tests {
     /// Un serveur qui écrit beaucoup sur sa sortie d'erreur doit pouvoir
     /// continuer : sans lecture, il se bloquait sur un tube plein (#129).
     #[cfg(unix)]
+    /// Le serveur des deux essais plus bas : ce même programme de test, relancé
+    /// pour ce seul cas. Il ne répond à un appel qu'une fois le précédent
+    /// annulé, et dit alors lequel l'a été.
+    #[test]
+    #[ignore = "joue le serveur, lancé par les autres essais"]
+    fn serveur_factice() {
+        let mut annule = serde_json::Value::Null;
+        for ligne in std::io::stdin().lines().map_while(Result::ok) {
+            let m: serde_json::Value = serde_json::from_str(&ligne).expect("du JSON");
+            let reponse = match m["method"].as_str().unwrap_or_default() {
+                "notifications/cancelled" => {
+                    annule = m["params"]["requestId"].clone();
+                    continue;
+                }
+                "initialize" => serde_json::json!({}),
+                "tools/list" => serde_json::json!({ "tools": [{ "name": "lent" }] }),
+                "tools/call" if !annule.is_null() => {
+                    serde_json::json!({ "content": [{ "type": "text", "text": annule.to_string() }] })
+                }
+                _ => continue,
+            };
+            println!(
+                "\n{}",
+                serde_json::json!({ "jsonrpc": "2.0", "id": m["id"], "result": reponse })
+            );
+        }
+    }
+
+    fn client_factice() -> Arc<dyn McpClient> {
+        let args = [
+            "--exact",
+            "tests::serveur_factice",
+            "--ignored",
+            "--nocapture",
+        ];
+        Arc::new(LazyStdio {
+            command: std::env::current_exe().unwrap().display().to_string(),
+            args: args.map(str::to_string).to_vec(),
+            env: HashMap::new(),
+            spawned: Arc::default(),
+            annonces: std::sync::Mutex::default(),
+        })
+    }
+
+    #[tokio::test]
+    async fn un_serveur_occupe_annonce_encore_ses_outils_et_apprend_l_arret() {
+        let court = std::time::Duration::from_secs(1);
+        let client = client_factice();
+        assert_eq!(client.discover().await.unwrap().tools.len(), 1);
+        let rien = serde_json::json!({});
+        {
+            let appel = client.invoke_tool("lent", &rien);
+            tokio::pin!(appel);
+            assert!(tokio::time::timeout(court, &mut appel).await.is_err());
+            let connus = tokio::time::timeout(court, client.discover()).await;
+            assert_eq!(
+                connus.expect("sans attendre l'appel").unwrap().tools.len(),
+                1
+            );
+        }
+        // Abandonné : `initialize` 1, `tools/list` 2, l'appel 3.
+        let suite = client.invoke_tool("lent", &rien).await.unwrap();
+        assert_eq!(suite, serde_json::json!("3"));
+        client.shutdown().await.unwrap();
+    }
+
     #[tokio::test]
     async fn une_sortie_d_erreur_bavarde_ne_bloque_pas_le_serveur() {
         use tokio::io::AsyncReadExt;
@@ -1810,18 +1862,41 @@ pub mod progression {
         Some(p)
     }
 
+    /// Ce qu'une notification ajoute à la sortie affichée.
+    ///
+    /// Un serveur peut envoyer la sortie brute d'un programme : il l'annonce
+    /// par `_meta.output`, ou cela se voit à ses retours à la ligne. Sinon
+    /// c'est, comme le veut MCP, une phrase d'état : elle a sa ligne, réécrite
+    /// sur place quand un `total` en fait une barre.
+    fn sortie(params: &serde_json::Value) -> Option<String> {
+        let texte = params.get("message").and_then(|m| m.as_str()).unwrap_or("");
+        let brute = params.pointer("/_meta/output") == Some(&serde_json::Value::Bool(true))
+            || texte.contains(char::is_control)
+            || texte.trim() != texte;
+        if brute {
+            return Some(texte.to_string()).filter(|t| !t.is_empty());
+        }
+        let nombre = |cle: &str| params.get(cle).and_then(serde_json::Value::as_f64);
+        let avancement = nombre("progress")
+            .zip(nombre("total").filter(|t| *t > 0.0))
+            .map(|(fait, total)| format!("{:.0} %", (fait / total).clamp(0.0, 1.0) * 100.0));
+        match avancement {
+            Some(a) if texte.is_empty() => Some(format!("\r\u{1b}[K{a}")),
+            Some(a) => Some(format!("\r\u{1b}[K{texte} {a}")),
+            None if texte.is_empty() => None,
+            None => Some(format!("\r\u{1b}[K{texte}\n")),
+        }
+    }
+
     pub(crate) fn relayer(message: &serde_json::Value) {
         if message.get("method").and_then(|m| m.as_str()) != Some("notifications/progress") {
             return;
         }
-        let Some(texte) = message
-            .pointer("/params/message")
-            .and_then(|m| m.as_str())
-            .filter(|t| !t.is_empty())
-        else {
+        let Some(texte) = message.get("params").and_then(sortie) else {
             return;
         };
-        let _ = RECEPTEUR.try_with(|r| r(texte.to_string()));
+        // Hors d'un appel suivi, personne n'attend cet avancement.
+        let _ = RECEPTEUR.try_with(|r| r(texte));
     }
 
     #[cfg(test)]
@@ -1840,14 +1915,38 @@ pub mod progression {
                 relayer(&serde_json::json!({
                     "jsonrpc": "2.0",
                     "method": "notifications/progress",
-                    "params": { "progressToken": JETON, "progress": 1, "message": "Get:1 http://archive.ubuntu.com" }
+                    "params": { "progressToken": JETON, "progress": 1, "message": "Get:1 http://archive.ubuntu.com\n" }
                 }));
                 relayer(&serde_json::json!({ "jsonrpc": "2.0", "method": "notifications/tools/list_changed" }));
             })
             .await;
             assert_eq!(
                 *recu.lock().unwrap(),
-                vec!["Get:1 http://archive.ubuntu.com".to_string()]
+                vec!["Get:1 http://archive.ubuntu.com\n".to_string()]
+            );
+        }
+
+        #[test]
+        fn une_phrase_d_etat_a_sa_ligne_et_une_barre_se_reecrit() {
+            let dire = |p: serde_json::Value| sortie(&p);
+            assert_eq!(
+                dire(serde_json::json!({ "progress": 1, "message": "Lecture" })).as_deref(),
+                Some("\r\u{1b}[KLecture\n")
+            );
+            assert_eq!(
+                dire(serde_json::json!({ "progress": 1, "total": 4, "message": "Copie" }))
+                    .as_deref(),
+                Some("\r\u{1b}[KCopie 25 %")
+            );
+            assert_eq!(
+                dire(serde_json::json!({ "progress": 1, "total": 2 })).as_deref(),
+                Some("\r\u{1b}[K50 %")
+            );
+            assert_eq!(dire(serde_json::json!({ "progress": 1 })), None);
+            assert_eq!(
+                dire(serde_json::json!({ "progress": 1, "message": "ok", "_meta": { "output": true } }))
+                    .as_deref(),
+                Some("ok")
             );
         }
     }

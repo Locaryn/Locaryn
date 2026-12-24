@@ -41,15 +41,13 @@ export {
 // sur les trois clients.
 export { LoSwitch, type LoSwitchProps } from "./switch";
 
-// Les quatre formes de chargement du système visuel. Il n'y en a que quatre,
-// et on n'en invente pas d'autres.
+// Les formes d'attente du système visuel : fil fin, squelette, rotateur.
+// On n'en invente pas d'autres.
 export {
   LoProgress,
-  LoMorph,
   LoSkeleton,
   LoSpinner,
   type LoProgressProps,
-  type LoMorphProps,
   type LoSkeletonProps,
   type LoSpinnerProps,
 } from "./loading";
@@ -62,7 +60,13 @@ export {
   type PresentationStep,
 } from "./presentation";
 
-export { codeLanguage, highlightCode, languageFromPath, renderMarkdown } from "./markdown";
+export {
+  codeLanguage,
+  highlightCode,
+  languageFromPath,
+  renderMarkdown,
+  renderMarkdownBlocs,
+} from "./markdown";
 export { TRUST_LEVELS, trustInfo, type TrustLevel } from "./trust";
 
 // La fenêtre de contexte en anneau : la même mesure se lit pareil partout.
@@ -72,3 +76,76 @@ export {
   type ContextRingPart,
   type ContextRingProps,
 } from "./context-ring";
+
+// Une réponse qui s'écrit : dévoilée à rythme régulier, et posée bloc par bloc
+// au lieu d'être refaite en entier à chaque jeton.
+export { pasMinimal } from "./rythme-texte";
+export { patcherBlocs, useTexteFluide } from "./texte-fluide";
+export {
+  reasoningPeek,
+  reasoningSummary,
+  splitReasoning,
+  type SplitMessage,
+} from "./reasoning";
+
+// Un appel d'outil, lu en une ligne, et la sortie d'une commande rejouée.
+export {
+  INTERROMPU,
+  decrireOutil,
+  estOutilCommande,
+  estOutilWeb,
+  lireCommande,
+  lireResultat,
+  lisible,
+  sansAnsi,
+  type Commande,
+  type EtatCommande,
+  type EtatOutil,
+} from "./outils";
+export { jouerTerminal, suiteEnDirect } from "./terminal";
+
+// L'image qui s'agrandit depuis sa vignette, le compteur d'une attente, et les
+// messages passagers.
+export { agrandir, replier } from "./agrandir";
+export { useGesteRetenu } from "./geste-retenu";
+export { copierTexte } from "./copier";
+export { dureeEnClair, useChrono } from "./chrono";
+export {
+  EVENEMENT_MESSAGE,
+  afficherMessage,
+  echecJournalise,
+  echecVisible,
+  texteErreur,
+  type DetailMessage,
+  type GenreMessage,
+} from "./messages";
+export { Messages } from "./messages-pile";
+
+// Les lignes des réglages et des listes : un nom, une précision, une commande.
+export {
+  ChoixReglage,
+  EtatPoint,
+  GroupeReglages,
+  LigneBascule,
+  LigneLien,
+  LigneReglage,
+  Precision,
+  RepliReglages,
+  type OptionChoix,
+} from "./reglage";
+
+// Les fichiers joints : lus, enveloppés dans le message, retrouvés à la relecture.
+export { composerMessage, lirePiece, separerFichiers, type PieceJointe } from "./pieces";
+
+// Un nom de fichier de modèle, lu comme une personne le lirait.
+export { decrireModele, nomCourt, type NomDeModele } from "./modelName";
+
+// Le menu en bout de ligne et la recherche d'une liste.
+export { ChampRecherche } from "./champ-recherche";
+export { MenuActions, type ActionMenu } from "./menu-actions";
+export {
+  fermerTousLesMenus,
+  focusPremiereEntree,
+  navigationMenu,
+  useMenuUnique,
+} from "./menuUnique";

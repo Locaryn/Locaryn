@@ -44,27 +44,26 @@ function titre(tab: WorkspaceTab, tabs: WorkspaceTab[]): string {
   return memes.length > 1 ? `${base} ${memes.indexOf(tab) + 1}` : base;
 }
 
+function amenerEnVue(onglet: HTMLElement | null) {
+  onglet?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
 /** Le nouvel onglet : de quoi ouvrir chaque outil, avec ce qu'il fait. */
 function Launcher() {
   return (
     <div className="lw-launcher">
-      <p className="lw-launcher-title">Ouvrir dans l'espace de travail</p>
-      <div className="lw-launcher-grid">
-        {LAUNCHER_ORDER.map((kind: WorkspaceKind) => (
-          <button
-            key={kind}
-            type="button"
-            className="lw-launcher-card"
-            onClick={() => openTab(kind, KINDS[kind].multiple)}
-          >
-            <span className="lw-launcher-icon">
-              <Icon name={KINDS[kind].icon} size={18} />
-            </span>
-            <span className="lw-launcher-label">{KINDS[kind].label}</span>
-            <span className="lw-launcher-desc">{KINDS[kind].description}</span>
-          </button>
-        ))}
-      </div>
+      {LAUNCHER_ORDER.map((kind: WorkspaceKind) => (
+        <button
+          key={kind}
+          type="button"
+          className="lw-launcher-ligne"
+          onClick={() => openTab(kind, KINDS[kind].multiple)}
+        >
+          <Icon name={KINDS[kind].icon} size={18} />
+          <span className="lw-launcher-label">{KINDS[kind].label}</span>
+          <span className="lw-launcher-desc">{KINDS[kind].description}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -103,9 +102,9 @@ function OngletsConversation({ sessionId, projectPath, espace, affichee }: Ongle
       case "preview":
         return <RunPanel />;
       case "model":
-        return <ModelConfigPanel sessionId={sessionId} onClose={() => closeTab(tab.id)} />;
+        return <ModelConfigPanel sessionId={sessionId} />;
       case "tasks":
-        return <TasksTab />;
+        return <TasksTab sessionId={sessionId} />;
     }
   }
 
@@ -141,6 +140,8 @@ export function WorkspacePanel({ projectPath }: Props) {
           {tabs.map((tab) => (
             <div
               key={tab.id}
+              // L'onglet actif reste visible quand la rangée déborde.
+              ref={tab.id === active ? amenerEnVue : undefined}
               className={`lw-tab${tab.id === active ? " lw-tab-active" : ""}`}
               role="presentation"
             >
@@ -155,7 +156,6 @@ export function WorkspacePanel({ projectPath }: Props) {
                   if (e.button === 1) closeTab(tab.id);
                 }}
               >
-                <Icon name={KINDS[tab.kind].icon} size={14} />
                 <span className="lw-tab-label">{titre(tab, tabs)}</span>
               </button>
               <button
@@ -177,7 +177,7 @@ export function WorkspacePanel({ projectPath }: Props) {
           title="Nouvel onglet"
           onClick={() => activateTab(null)}
         >
-          <Icon name="plus" size={15} />
+          <Icon name="plus" size={16} />
         </button>
         <button
           type="button"
@@ -186,7 +186,7 @@ export function WorkspacePanel({ projectPath }: Props) {
           title="Fermer l'espace de travail"
           onClick={() => setWorkspaceOpen(false)}
         >
-          <Icon name="close" size={15} />
+          <Icon name="x" size={16} />
         </button>
       </div>
       <div className="lw-body">

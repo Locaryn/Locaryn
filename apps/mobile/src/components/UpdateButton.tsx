@@ -4,45 +4,37 @@ import { type UpdateStatus, api, coreMode } from "../lib/core";
 /**
  * Le raccourci vers la mise à jour, dans la barre du chat.
  *
- * Il ne s'affiche que lorsqu'une version plus récente existe vraiment : un
- * bouton toujours présent qui répond « vous êtes à jour » est du bruit.
- *
- * Il n'installe rien lui-même — il mène à l'écran des réglages, où l'on voit
- * d'où l'on part, où l'on va, et ce que la version apporte avant de décider.
+ * Il n'existe que si une version plus récente existe vraiment, et n'installe
+ * rien lui-même : il mène à l'écran où l'on voit ce que la version apporte.
  */
 export function UpdateButton({ onOpen }: { onOpen: () => void }) {
-  const [status, setStatus] = useState<UpdateStatus | null>(null);
+  const [etat, setEtat] = useState<UpdateStatus | null>(null);
 
   useEffect(() => {
-    // Hors téléphone (interface développée dans un navigateur), il n'y a rien
-    // à installer.
+    // Dans un navigateur, il n'y a rien à installer.
     if (coreMode !== "tauri") return;
-    let cancelled = false;
-    void api
+    let annule = false;
+    api
       .checkUpdate()
       .then((s) => {
-        if (!cancelled) setStatus(s);
+        if (!annule) setEtat(s);
       })
-      .catch(() => {
-        // Une vérification qui échoue ne doit pas s'imposer à l'écran : elle
-        // se retentera au prochain lancement.
-      });
+      // Elle se retentera au prochain lancement, sans s'imposer à l'écran.
+      .catch((e) => console.warn("mise à jour non vérifiée :", e));
     return () => {
-      cancelled = true;
+      annule = true;
     };
   }, []);
 
-  if (!status?.available || !status.download_url) return null;
-
+  if (!etat?.available || !etat.download_url) return null;
   return (
     <button
       type="button"
-      className="lo-bar-away"
-      style={{ cursor: "pointer" }}
-      title={`Version ${status.latest} disponible (vous avez ${status.current})`}
+      className="lm-lien"
       onClick={onOpen}
+      aria-label={`Version ${etat.latest}`}
     >
-      {`Mettre à jour (${status.latest})`}
+      Mettre à jour
     </button>
   );
 }

@@ -31,6 +31,7 @@ use tokio::sync::Mutex;
 pub mod engine_manager;
 pub mod extension_engine;
 pub mod llama_runtime;
+pub mod moteurs_lances;
 pub mod runtime_install;
 pub mod tache_windows;
 
@@ -1009,7 +1010,7 @@ impl Supervisor {
         Ok(())
     }
 
-    /// Arrêter tous les moteurs supervisés et tuer les llama-server orphelins.
+    /// Arrêter tous les moteurs supervisés et nos llama-server orphelins.
     ///
     /// Appelé à la fermeture de l'application pour libérer la VRAM avant
     /// que le processus ne disparaisse. Non bloquant sur les erreurs :
@@ -1366,8 +1367,9 @@ pub struct EngineSnapshot {
 /// moteur meure au démarrage (« couldn't bind HTTP server socket ») : le
 /// modèle ne chargeait jamais, la VRAM ne bougeait pas, et l'application
 /// attendait un chargement qui n'aurait pas lieu. Le port est donc le premier
-/// de 8080 à 8099 qui soit libre — ou déjà tenu par un llama-server, celui de
-/// l'application ou de son service —, à défaut un port donné par le système.
+/// de 8080 à 8099 qui soit libre — ou déjà tenu par le llama-server de
+/// l'application ou de son service, jamais par celui d'un autre logiciel —, à
+/// défaut un port donné par le système.
 /// `LOCARYN_LLAMA_PORT` l'impose toujours.
 pub fn llama_port() -> u16 {
     static PORT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
@@ -1393,7 +1395,7 @@ pub fn llama_port() -> u16 {
 /// Le premier port de `candidats` utilisable par llama-server.
 fn choisir_port_llama(candidats: std::ops::RangeInclusive<u16>) -> u16 {
     for p in candidats {
-        if port_libre(p) || llama_ecoute(p) {
+        if port_libre(p) || (llama_ecoute(p) && moteurs_lances::sur_le_port(p)) {
             return p;
         }
     }
@@ -1582,11 +1584,7 @@ pub fn which(name: &str) -> Option<PathBuf> {
 /// trouvait pas. Le nom de l'exécutable suit la plateforme — la version
 /// codée en dur pour Windows rendait la réponse fausse partout ailleurs.
 pub fn llama_server_path() -> Option<PathBuf> {
-    let exe_name = if cfg!(windows) {
-        "llama-server.exe"
-    } else {
-        "llama-server"
-    };
+    let exe_name = runtime_install::llama_server_name();
     let bin_root = locaryn_config::bin_dir();
     let managed = bin_root.join("llama").join(exe_name);
     if managed.exists() {
@@ -1816,31 +1814,15 @@ fn port_error_message(port: u16, e: &std::io::Error) -> String {
     }
 }
 
-/// Arrêter tout `llama-server` de la machine : celui d'une session
-/// précédente, orphelin, n'appartient à aucun superviseur vivant et garde
-/// pourtant le port et la VRAM.
+/// Arrêter les `llama-server` de Locaryn : celui d'une session précédente,
+/// orphelin, n'appartient à aucun superviseur vivant et garde pourtant le port
+/// et la VRAM. Ceux des autres logiciels ne sont pas touchés (voir
+/// [`moteurs_lances`]).
 pub async fn kill_stray_llama_servers() {
-    // La session Windows se ferme : `taskkill` ne démarrerait pas, et Windows
-    // afficherait une fenêtre d'erreur à sa place.
-    if locaryn_config::session_se_ferme() {
-        return;
-    }
-    #[cfg(windows)]
-    {
-        // CREATE_NO_WINDOW : sans ce drapeau, chaque redémarrage faisait
-        // clignoter une console taskkill par-dessus l'application.
-        let _ = tokio::process::Command::new("taskkill")
-            .args(["/F", "/IM", "llama-server.exe"])
-            .creation_flags(0x0800_0000)
-            .output()
-            .await;
-    }
-    #[cfg(unix)]
-    {
-        let _ = tokio::process::Command::new("pkill")
-            .args(["-9", "-f", "llama-server"])
-            .output()
-            .await;
+    match tokio::task::spawn_blocking(moteurs_lances::arreter).await {
+        Ok(0) => {}
+        Ok(n) => tracing::info!(n, "moteurs de Locaryn arrêtés"),
+        Err(e) => tracing::warn!(erreur = %e, "arrêt des moteurs interrompu"),
     }
 }
 
@@ -2797,6 +2779,11 @@ async fn spawn_llama_server(
     // Tué avec l'application, même par le gestionnaire des tâches : sans
     // cela, le modèle restait en mémoire vidéo sans plus rien pour l'arrêter.
     tache_windows::rattacher_tokio(&enfant);
+    if let Some(pid) = enfant.id() {
+        if let Err(e) = tokio::task::spawn_blocking(move || moteurs_lances::noter(pid)).await {
+            tracing::warn!(erreur = %e, "moteur lancé non noté");
+        }
+    }
     Ok(enfant)
 }
 

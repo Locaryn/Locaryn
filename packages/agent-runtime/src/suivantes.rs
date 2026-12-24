@@ -70,10 +70,7 @@ pub async fn proposer(
         .timeout(std::time::Duration::from_secs(45))
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client
-        .post(&url)
-        .json(&body)
-        .send()
+    let resp = crate::petite_tache::envoyer(client.post(&url), body)
         .await
         .map_err(|e| e.to_string())?;
     if !resp.status().is_success() {

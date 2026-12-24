@@ -41,7 +41,10 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 pub mod catalog;
+pub mod diagnostic;
 pub mod gateway;
+pub mod node;
+pub mod pannes;
 pub mod serveurs;
 pub mod sonde;
 
@@ -143,6 +146,8 @@ pub struct CloudProviderInfo {
     /// Un mot de passe de tableau de bord a-t-il été généré ? Jamais le mot
     /// de passe lui-même : il se demande à part, depuis l'écran de l'hôte.
     pub has_dashboard_password: bool,
+    /// Les fichiers de modèle de la machine que ce moteur sait accélérer.
+    pub accelerated_files: Vec<locaryn_extensions::manifest::AcceleratedFiles>,
 }
 
 /// Un fournisseur déclaré, avec l'extension qui le porte.
@@ -491,6 +496,7 @@ pub async fn list_infos(host: &Host<'_>) -> Vec<CloudProviderInfo> {
                     .as_ref()
                     .map(|_| gateway::gateway_dir(&p.id).display().to_string()),
                 has_dashboard_password: gateway::dashboard_password(host, &p).is_some(),
+                accelerated_files: p.manifest.accelerated_files.clone(),
                 label: p.label(),
                 extension_id: p.extension_id.to_string(),
                 extension_name: p.extension_name,

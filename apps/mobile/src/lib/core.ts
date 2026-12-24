@@ -1,5 +1,7 @@
+import type { EtatOutil } from "@locaryn/ui-core";
 import { Channel, invoke as tauriInvoke } from "@tauri-apps/api/core";
-import { signalerErreur } from "./reachability";
+import { demoCore } from "./demo";
+import { signalerErreur, signalerReponse } from "./reachability";
 
 export interface MobileStatus {
   server_name: string | null;
@@ -16,7 +18,6 @@ export interface DiscoveredServer {
   version?: string | null;
 }
 
-/** Une extension installée sur le serveur, vue du téléphone. */
 /** Une capacité reconnue par le serveur : id, label français, description. */
 export interface Capability {
   id: string;
@@ -59,6 +60,7 @@ export interface PhoneUserSummary {
   disabled: boolean;
 }
 
+/** Une extension installée sur le serveur, vue du téléphone. */
 export interface PhoneExtension {
   name: string;
   display_name: string;
@@ -165,14 +167,6 @@ export interface ExtensionUi {
   settings_sections?: SettingsSection[];
 }
 
-/**
- * Un bouton posé à côté du champ de saisie.
- *
- * `insert` écrit `value` dans le champ — un modèle de demande, une consigne
- * qui revient. `tool` appelle l'outil nommé par `value` avec ce que le champ
- * contient. Rien d'autre : faire tourner du code d'extension dans l'interface
- * reviendrait à lui donner l'écran entier.
- */
 /** Une figure du serveur, vue du téléphone. */
 export interface PhoneFigure {
   id: string;
@@ -209,6 +203,14 @@ export interface PhoneFigureSession {
   last_message_at: string | null;
 }
 
+/**
+ * Un bouton posé à côté du champ de saisie.
+ *
+ * `insert` écrit `value` dans le champ — un modèle de demande, une consigne
+ * qui revient. `tool` appelle l'outil nommé par `value` avec ce que le champ
+ * contient. Rien d'autre : faire tourner du code d'extension dans l'interface
+ * reviendrait à lui donner l'écran entier.
+ */
 export interface ComposerAction {
   id: string;
   label: string;
@@ -299,9 +301,43 @@ export interface Message {
   luEnCours?: boolean;
   /** Ses images viennent d'être créées ici : elles apparaissent animées. */
   forged?: boolean;
+  /** Le nom des fichiers joints : leur contenu part au modèle, pas à l'écran. */
+  fichiers?: string[];
+  /** Un appel d'outil : ce message n'a alors ni texte ni image. */
+  outil?: AppelOutil;
+  /** Un appel d'outil qui s'écrit encore. */
+  brouillon?: BrouillonOutil;
+  /** Ce que le moteur a mesuré pour cette réponse. */
+  mesure?: { jetons: number; parSeconde: number };
 }
 
-/** La permission d'une conversation, telle que le serveur la rend. */
+/** Un outil appelé par le modèle, et ce qu'il rend. */
+export interface AppelOutil {
+  callId: string;
+  tool: string;
+  args: unknown;
+  status: EtatOutil;
+  output: string;
+  /** La sortie reçue pendant l'exécution, séquences de terminal comprises. */
+  live: string;
+}
+
+export interface BrouillonOutil {
+  tool: string;
+  path: string | null;
+  chars: number;
+  tail: string;
+}
+
+/** Une question que le modèle pose, avec des réponses toutes prêtes. */
+export interface QuestionModele {
+  id: string;
+  question: string;
+  detail: string | null;
+  choix: { label: string; hint: string | null }[];
+  libre: boolean;
+}
+
 /** Le texte d'un document joint, tiré par le serveur. */
 export interface TexteDocument {
   texte: string;
@@ -309,6 +345,7 @@ export interface TexteDocument {
   tronque: boolean;
 }
 
+/** La permission d'une conversation, telle que le serveur la rend. */
 export interface SessionTrust {
   effective: string;
   override_value: string | null;
@@ -350,7 +387,17 @@ export type ChatStreamEvent =
   /** Le serveur charge le modèle en mémoire avant de répondre. */
   | { type: "loading" }
   | { type: "token"; text: string }
-  | { type: "tool_call"; call_id: string; tool: string }
+  | { type: "tool_call"; call_id: string; tool: string; args?: unknown }
+  | {
+      type: "tool_draft";
+      index: number;
+      tool: string;
+      path: string | null;
+      chars: number;
+      tail: string;
+    }
+  /** Les nouveaux caractères d'un outil encore en cours. */
+  | { type: "tool_output"; call_id: string; text: string }
   | { type: "tool_result"; call_id: string; ok: boolean; output: string }
   | {
       type: "media_pending";
@@ -365,8 +412,9 @@ export type ChatStreamEvent =
   | { type: "mail_read"; ids: string[] }
   | ({ type: "tool_approval" } & ToolApprovalRequest)
   | { type: "log"; level: string; msg: string; source: string }
-  | { type: "message_end" }
-  | { type: string; [cle: string]: unknown };
+  | { type: "context_compaction"; phase: "started" | "done" | "failed"; detail?: string | null }
+  | { type: "timings"; generated_tokens: number; generation_tokens_per_sec: number }
+  | { type: "message_end" };
 
 /** Un tour de conversation : les mots, et ce que les outils ont fabriqué. */
 export interface ChatReply {
@@ -452,9 +500,6 @@ export interface MediaResult {
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
-/** Pour rythmer les simulations du mode démo — jamais utilisé hors de lui. */
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /**
  * Un seul endroit par lequel passe chaque commande, donc un seul endroit où
  * reconnaître un serveur devenu injoignable — plutôt que de le refaire dans
@@ -462,7 +507,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 async function invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   try {
-    return await tauriInvoke<T>(cmd, args);
+    const rendu = await tauriInvoke<T>(cmd, args);
+    signalerReponse(cmd);
+    return rendu;
   } catch (e) {
     signalerErreur(String(e));
     throw e;
@@ -516,9 +563,9 @@ const core = {
   /** Lien `locaryn://connect?v=…` (QR lu par Google Lens ou le scanner) rendu
    *  en JSON `Provisioning` ; `null` si ce n'est pas ce format. */
   readConnectLink: (uri: string) => invoke<string | null>("read_connect_link", { uri }),
-  /** Circuit B step 2: submit the 6-digit code shown under the QR on the host. */
   /** « J'ai scanné, je suis là » : fait apparaître le code sur l'hôte. */
   announcePairing: (deviceLabel?: string) => invoke<boolean>("announce_pairing", { deviceLabel }),
+  /** Circuit B step 2: submit the 6-digit code shown under the QR on the host. */
   confirmPairing: (pairingCode: string, deviceLabel?: string) =>
     invoke<PairingResult>("confirm_pairing", { pairingCode, deviceLabel }),
   /** Le QR de connexion d'un compte : son code ouvre la session sans mot de passe. */
@@ -581,9 +628,9 @@ const core = {
   listProjects: () => invoke<PhoneProject[]>("list_projects"),
   listProjectConversations: (projectId: string) =>
     invoke<Conversation[]>("list_project_conversations", { projectId }),
-  /** Ranger une conversation aux archives, ou l'en ressortir. */
   /** Effacer une conversation du serveur (et ses messages). */
   deleteConversation: (id: string) => invoke<void>("delete_session", { id }),
+  /** Ranger une conversation aux archives, ou l'en ressortir. */
   archiveConversation: (id: string, archived: boolean) =>
     invoke<void>("archive_session", { id, archived }),
   /** Déplacer une conversation dans un projet. */
@@ -697,342 +744,9 @@ const core = {
   approveToolCall: (decision: ToolApprovalDecision) =>
     invoke<void>("approve_tool_call", { decision }),
 };
+export type Coeur = typeof core;
 
 /** "tauri" on a phone, "demo" in a browser during development. */
 export const coreMode: "tauri" | "demo" = isTauri ? "tauri" : "demo";
 
-/**
- * Browser stand-in, so the layout can be worked on without a device.
- *
- * Deliberately not a second implementation of anything that matters: the
- * pairing decision lives in Rust and is tested there.
- */
-/** Le Stop du mode démo coupe la réponse simulée comme le vrai serveur. */
-const demoArret = { current: false };
-
-const demoCore: typeof core = {
-  status: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: true,
-    servers: 1,
-  }),
-  // Sans serveur enregistré, le navigateur montre le Studio : c'est
-  // l'interface qu'on met au point, pas une machine réelle.
-  serverCapabilities: async () => ["image-gen"],
-  // Il n'y a pas de vrai APK à remplacer dans un navigateur, mais une mise à
-  // jour disponible et simulée : sans elle, tout l'écran — bouton, barre de
-  // progression, tailles — resterait du code mort, invérifiable autrement
-  // qu'avec un téléphone et une release plus récente déjà publiée.
-  checkUpdate: async () => ({
-    current: "0.0.0-dev",
-    latest: "0.0.0-dev+1",
-    available: true,
-    download_url: "https://example.invalid/demo.apk",
-    notes: "Aperçu de démonstration : rien n'est réellement téléchargé ni installé.",
-    size: 42 * 1024 * 1024,
-    downloaded: false,
-    error: null,
-  }),
-  installUpdate: async (_url, _size, onProgress) => {
-    const total = 42 * 1024 * 1024;
-    for (const pct of [8, 27, 51, 74, 92, 100]) {
-      await sleep(180);
-      onProgress({ downloaded: Math.round((pct / 100) * total), total, percentage: pct });
-    }
-    return "/tmp/demo.apk";
-  },
-  resumeInstall: async () => {},
-  registerServer: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: false,
-    servers: 1,
-  }),
-  reconnectActiveServer: async (_address: string): Promise<MobileStatus> => ({
-    server_name: "démo",
-    travelling: false,
-    signed_in: true,
-    servers: 1,
-  }),
-  registerAddress: async (address: string) => ({
-    server_name: address,
-    travelling: false,
-    signed_in: false,
-    servers: 1,
-  }),
-  discoverServers: async () => [
-    {
-      name: "Atelier Vasseur (Démo)",
-      url: "http://192.168.1.50:7474",
-      ip: "192.168.1.50",
-      port: 7474,
-      version: "0.3.11",
-    },
-  ],
-  signIn: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: true,
-    servers: 1,
-  }),
-  signOut: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    signed_in: false,
-    servers: 1,
-  }),
-  announcePairing: async () => true,
-  confirmPairing: async () => ({
-    server_name: "",
-    travelling: false,
-    message: "Appairé (simulation).",
-  }),
-  redeemLoginCode: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: false,
-    message: "Connecté (simulation).",
-  }),
-  readConnectLink: async () => null,
-  applyPairingLink: async () => ({
-    server_name: "Atelier Vasseur",
-    travelling: true,
-    message: "Connecté à Atelier Vasseur depuis l'extérieur.",
-  }),
-  send: async (t) => ({
-    text: `Réponse de démonstration à « ${t} ».`,
-    images: [],
-    conversation_id: "demo",
-  }),
-  sendStream: async (t, _id, _eph, onEvent) => {
-    demoArret.current = false;
-    onEvent({ type: "session", id: "demo" });
-    onEvent({ type: "loading" });
-    await sleep(1200);
-    if (/image|icône|icone|logo/i.test(t)) {
-      onEvent({ type: "tool_call", call_id: "img1", tool: "generate_image" });
-      onEvent({
-        type: "media_pending",
-        call_id: "img1",
-        kind: "image",
-        count: 2,
-        width: 512,
-        height: 640,
-      });
-      onEvent({
-        type: "task_update",
-        task_id: "img1",
-        status: "Libération de la mémoire vidéo : le modèle de conversation se met de côté…",
-      });
-      await sleep(1500);
-      onEvent({ type: "task_update", task_id: "img1", status: "Génération en cours — 2 images…" });
-      for (const teinte of ["#5fa37e", "#d9b37e"]) {
-        await sleep(1800);
-        if (demoArret.current) break;
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="640"><rect width="512" height="640" fill="${teinte}"/><circle cx="256" cy="260" r="70" fill="#f2f1ed" opacity="0.8"/></svg>`;
-        onEvent({
-          type: "image_ready",
-          artifact_id: teinte,
-          media: { name: `${teinte}.svg`, mime: "image/svg+xml", data_base64: btoa(svg) },
-        });
-      }
-      onEvent({ type: "tool_result", call_id: "img1", ok: true, output: "" });
-    }
-    for (const mot of `Réponse de démonstration à « ${t} ».`.split(/(?<=\s)/)) {
-      if (demoArret.current) break;
-      await sleep(60);
-      onEvent({ type: "token", text: mot });
-    }
-    onEvent({ type: "message_end" });
-    return "demo";
-  },
-  contextStatus: async () => ({
-    used: 5400,
-    window: 8192,
-    messages: 14,
-    compressible: true,
-    parts: [
-      { key: "messages", tokens: 1700 },
-      { key: "system", tokens: 640 },
-      { key: "tools", tokens: 1850 },
-      { key: "mcp_tools", tokens: 1210 },
-    ],
-    deferred_tokens: 9400,
-    deferred_count: 41,
-  }),
-  sessionTrust: async () => ({
-    effective: "untrusted",
-    override_value: null,
-    project: "untrusted",
-  }),
-  setSessionTrust: async (_id, trust) => ({
-    effective: trust ?? "untrusted",
-    override_value: trust,
-    project: "untrusted",
-  }),
-  compressContext: async () => {
-    await sleep(1200);
-    return 8;
-  },
-  suggestFollowups: async () => ["Montre un exemple", "Résume en trois points"],
-  rewindLastMessage: async () => {},
-  extractDocument: async (nom) => {
-    await sleep(600);
-    return { texte: `Texte de démonstration tiré de « ${nom} ».`, tronque: false };
-  },
-  cancelMessage: async () => {
-    demoArret.current = true;
-  },
-  depositMessage: async () => {},
-  withdrawMessage: async () => true,
-  listConversations: async () => [
-    { id: "demo", title: "Conversation de démonstration", last_message_at: null },
-    { id: "demo-2", title: "Préparer la terrasse", last_message_at: null },
-  ],
-  listProjects: async () => [{ id: "p1", name: "Atelier" }],
-  listProjectConversations: async () => [],
-  archiveConversation: async () => {},
-  deleteConversation: async () => {},
-  moveConversation: async () => {},
-  createProject: async (name) => ({
-    id: `p-${Date.now()}`,
-    name,
-  }),
-  archivedConversations: async () => [
-    { id: "demo-old", title: "Ancienne discussion", archived_at: null, project: "Atelier" },
-    { id: "demo-old-2", title: "Recherche de matériaux", archived_at: null, project: "Jardin" },
-  ],
-  loadConversation: async () => [],
-  listMediaModels: async () => [
-    { name: "sd_xl_turbo_1.0.q8_0.gguf", ready: true, missing: [] },
-    {
-      name: "flux1-schnell-Q4_0.gguf",
-      ready: false,
-      missing: ["un encodeur CLIP-L", "un encodeur T5-XXL"],
-    },
-  ],
-  saveImage: async (img) => `/sdcard/Pictures/${img.name}`,
-  listFigures: async () => [],
-  saveFigure: async (f: FigureDraft) => ({
-    id: "demo",
-    name: f.name,
-    description: f.description,
-    instructions: f.instructions,
-    model: f.model,
-    opening: f.opening,
-    uses_memory: f.usesMemory,
-    tools: f.tools
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean),
-  }),
-  deleteFigure: async () => {},
-  startFigureChat: async (figureId: string) => `demo-${figureId}`,
-  figureSessions: async () => [],
-  listExtensions: async () => [
-    {
-      name: "morph-exemple",
-      display_name: "Extension d'exemple",
-      version: "2.0.0",
-      description: "Une extension fictive qui apporte un studio d'images.",
-      enabled: true,
-      capabilities: ["image-gen", "image-editor"],
-    },
-  ],
-  listCapabilities: async () => [],
-  extensionCatalog: async (): Promise<CatalogueExtensions> => ({
-    entries: [
-      {
-        id: "demo:exemple",
-        name: "exemple",
-        display_name: "Extension d'exemple",
-        description: "Une extension fictive, pour l'aperçu.",
-        ecosystem: "locaryn",
-        install_source: "Exemple/extension",
-        installed: false,
-      },
-    ],
-    fetched_at: null,
-    stale: true,
-  }),
-  installExtension: async (source) => ({
-    name: source.split("/").pop() ?? source,
-    display_name: source,
-    version: "0.1.0",
-    description: null,
-    enabled: true,
-    capabilities: [],
-  }),
-  setExtensionEnabled: async () => {},
-  activateExtension: async () => {},
-  removeExtension: async () => {},
-  marketplace: async (): Promise<CatalogueMarketplace> => ({
-    categories: [
-      { id: "chat", label: "Conversation", icon: "chat", matches: ["chat"] },
-      { id: "code", label: "Code", icon: "code", matches: ["code"] },
-    ],
-    families: [
-      {
-        id: "demo-chat",
-        name: "Modèle de démonstration",
-        brand: "Exemple",
-        description: "Un modèle de conversation fictif, pour l'aperçu.",
-        marketplaceCapabilities: ["chat"],
-        variants: [{ size: "4B", tag: "demo:4b", storageGb: 2.6 }],
-      },
-    ],
-  }),
-  pullModel: async (_url, onProgress) => {
-    const total = 250 * 1024 * 1024;
-    for (const pct of [3, 12, 27, 46, 68, 87, 100]) {
-      await sleep(160);
-      onProgress({
-        downloaded: Math.round((pct / 100) * total),
-        total,
-        percentage: pct,
-        message: null,
-      });
-    }
-    return { name: _url.split("/").pop() ?? _url, size: total };
-  },
-  removeModel: async () => {},
-  runComposerTool: async (_tool: string, text: string) => text,
-  readExtensionAsset: async () => "",
-  invokeExtensionTool: async () => "{}",
-  extensionConfig: async () => ({}) as Record<string, string>,
-  setExtensionConfig: async () => {},
-  listModels: async () => ["qwen2.5:3b"],
-  listMemory: async () => [
-    {
-      id: "1",
-      group: "vous",
-      title: "Préférences",
-      summary: "Préfère les réponses courtes.",
-      details: ["Préfère les réponses courtes."],
-    },
-  ],
-  remember: async () => {},
-  removeMemoryDetail: async () => {},
-  forget: async () => {},
-  generateAudio: async () => ({
-    name: "demo.wav",
-    mime: "audio/wav",
-    data_base64: "",
-  }),
-  currentUser: async () => ({
-    id: "usr-demo",
-    username: "Marie",
-    role: "admin",
-    server_url: "https://192.168.1.188:7474",
-  }),
-  changePassword: async () => {},
-  listServerUsers: async () => [
-    { id: "usr-1", username: "Marie", role: "admin", disabled: false },
-    { id: "usr-2", username: "Lucas", role: "member", disabled: false },
-  ],
-  createServerUser: async () => {},
-  deleteServerUser: async () => {},
-  approveToolCall: async () => {},
-};
-
-export const api = isTauri ? core : demoCore;
+export const api: Coeur = isTauri ? core : demoCore;

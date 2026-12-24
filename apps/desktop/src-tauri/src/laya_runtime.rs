@@ -88,7 +88,7 @@ pub fn est_installe() -> bool {
     marqueur().exists() && python_de(&dossier_env()).exists()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn laya_etat() -> EtatLaya {
     let m: Option<serde_json::Value> = std::fs::read_to_string(marqueur())
         .ok()

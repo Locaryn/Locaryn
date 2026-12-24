@@ -181,6 +181,17 @@ de l'application restent le socle, vos contributions s'ajoutent à côté. Le
 détail du format et son état de mise en œuvre exact sont dans
 [`extensions-interop.md`](extensions-interop.md#52-contributions-dinterface).
 
+### Dans le composeur : une case, rien ne bouge
+
+Les slots `composer.before_send` (à côté d'Envoyer) et `composer.status` (sous
+le champ) sont bornés par l'application : à côté d'Envoyer, chaque élément a une
+case carrée de **32 px**. Un élément plus grand que sa case y est coupé : il ne
+pousse ni ne recouvre jamais le champ de saisie et le bouton d'envoi. Un menu
+en `position: absolute` dans votre élément n'agrandit pas sa boîte et s'ouvre en
+entier. Gardez donc un bouton de taille fixe dans tous ses états, et montrez le détail (durée, onde, annulation) dans une
+ligne posée au-dessus du champ, avec la classe `locaryn-composer-etat` : elle
+est hors de la mise en page.
+
 ### Une forme par surface
 
 `ui_contributions.slots` est la forme générale : chaque entrée nomme un slot,
@@ -329,6 +340,10 @@ await app.chat.appendAssistantMessage("![](…)"); // écrit dans la conversatio
 // Un chemin de l'hôte, en URL affichable dans une balise img.
 const url = app.files.assetUrl("/chemin/vers/image.png");
 
+// Faire choisir un fichier par la fenêtre du système : son chemin, ou `null`.
+// Bureau seulement : tester `typeof app.files.pick === "function"`.
+const chemin = await app.files.pick({ label: "Images", extensions: ["png", "jpg"] });
+
 // Un message court, dans le style de l'application.
 app.ui.showToast("Terminé", "success");
 
@@ -338,6 +353,9 @@ app.ui.dispatchAction("navigate", { view: "models" });
 // Événements entre vos propres composants.
 const off = app.events.on("mon-evenement", (data) => { /* … */ });
 app.events.emit("mon-evenement", { valeur: 1 });
+// Émis par l'application à la fin de chaque réponse du modèle :
+//   chat.reply     { sessionId, text }  la réponse, complète
+//   chat.no_reply  { sessionId }        rien à lire (moteur en panne, arrêt)
 
 // Le serveur Locaryn auquel ce poste est connecté.
 const conn = await app.server.connection(); // { mode: "client" | "server" | "local", server_url, username }

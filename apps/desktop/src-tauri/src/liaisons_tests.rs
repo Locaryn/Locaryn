@@ -204,3 +204,43 @@ fn chaque_invoke_de_core_ts_envoie_les_arguments_attendus() {
         "arguments d'invoke incorrects : {fautes:#?}"
     );
 }
+
+/// Une commande synchrone s'exécute sur le fil principal, celui qui dessine la
+/// fenêtre : un disque lent, une sonde ou le trousseau suffisent à afficher
+/// « ne répond pas ». La sonde du matériel l'a fait dès le démarrage. Seules
+/// les commandes qui ne font que du calcul ou de la lecture en mémoire gardent
+/// `#[tauri::command]` tel quel ; les autres sont `async fn` ou
+/// `#[tauri::command(async)]`.
+#[test]
+fn aucune_commande_ne_travaille_sur_le_fil_principal() {
+    const EN_MEMOIRE: &[&str] = &[
+        "goal_consigne",
+        "goal_relance",
+        "get_profile_preset",
+        "memory_sort_status",
+        "reponses_locales_en_cours",
+        "chat_mail_deposit",
+        "chat_mail_withdraw",
+        "journaux_dossier",
+    ];
+    let motif = Regex::new(
+        r"#\[tauri::command\]\s*(?:(?:#\[[^\]]*\]|//[^\n]*)\s*)*(?:pub(?:\([^)]*\))?\s+)?fn\s+(\w+)",
+    )
+    .unwrap();
+    let mut fautes = Vec::new();
+    for entree in std::fs::read_dir(racine().join("src")).expect("dossier src") {
+        let chemin = entree.expect("entrée du dossier src").path();
+        if chemin.extension().and_then(|e| e.to_str()) != Some("rs") {
+            continue;
+        }
+        for m in motif.captures_iter(&lire(&chemin)) {
+            if !EN_MEMOIRE.contains(&&m[1]) {
+                fautes.push(format!("{} : {}", chemin.display(), &m[1]));
+            }
+        }
+    }
+    assert!(
+        fautes.is_empty(),
+        "commandes synchrones à passer en `#[tauri::command(async)]` : {fautes:#?}"
+    );
+}

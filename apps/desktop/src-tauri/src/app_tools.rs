@@ -189,6 +189,7 @@ pub(crate) fn specs_app() -> Vec<ToolSpec> {
                     "tache": { "type": "string", "description": "Ce que le sous-agent doit faire, complet : il ne voit pas la conversation." },
                     "modele": { "type": "string", "description": "`local` (défaut) ou `<catalogue>:<modèle>` rendu par lister_modeles." },
                     "nom": { "type": "string", "description": "Un nom court pour le reconnaître." },
+                    "etape": { "type": "string", "description": "L'étape du travail, d'un mot (Explorer, Écrire, Vérifier) : le même pour tous les sous-agents d'une étape." },
                     "minutes": { "type": "integer", "description": "Temps accordé en minutes (défaut 20, 120 au plus). À l'échéance, il rend ce qu'il a." }
                 }
             }),
@@ -261,6 +262,11 @@ impl HostTools for AppTools {
                             .unwrap_or("")
                             .to_string(),
                         args.get("minutes").and_then(Value::as_u64),
+                        args.get("etape")
+                            .and_then(Value::as_str)
+                            .map(str::trim)
+                            .filter(|e| !e.is_empty())
+                            .map(str::to_string),
                     )
                     .await,
                 ),

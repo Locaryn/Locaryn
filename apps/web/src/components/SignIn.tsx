@@ -1,83 +1,73 @@
-import { useState } from "react";
-import { type WebStatus, api } from "../lib/core";
+import { texteErreur } from "@locaryn/ui-core";
+import { type FormEvent, useState } from "react";
+import { api } from "../lib/api";
 
-type Props = {
-  status: WebStatus;
-  onSignedIn: (s: WebStatus) => void;
-};
+interface Props {
+  /** Le nom de l'ordinateur d'en face. */
+  machine?: string;
+  onEntre: () => void;
+}
 
-/**
- * Signing in on the web. Two fields; the server is the one that served this
- * page, so there is nothing here about addresses.
- */
-export function SignIn({ status, onSignedIn }: Props) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+/** Deux champs : l'adresse est celle de cette page, il n'y a rien d'autre à dire. */
+export function SignIn({ machine, onEntre }: Props) {
+  const [identifiant, setIdentifiant] = useState("");
+  const [motDePasse, setMotDePasse] = useState("");
+  const [occupe, setOccupe] = useState(false);
+  const [erreur, setErreur] = useState<string | null>(null);
 
-  async function submit() {
-    if (!username.trim() || !password) {
-      setError("Renseignez votre identifiant et votre mot de passe.");
+  async function entrer(e: FormEvent) {
+    e.preventDefault();
+    if (!identifiant.trim() || !motDePasse) {
+      setErreur("Renseignez votre identifiant et votre mot de passe.");
       return;
     }
-    setBusy(true);
-    setError(null);
+    setOccupe(true);
+    setErreur(null);
     try {
-      const next = await api.signIn(username.trim(), password);
-      setPassword("");
-      onSignedIn(next);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
+      await api.signIn(identifiant.trim(), motDePasse);
+      onEntre();
+    } catch (cause) {
+      setErreur(texteErreur(cause));
+      setOccupe(false);
     }
   }
-
   return (
-    <div className="lo-screen">
-      <div className="lo-center">
-        <h1 className="lo-title">{status.server_name ?? "Locaryn"}</h1>
-        <p className="lo-sub">Connexion sur le réseau local.</p>
-
-        <div>
-          <label className="lo-label" htmlFor="u">
-            Identifiant
-          </label>
+    <main className="web-connexion">
+      <form onSubmit={(e) => void entrer(e)} noValidate>
+        <h1>Connexion à {machine ?? "Locaryn"}</h1>
+        <p>Avec le compte créé sur cet ordinateur.</p>
+        <label>
+          Identifiant
           <input
-            id="u"
-            className="lo-input"
+            className="locaryn-input"
+            name="username"
             autoCapitalize="none"
             autoCorrect="off"
             autoComplete="username"
-            value={username}
-            disabled={busy}
-            onChange={(e) => setUsername(e.target.value)}
+            value={identifiant}
+            onChange={(e) => setIdentifiant(e.target.value)}
           />
-        </div>
-
-        <div>
-          <label className="lo-label" htmlFor="p">
-            Mot de passe
-          </label>
+        </label>
+        <label>
+          Mot de passe
           <input
-            id="p"
-            className="lo-input"
+            className="locaryn-input"
+            name="password"
             type="password"
             autoComplete="current-password"
-            value={password}
-            disabled={busy}
-            onChange={(e) => setPassword(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && void submit()}
+            value={motDePasse}
+            onChange={(e) => setMotDePasse(e.target.value)}
           />
-        </div>
-
-        <button type="button" className="lo-btn" disabled={busy} onClick={submit}>
-          {busy ? "Connexion…" : "Se connecter"}
+        </label>
+        {erreur && (
+          <p className="lo-erreur" role="alert">
+            {erreur}
+          </p>
+        )}
+        <button type="submit" className="locaryn-btn-primary" disabled={occupe}>
+          {occupe ? "Connexion" : "Se connecter"}
         </button>
-
-        {error && <p className="lo-error">{error}</p>}
-      </div>
-    </div>
+      </form>
+    </main>
   );
 }

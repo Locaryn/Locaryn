@@ -101,57 +101,44 @@ function Formulaire({ onFermer }: { onFermer: () => void }) {
 }
 
 /**
- * « J'ai un problème », dans la barre du bas à gauche de la cloche : tout ne
- * se voit pas comme une erreur. La personne décrit, tout part avec.
+ * « J'ai un problème », ouvert depuis le menu de la barre du haut : tout ne se
+ * voit pas comme une erreur. La personne décrit, tout part avec.
  */
-export function SignalerProbleme() {
+export function SignalerProbleme({ ouvert, onFermer }: { ouvert: boolean; onFermer: () => void }) {
   const { t } = useI18n();
-  const [ouvert, setOuvert] = useState(false);
   const panneau = useRef<HTMLDialogElement | null>(null);
-  const bouton = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!ouvert) return;
     panneau.current?.querySelector("textarea")?.focus();
     const clic = (e: MouseEvent) => {
-      const cible = e.target as Node;
-      if (panneau.current?.contains(cible) || bouton.current?.contains(cible)) return;
-      setOuvert(false);
+      if (!panneau.current?.contains(e.target as Node)) onFermer();
     };
-    const touche = (e: KeyboardEvent) => e.key === "Escape" && setOuvert(false);
+    const touche = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      onFermer();
+    };
     document.addEventListener("mousedown", clic);
     document.addEventListener("keydown", touche);
     return () => {
       document.removeEventListener("mousedown", clic);
       document.removeEventListener("keydown", touche);
     };
-  }, [ouvert]);
+  }, [ouvert, onFermer]);
 
+  if (!ouvert) return null;
   return (
-    <>
-      <button
-        ref={bouton}
-        type="button"
-        className="locaryn-probleme-declencheur"
-        aria-expanded={ouvert}
-        onClick={() => setOuvert((v) => !v)}
-      >
-        <Icon name="question" size={14} />
-        <span>{t("J'ai un problème")}</span>
-      </button>
-      {ouvert && (
-        <dialog
-          open
-          ref={panneau}
-          className="locaryn-notif-panel locaryn-probleme-panel"
-          aria-label={t("Signaler un problème")}
-        >
-          <div className="locaryn-notif-head">
-            <strong>{t("Signaler un problème")}</strong>
-          </div>
-          <Formulaire onFermer={() => setOuvert(false)} />
-        </dialog>
-      )}
-    </>
+    <dialog
+      open
+      ref={panneau}
+      className="locaryn-notif-panel locaryn-probleme-panel"
+      aria-label={t("Signaler un problème")}
+    >
+      <div className="locaryn-notif-head">
+        <strong>{t("Signaler un problème")}</strong>
+      </div>
+      <Formulaire onFermer={onFermer} />
+    </dialog>
   );
 }

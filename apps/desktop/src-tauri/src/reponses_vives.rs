@@ -98,10 +98,22 @@ fn ajouter_a_l_historique(historique: &mut Vec<StreamEvent>, ev: &StreamEvent) {
                 return;
             }
         }
+        StreamEvent::ToolOutput { call_id, text } => {
+            if let Some(StreamEvent::ToolOutput { text: t, .. }) = historique
+                .last_mut()
+                .filter(|e| matches!(e, StreamEvent::ToolOutput { call_id: c, .. } if c == call_id))
+            {
+                locaryn_agent_runtime::commande::recoller(t, text);
+                return;
+            }
+        }
         StreamEvent::ToolDraft { index, .. } => historique
             .retain(|e| !matches!(e, StreamEvent::ToolDraft { index: i, .. } if i == index)),
-        StreamEvent::ToolResult { call_id, .. } => historique
-            .retain(|e| !matches!(e, StreamEvent::ToolApproval { call_id: c, .. } if c == call_id)),
+        // Le résultat remplace la sortie en direct et la demande d'accord.
+        StreamEvent::ToolResult { call_id, .. } => historique.retain(|e| {
+            !matches!(e, StreamEvent::ToolApproval { call_id: c, .. }
+                | StreamEvent::ToolOutput { call_id: c, .. } if c == call_id)
+        }),
         _ => {}
     }
     historique.push(ev.clone());
@@ -230,6 +242,25 @@ mod tests {
         assert!(deja.is_empty());
         vives.terminer(s, nouvelle);
         assert!(vives.rejoindre(s).is_none());
+    }
+
+    #[test]
+    fn la_sortie_en_direct_se_recolle_puis_cede_au_resultat() {
+        let sortie = |t: &str| StreamEvent::ToolOutput {
+            call_id: "c1".into(),
+            text: t.into(),
+        };
+        let mut h = Vec::new();
+        ajouter_a_l_historique(&mut h, &sortie("10 %"));
+        ajouter_a_l_historique(&mut h, &sortie("\r20 %"));
+        assert!(matches!(&h[..], [StreamEvent::ToolOutput { text, .. }] if text == "10 %\r20 %"));
+        let fini = StreamEvent::ToolResult {
+            call_id: "c1".into(),
+            ok: true,
+            output: "[exit 0]".into(),
+        };
+        ajouter_a_l_historique(&mut h, &fini);
+        assert!(matches!(&h[..], [StreamEvent::ToolResult { .. }]));
     }
 
     #[test]

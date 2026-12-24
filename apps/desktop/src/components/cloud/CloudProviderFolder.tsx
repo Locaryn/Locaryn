@@ -1,19 +1,20 @@
 import { Icon } from "@locaryn/ui-core";
 import { open as ouvrirLien } from "@tauri-apps/plugin-shell";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { type CloudModel, type CloudProvider, type InstalledExtension, core } from "../../lib/core";
 import {
-  type CloudModel,
-  type CloudProvider,
-  type CloudProviderStatus,
-  type InstalledExtension,
-  core,
-} from "../../lib/core";
-import { echecVisible } from "../../lib/messages";
-import { ecrirePressePapiers } from "../../lib/pressePapiers";
+  type EtiquetteMateriel,
+  type ModeleDeCarte,
+  etiquettesDeFamille,
+  etiquettesMateriel,
+} from "../../lib/etiquettesMateriel";
+import { echecJournalise, echecVisible } from "../../lib/messages";
+import { keepIfEqual } from "../../lib/stableState";
 import { DynamicPluginWidget } from "../extensions/DynamicPluginWidget";
 import { ExtensionSlot } from "../extensions/ExtensionSlot";
 import { getSlotContributions } from "../extensions/SlotRegistry";
 import type { ResolvedSlotContribution } from "../extensions/SlotRegistry";
+import { CloudGatewayCard } from "./CloudGatewayCard";
 
 /**
  * Les dossiers de fournisseurs distants.
@@ -49,10 +50,8 @@ export function useCloudProviders(): {
       .then((list) => {
         if (mounted.current) setProviders(list);
       })
-      .catch(() => {
-        // Aucun fournisseur distant : l'écran montre les modèles locaux, ce
-        // qu'il faisait avant que les catalogues distants existent.
-      });
+      // Sans eux, l'écran montre les modèles locaux.
+      .catch(echecJournalise("Fournisseurs distants illisibles"));
   }, []);
 
   useEffect(() => {
@@ -94,7 +93,7 @@ export function useModelesEnLigne(
     const lire = (essai: number) => {
       void lireModelesEnLigne(directs).then(({ modeles: lus, injoignables }) => {
         if (!vivant) return;
-        setModeles(lus);
+        setModeles((prev) => keepIfEqual(prev, lus));
         // Juste après le lancement, la passerelle installe son moteur et lit
         // son catalogue pendant plusieurs minutes : lue une seule fois, la
         // liste restait vide et aucun badge n'apparaissait jamais.
@@ -142,32 +141,29 @@ async function lireModelesEnLigne(
   return { modeles: listes.flat(), injoignables };
 }
 
-/** Lettres et chiffres seuls : « Qwen2.5-1.5B » et « qwen2.5 1.5b » se valent. */
-function cleDeNom(texte: string): string {
-  return texte.toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
 /**
- * Les fournisseurs « sans dossier » qui savent servir ce modèle : leur nom
- * devient un badge sur sa carte. `textes` : ce qui nomme le modèle (nom de
- * fichier, adresse de téléchargement, famille + taille).
+ * Les étiquettes d'appareil d'une carte de modèle (« NPU », « NPU
+ * partiel »), d'après ce que publient les moteurs de la machine : leur
+ * catalogue, et les fichiers qu'ils déclarent savoir accélérer.
  */
-export function badgesEnLigne(modeles: ModeleEnLigne[], textes: string[]): string[] {
-  const cles = textes.map(cleDeNom).filter(Boolean);
-  const badges = new Set<string>();
-  for (const { provider, model } of modeles) {
-    const nom = cleDeNom(model.name);
-    // Un nom trop court (« phi ») reconnaîtrait n'importe quoi.
-    if (nom.length >= 5 && cles.some((c) => c.includes(nom))) badges.add(provider.label);
-  }
-  return [...badges];
+export function etiquettesDeCarte(
+  modeles: ModeleEnLigne[],
+  fournisseurs: CloudProvider[],
+  carte: ModeleDeCarte | ModeleDeCarte[],
+): EtiquetteMateriel[] {
+  return Array.isArray(carte)
+    ? etiquettesDeFamille(modeles, fournisseurs, carte)
+    : etiquettesMateriel(modeles, fournisseurs, carte);
 }
 
-/** Le badge d'un fournisseur « sans dossier » sur une carte de modèle. */
-export function BadgeEnLigne({ label }: { label: string }) {
+/** Une étiquette d'appareil sur une carte de modèle. */
+export function BadgeEnLigne({ etiquette }: { etiquette: EtiquetteMateriel }) {
   return (
-    <span className="locaryn-tag locaryn-tag-moteur" title={`Peut tourner sur ${label}`}>
-      {label}
+    <span
+      className={`locaryn-tag locaryn-tag-moteur${etiquette.niveau === "partiel" ? " locaryn-tag-partiel" : ""}`}
+      title={etiquette.title}
+    >
+      {etiquette.label}
     </span>
   );
 }
@@ -187,96 +183,6 @@ export function formatPrice(perMillion: number | null): string {
   return perMillion < 1
     ? `${perMillion.toFixed(2)} $`
     : `${perMillion.toFixed(perMillion < 10 ? 2 : 0)} $`;
-}
-
-// ============================================================================
-// La tuile
-// ============================================================================
-
-/**
- * Le dossier, à la place d'une carte de modèle.
- *
- * Il prend exactement la même place qu'un modèle installé : c'est ce qui fait
- * qu'on le trouve sans l'avoir cherché. Ce qu'il montre — clé posée ou non,
- * nombre de modèles, modèle actif — répond aux trois questions qu'on se pose
- * avant de cliquer.
- */
-export function CloudProviderTile({
-  provider,
-  onOpen,
-}: {
-  provider: CloudProvider;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="locaryn-box-card locaryn-cloud-folder"
-      onClick={onOpen}
-      title={`Ouvrir le dossier ${provider.label}`}
-    >
-      <div className="locaryn-cloud-folder-head">
-        <span className="locaryn-cloud-folder-icon" aria-hidden="true">
-          <Icon name="cloud" size={22} />
-        </span>
-        <div style={{ minWidth: 0 }}>
-          <span className="locaryn-box-brand" style={{ fontSize: 10 }}>
-            Fournisseur distant · {provider.extension_name}
-          </span>
-          <h3 className="locaryn-box-name" style={{ fontSize: 14, margin: "4px 0 0" }}>
-            {provider.label}
-          </h3>
-        </div>
-        <Icon name="forward" size={16} />
-      </div>
-
-      <p className="locaryn-cloud-folder-desc">
-        {provider.active_model
-          ? `Modèle actif : ${provider.active_model}`
-          : !provider.key_required
-            ? "Aucune clé à coller. Ouvrez pour la démarrer et choisir un modèle."
-            : provider.has_key
-              ? "Clé enregistrée. Ouvrez pour choisir un modèle."
-              : "Collez votre clé pour utiliser vos modèles payants ici."}
-      </p>
-
-      {/* Ce que l'extension du fournisseur veut montrer sur sa tuile. */}
-      <ExtensionSlot
-        name="models.folder.tile"
-        context={{ providerId: provider.id }}
-        filter={(c) => duFournisseur(c, provider)}
-        style={{ display: "flex" }}
-      />
-
-      <div className="locaryn-cloud-folder-tags">
-        {/* « Pas de clé » sur une passerelle qui n'en a pas besoin se lirait
-            comme une panne : l'étiquette ne parle de clé que quand elle
-            compte. */}
-        {(provider.key_required || provider.has_key) && (
-          <span className={`locaryn-tag${provider.has_key ? " locaryn-tag-installed" : ""}`}>
-            {provider.has_key
-              ? provider.key_provisioned
-                ? "Clé obtenue"
-                : "Clé enregistrée"
-              : "Pas de clé"}
-          </span>
-        )}
-        {/* Les modèles que le compte sert, pas les centaines que la passerelle
-            route : c'est la seule réponse utile à « combien j'en ai ? »
-            (Locaryn/Locaryn#90). */}
-        {typeof provider.usable_count === "number" ? (
-          <span className="locaryn-tag">
-            {provider.usable_count}{" "}
-            {provider.usable_count > 1 ? "modèles utilisables" : "modèle utilisable"}
-          </span>
-        ) : (
-          provider.model_count > 0 && (
-            <span className="locaryn-tag">{provider.model_count} modèles</span>
-          )
-        )}
-      </div>
-    </button>
-  );
 }
 
 // ============================================================================
@@ -319,6 +225,14 @@ export function CloudProviderScreen({
         </div>
       </div>
 
+      {/* D'abord l'état de la passerelle : rien d'autre ne sert tant qu'elle ne
+          répond pas. Le démarrage et le mot de passe du tableau de bord sont à
+          l'hôte, pas au panneau du morph — qui ne doit jamais voir ce mot de
+          passe. */}
+      {contribution && (
+        <CloudGatewayCard provider={provider} onEtat={(running) => running && onChanged?.()} />
+      )}
+
       {/* En tête du dossier : ce que l'extension du fournisseur y ajoute
           (quota, réglages…), au-dessus de son catalogue. */}
       <ExtensionSlot
@@ -329,263 +243,15 @@ export function CloudProviderScreen({
       />
 
       {contribution ? (
-        <>
-          {/* Démarrer, arrêter, le mot de passe du tableau de bord : c'est
-              l'hôte qui les tient, pas le panneau du morph — qui ne doit
-              jamais voir ce mot de passe. */}
-          <CloudGatewayCard provider={provider} onRunning={onChanged} />
-          <DynamicPluginWidget
-            contribution={contribution}
-            context={{ providerId: provider.id }}
-            className="locaryn-cloud-screen-body"
-          />
-        </>
+        <DynamicPluginWidget
+          contribution={contribution}
+          context={{ providerId: provider.id }}
+          className="locaryn-cloud-screen-body"
+        />
       ) : (
         <CloudProviderDashboard provider={provider} onChanged={onChanged} />
       )}
     </section>
-  );
-}
-
-/**
- * L'état d'une passerelle qui tourne sur la machine.
- *
- * Une passerelle éteinte est le premier cas d'échec de ce dossier : le
- * catalogue est vide, le choix d'un modèle échoue, et rien à l'écran ne dit
- * pourquoi. Cette carte le dit, et propose le seul geste utile — la démarrer,
- * avec la commande que son manifeste déclare.
- */
-function CloudGatewayCard({
-  provider,
-  onRunning,
-}: {
-  provider: CloudProvider;
-  onRunning?: () => void;
-}) {
-  const [status, setStatus] = useState<CloudProviderStatus | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [installing, setInstalling] = useState(false);
-  const [stopping, setStopping] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  /** Le mot de passe du tableau de bord, montré sur demande seulement. */
-  const [password, setPassword] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  /* Le rappel change d'identité à chaque rendu du parent. Le mettre dans les
-     dépendances de la sonde relançait la sonde à chaque rendu, qui relançait
-     le chargement du catalogue, qui redessinait le parent : la liste restait
-     désactivée pour toujours, et aucun modèle n'était choisissable. */
-  const onRunningRef = useRef(onRunning);
-  onRunningRef.current = onRunning;
-  /* Prévenir au passage à « en marche », pas à chaque sonde : sinon le
-     catalogue serait relu toutes les secondes pour rien. */
-  const wasRunning = useRef(false);
-
-  const announce = useCallback((next: CloudProviderStatus) => {
-    setStatus(next);
-    if (next.running && !wasRunning.current) onRunningRef.current?.();
-    wasRunning.current = next.running;
-  }, []);
-
-  const probe = useCallback(async () => {
-    try {
-      announce(await core.cloudProviderStatus(provider.id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [provider.id, announce]);
-
-  useEffect(() => {
-    void probe();
-  }, [probe]);
-
-  /* Un démarrage en cours, lancé par cet écran ou un autre (lancement de
-     l'application, clic avant d'être parti) : l'état est relu jusqu'à ce
-     qu'elle réponde, sans qu'on ait à cliquer sur « Vérifier »
-     (Locaryn/Locaryn#89). */
-  const demarrageAilleurs = status?.starting === true && status.running !== true;
-  useEffect(() => {
-    if (!demarrageAilleurs) return;
-    const t = window.setInterval(() => void probe(), 3000);
-    return () => window.clearInterval(t);
-  }, [demarrageAilleurs, probe]);
-
-  async function start() {
-    setStarting(true);
-    setError(null);
-    try {
-      announce(await core.cloudProviderStart(provider.id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setStarting(false);
-    }
-  }
-
-  async function stop() {
-    setStopping(true);
-    setError(null);
-    try {
-      announce(await core.cloudProviderStop(provider.id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setStopping(false);
-    }
-  }
-
-  async function revealPassword() {
-    setError(null);
-    try {
-      const value = await core.cloudProviderDashboardPassword(provider.id);
-      if (!value) {
-        setError("Le mot de passe est généré au premier démarrage de la passerelle.");
-        return;
-      }
-      setPassword(value);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function copyPassword() {
-    if (!password) return;
-    try {
-      await ecrirePressePapiers(password);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }
-
-  async function install() {
-    setInstalling(true);
-    setError(null);
-    try {
-      await core.cloudProviderInstall(provider.id);
-      announce(await core.cloudProviderStatus(provider.id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setInstalling(false);
-    }
-  }
-
-  if (!provider.is_local) return null;
-  const running = status?.running === true;
-  const enDemarrage = starting || demarrageAilleurs;
-  /* Tant que l'état n'est pas revenu, on croit le manifeste : afficher
-     « pas installée » sur une passerelle qui l'est ferait proposer une
-     installation inutile. */
-  const installed = status?.installed ?? provider.installed;
-
-  return (
-    <div className="locaryn-card locaryn-cloud-gateway">
-      <div className="locaryn-field-head" style={{ marginBottom: 8 }}>
-        <h3 style={{ margin: 0, fontSize: 13 }}>La passerelle sur votre machine</h3>
-        <span className={`locaryn-tag${running ? " locaryn-tag-installed" : ""}`}>
-          {running ? "En marche" : enDemarrage ? "Démarrage…" : "Éteinte"}
-        </span>
-      </div>
-      <p className="locaryn-cloud-help">
-        {status?.detail ?? `Vérification de ${provider.label} sur ${provider.api_url}…`}
-      </p>
-      <div className="locaryn-cloud-key-row">
-        {!running && !installed && provider.can_install && (
-          <button
-            type="button"
-            className="locaryn-btn-primary"
-            onClick={() => void install()}
-            disabled={installing || enDemarrage}
-          >
-            {installing ? "Installation… (quelques minutes)" : `Installer ${provider.label}`}
-          </button>
-        )}
-        {!running && provider.can_start && (
-          <button
-            type="button"
-            className="locaryn-btn-primary"
-            onClick={() => void start()}
-            disabled={enDemarrage || installing}
-          >
-            {enDemarrage
-              ? installed
-                ? "Démarrage en cours…"
-                : "Installation puis démarrage…"
-              : installed
-                ? "Démarrer la passerelle"
-                : "Installer et démarrer"}
-          </button>
-        )}
-        {running && provider.can_stop && (
-          <button
-            type="button"
-            className="locaryn-chip"
-            onClick={() => void stop()}
-            disabled={stopping}
-          >
-            {stopping ? "Arrêt…" : "Arrêter"}
-          </button>
-        )}
-        <button type="button" className="locaryn-chip" onClick={() => void probe()}>
-          <Icon name="refresh" size={14} /> Vérifier
-        </button>
-        {provider.dashboard_url && (
-          <button
-            type="button"
-            className="locaryn-chip"
-            onClick={() =>
-              void core
-                .cloudProviderOpenDashboard(provider.id)
-                .catch(echecVisible("Ouverture du tableau de bord"))
-            }
-            title="Ouvrir le tableau de bord dans le navigateur"
-          >
-            Ouvrir le tableau de bord
-          </button>
-        )}
-      </div>
-
-      {provider.gateway_dir && (
-        <p className="locaryn-cloud-help" style={{ marginTop: 8 }}>
-          Installée par Locaryn dans <code>{provider.gateway_dir}</code>, et joignable depuis cette
-          machine seulement.
-        </p>
-      )}
-
-      {/* Le mot de passe du tableau de bord : généré par Locaryn à la
-          première installation, à la place du « CHANGEME » que publie le
-          paquet. Masqué jusqu'à ce qu'on le demande. */}
-      {(provider.has_dashboard_password || running) && provider.dashboard_url && (
-        <div className="locaryn-cloud-key-row" style={{ marginTop: 8 }}>
-          {password ? (
-            <>
-              <code className="locaryn-cloud-password">{password}</code>
-              <button type="button" className="locaryn-chip" onClick={() => void copyPassword()}>
-                {copied ? "Copié" : "Copier"}
-              </button>
-              <button type="button" className="locaryn-chip" onClick={() => setPassword(null)}>
-                Masquer
-              </button>
-            </>
-          ) : (
-            <button type="button" className="locaryn-chip" onClick={() => void revealPassword()}>
-              Mot de passe du tableau de bord
-            </button>
-          )}
-        </div>
-      )}
-      {error && (
-        <div className="locaryn-cloud-error" style={{ marginTop: 12 }}>
-          {error}
-        </div>
-      )}
-
-      {/* Pas de cadre intégré : une passerelle peut envoyer `X-Frame-Options: DENY` et
-          `frame-ancestors 'none'` sur toutes ses pages. Le cadre restait
-          blanc, sans un mot pour dire pourquoi. Le tableau de bord s'ouvre
-          donc dans le navigateur, où il fonctionne. */}
-    </div>
   );
 }
 
@@ -646,7 +312,7 @@ function CloudAccountCard({ provider }: { provider: CloudProvider }) {
   const lire = useCallback(async () => {
     try {
       const suivant = (await core.cloudProviderAccount(provider.id, "status")) as EtatCompte;
-      setEtat(suivant);
+      setEtat((prev) => keepIfEqual(prev, suivant));
       retenirCompte(provider.id, suivant?.installed !== undefined);
     } catch {
       // Pas de compte à gérer, ou passerelle éteinte : la carte se retire.
@@ -740,7 +406,7 @@ function CloudAccountCard({ provider }: { provider: CloudProvider }) {
     <div className="locaryn-card locaryn-cloud-account">
       <div className="locaryn-field-head" style={{ marginBottom: 8 }}>
         <h3 style={{ margin: 0, fontSize: 13 }}>Votre compte {provider.label}</h3>
-        <span className={`locaryn-tag${connecte ? " locaryn-tag-installed" : ""}`}>
+        <span className={`locaryn-tag${connecte ? "" : " locaryn-tag-installed"}`}>
           {connecte ? "Connecté" : "Non connecté"}
         </span>
       </div>
@@ -864,9 +530,12 @@ function CloudProviderDashboard({
     [provider.id, showHidden],
   );
 
+  /* Une passerelle éteinte n'a pas de liste à lire : la carte dit pourquoi,
+     une erreur de réseau par-dessus n'apprenait rien. */
+  const [ouverte, setOuverte] = useState(!provider.is_local);
   useEffect(() => {
-    void loadModels(false);
-  }, [loadModels]);
+    if (ouverte) void loadModels(false);
+  }, [ouverte, loadModels]);
 
   async function saveKey() {
     setBusy("key");
@@ -932,7 +601,9 @@ function CloudProviderDashboard({
           rien faire. */}
       <CloudGatewayCard
         provider={provider}
-        onRunning={() => {
+        onEtat={(running) => {
+          setOuverte(running);
+          if (!running) return;
           onChanged?.();
           void loadModels(false);
         }}
@@ -941,130 +612,139 @@ function CloudProviderDashboard({
       {/* Le compte : se connecter à son abonnement, sans terminal. */}
       <CloudAccountCard provider={provider} />
 
-      {/* La clé ensuite : sans elle, le choix d'un modèle est refusé. */}
-      <div className="locaryn-card locaryn-cloud-key">
-        <div className="locaryn-field-head" style={{ marginBottom: 8 }}>
-          <h3 style={{ margin: 0, fontSize: 13 }}>
-            Votre clé {provider.label}
-            {!provider.key_required && " (facultative)"}
-          </h3>
-          <span className={`locaryn-tag${hasKey ? " locaryn-tag-installed" : ""}`}>
-            {hasKey ? "Enregistrée" : "Absente"}
-          </span>
-        </div>
-        <p className="locaryn-cloud-help">
-          {provider.key_provisioned
-            ? `Locaryn l'obtient lui-même auprès de ${provider.label} au premier démarrage. Vous n'avez à en coller une que pour la remplacer.`
-            : `Elle est gardée dans le trousseau du système et n'en ressort jamais — ni vers cette extension, ni vers un fichier de configuration. Vous payez vos jetons directement chez ${provider.label}.`}
-        </p>
-        <div className="locaryn-cloud-key-row">
-          <input
-            className="locaryn-input"
-            type="password"
-            autoComplete="off"
-            placeholder={provider.key_hint ?? "Collez votre clé"}
-            value={keyInput}
-            onChange={(e) => setKeyInput(e.target.value)}
-          />
-          <button
-            type="button"
-            className="locaryn-btn-primary"
-            onClick={() => void saveKey()}
-            disabled={busy !== null || keyInput.trim().length === 0}
-          >
-            {busy === "key" ? "…" : "Enregistrer"}
-          </button>
-          {hasKey && (
-            <button type="button" className="locaryn-chip" onClick={() => void clearKey()}>
-              Effacer
+      {/* La clé ensuite : sans elle, le choix d'un modèle est refusé. Celle
+          qu'une passerelle donne à Locaryn n'est pas à saisir : la carte
+          ci-dessus dit où elle en est. */}
+      {!(provider.is_local && provider.key_provisioned) && (
+        <div className="locaryn-card locaryn-cloud-key">
+          <div className="locaryn-field-head" style={{ marginBottom: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 13 }}>
+              Votre clé {provider.label}
+              {!provider.key_required && " (facultative)"}
+            </h3>
+            <span className={`locaryn-tag${hasKey ? "" : " locaryn-tag-installed"}`}>
+              {hasKey ? "Enregistrée" : "Absente"}
+            </span>
+          </div>
+          <p className="locaryn-cloud-help">
+            {`Elle est gardée dans le trousseau du système et n'en ressort jamais — ni vers cette extension, ni vers un fichier de configuration. Vous payez vos jetons directement chez ${provider.label}.`}
+          </p>
+          <div className="locaryn-cloud-key-row">
+            <input
+              className="locaryn-input"
+              type="password"
+              autoComplete="off"
+              placeholder={provider.key_hint ?? "Collez votre clé"}
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+            />
+            <button
+              type="button"
+              className="locaryn-btn-primary"
+              onClick={() => void saveKey()}
+              disabled={busy !== null || keyInput.trim().length === 0}
+            >
+              {busy === "key" ? "…" : "Enregistrer"}
             </button>
-          )}
+            {hasKey && (
+              <button type="button" className="locaryn-chip" onClick={() => void clearKey()}>
+                Effacer
+              </button>
+            )}
+          </div>
+          <div className="locaryn-cloud-links">
+            {provider.keys_url && (
+              <a href={provider.keys_url} target="_blank" rel="noreferrer">
+                Créer une clé
+              </a>
+            )}
+            {provider.docs_url && (
+              <a href={provider.docs_url} target="_blank" rel="noreferrer">
+                Documentation
+              </a>
+            )}
+          </div>
         </div>
-        <div className="locaryn-cloud-links">
-          {provider.keys_url && (
-            <a href={provider.keys_url} target="_blank" rel="noreferrer">
-              Créer une clé
-            </a>
-          )}
-          {provider.docs_url && (
-            <a href={provider.docs_url} target="_blank" rel="noreferrer">
-              Documentation
-            </a>
-          )}
-        </div>
-      </div>
+      )}
 
       {error && <div className="locaryn-cloud-error">{error}</div>}
       {notice && !error && <div className="locaryn-cloud-notice">{notice}</div>}
 
-      <div className="locaryn-cloud-toolbar">
-        <input
-          className="locaryn-input"
-          placeholder={`Rechercher parmi ${models.length} modèles…`}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <button
-          type="button"
-          className="locaryn-chip"
-          onClick={() => void loadModels(true)}
-          disabled={busy === "models"}
-          title="Relire la liste chez le fournisseur"
-        >
-          <Icon name="refresh" size={14} /> {busy === "models" ? "…" : "Actualiser"}
-        </button>
-        <button
-          type="button"
-          className={showHidden ? "locaryn-chip locaryn-chip-on" : "locaryn-chip"}
-          onClick={() => setShowHidden((v) => !v)}
-          aria-pressed={showHidden}
-          title="Les modèles que le compte refuse ou qui n'ont pas répondu à la vérification"
-        >
-          {showHidden ? "Masquer les modèles en échec" : "Afficher les modèles masqués"}
-        </button>
-      </div>
-
-      <div className="locaryn-cloud-models">
-        {busy === "models" && models.length === 0 && (
-          <div className="locaryn-cloud-empty">Lecture du catalogue…</div>
-        )}
-        {busy !== "models" && filtered.length === 0 && (
-          <div className="locaryn-cloud-empty">Aucun modèle ne correspond.</div>
-        )}
-        {filtered.map((model) => (
-          <div
-            key={model.id}
-            className={`locaryn-cloud-model${activeModel === model.id ? " locaryn-active" : ""}`}
-          >
-            <div style={{ minWidth: 0 }}>
-              <div className="locaryn-cloud-model-name">{model.name}</div>
-              <div className="locaryn-cloud-model-id">{model.id}</div>
-              <div className="locaryn-cloud-model-facts">
-                <span>{formatContext(model.context_length)} jetons</span>
-                <span>
-                  {formatPrice(model.prompt_price_per_m)} /{" "}
-                  {formatPrice(model.completion_price_per_m)} par M
-                </span>
-                {model.supports_tools && <span>outils</span>}
-                {model.modality.includes("image") && <span>vision</span>}
-                {(model.unavailable_reason || model.available === false) && (
-                  <span title={model.unavailable_reason}>
-                    {model.unavailable_reason ? "ne répond pas" : "non servi par le compte"}
-                  </span>
-                )}
-              </div>
-            </div>
+      {ouverte && (
+        <>
+          <div className="locaryn-cloud-toolbar">
+            <input
+              className="locaryn-input"
+              placeholder={`Rechercher parmi ${models.length} modèles…`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
             <button
               type="button"
-              className={activeModel === model.id ? "locaryn-chip locaryn-chip-on" : "locaryn-chip"}
-              onClick={() => void select(model.id)}
-              disabled={busy !== null}
+              className="locaryn-chip"
+              onClick={() => void loadModels(true)}
+              disabled={busy === "models"}
+              title="Relire la liste chez le fournisseur"
             >
-              {activeModel === model.id ? "Actif" : "Utiliser"}
+              <Icon name="refresh" size={14} /> {busy === "models" ? "…" : "Actualiser"}
+            </button>
+            <button
+              type="button"
+              className={showHidden ? "locaryn-chip locaryn-chip-on" : "locaryn-chip"}
+              onClick={() => setShowHidden((v) => !v)}
+              aria-pressed={showHidden}
+              title="Les modèles que le compte refuse ou qui n'ont pas répondu à la vérification"
+            >
+              {showHidden ? "Masquer les modèles en échec" : "Afficher les modèles masqués"}
             </button>
           </div>
-        ))}
-      </div>
+
+          <div className="locaryn-cloud-models">
+            {busy === "models" && models.length === 0 && (
+              <div className="locaryn-cloud-empty">Lecture du catalogue…</div>
+            )}
+            {busy !== "models" && filtered.length === 0 && (
+              <div className="locaryn-cloud-empty">Aucun modèle ne correspond.</div>
+            )}
+            {filtered.map((model) => (
+              <div
+                key={model.id}
+                className={`locaryn-cloud-model${activeModel === model.id ? " locaryn-active" : ""}`}
+              >
+                <div style={{ minWidth: 0 }}>
+                  <div className="locaryn-cloud-model-name">{model.name}</div>
+                  <div className="locaryn-cloud-model-id">{model.id}</div>
+                  <div className="locaryn-cloud-model-facts">
+                    <span>{formatContext(model.context_length)} jetons</span>
+                    <span>
+                      {model.prompt_price_per_m === 0 && model.completion_price_per_m === 0
+                        ? "gratuit"
+                        : `${formatPrice(model.prompt_price_per_m)} / ${formatPrice(model.completion_price_per_m)} par M`}
+                    </span>
+                    {model.supports_tools && <span>outils</span>}
+                    {model.modality.includes("image") && <span>vision</span>}
+                    {(model.unavailable_reason || model.available === false) && (
+                      <span title={model.unavailable_reason}>
+                        {model.unavailable_reason ? "ne répond pas" : "non servi par le compte"}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={
+                    activeModel === model.id ? "locaryn-chip locaryn-chip-on" : "locaryn-chip"
+                  }
+                  onClick={() => void select(model.id)}
+                  disabled={busy !== null}
+                >
+                  {activeModel === model.id ? "Actif" : "Utiliser"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

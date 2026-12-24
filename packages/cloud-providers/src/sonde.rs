@@ -23,8 +23,17 @@ use std::time::Duration;
 
 /// Combien de temps un verdict vaut.
 pub const DUREE_DE_VIE_HEURES: i64 = 24;
-/// Requêtes simultanées : le palier gratuit de NIM limite le débit.
-const PARALLELISME: usize = 4;
+/// Requêtes simultanées.
+const PARALLELISME: usize = 3;
+/// Temps entre deux départs vers un service distant : un palier gratuit
+/// tolère souvent 40 requêtes par minute, et la conversation en a besoin aussi.
+const ESPACEMENT: Duration = Duration::from_secs(3);
+/// Après ce nombre de limites de débit, la sonde reprendra plus tard :
+/// insister prendrait le quota de la conversation.
+const PAUSES_MAX: u32 = 3;
+/// Autant de refus de clé d'affilée sans une réponse : c'est la clé, pas les
+/// modèles.
+const REFUS_MAX: u32 = 3;
 /// Un modèle qui ne répond pas en ce temps-là n'est pas jugé, il est revu.
 const DELAI: Duration = Duration::from_secs(25);
 /// Attente maximale demandée par une limite de débit (429).
@@ -255,9 +264,66 @@ pub fn echec_du_modele(raison: &str) -> bool {
         || bas.contains("(404")
 }
 
+/// Le rythme d'une sonde, commun à toutes ses requêtes.
+struct Rythme {
+    prochain: tokio::sync::Mutex<tokio::time::Instant>,
+    pauses: std::sync::atomic::AtomicU32,
+    refus: std::sync::atomic::AtomicU32,
+}
+
+impl Rythme {
+    fn nouveau() -> Self {
+        Self {
+            prochain: tokio::sync::Mutex::new(tokio::time::Instant::now()),
+            pauses: 0.into(),
+            refus: 0.into(),
+        }
+    }
+
+    /// Attendre son tour. Faux : la sonde s'arrête là pour cette fois.
+    async fn mon_tour(&self) -> bool {
+        let depart = {
+            let mut prochain = self.prochain.lock().await;
+            let depart = (*prochain).max(tokio::time::Instant::now());
+            *prochain = depart + ESPACEMENT;
+            depart
+        };
+        tokio::time::sleep_until(depart).await;
+        !self.arretee()
+    }
+
+    fn arretee(&self) -> bool {
+        use std::sync::atomic::Ordering::Relaxed;
+        self.pauses.load(Relaxed) > PAUSES_MAX || self.refus.load(Relaxed) >= REFUS_MAX
+    }
+
+    /// Une limite de débit arrête toutes les requêtes, pas seulement celle qui
+    /// l'a reçue.
+    async fn limite(&self, attente: Duration) {
+        let reprise = tokio::time::Instant::now() + attente;
+        let mut prochain = self.prochain.lock().await;
+        if *prochain + ESPACEMENT * (PARALLELISME as u32) < reprise {
+            *prochain = reprise;
+            self.pauses
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// Une réponse dit si la clé passe.
+    fn noter(&self, statut: u16) {
+        use std::sync::atomic::Ordering::Relaxed;
+        if matches!(statut, 401 | 403) {
+            self.refus.fetch_add(1, Relaxed);
+        } else if (200..300).contains(&statut) {
+            self.refus.store(0, Relaxed);
+        }
+    }
+}
+
 /// Ce qu'il faut pour sonder, sans rien emprunter : la tâche survit à l'appel.
 #[derive(Clone)]
 struct Cible {
+    rythme: Arc<Rythme>,
     http: reqwest::Client,
     url: String,
     cle: Option<String>,
@@ -299,15 +365,19 @@ async fn requete(c: &Cible, modele: &str, alternative: bool) -> Option<(u16, Str
 async fn sonder_un(c: &Cible, modele: &str) -> Issue {
     let mut alternative = false;
     for _ in 0..4 {
+        if !c.rythme.mon_tour().await {
+            return Issue::Indecis;
+        }
         let Some((statut, corps, attente)) = requete(c, modele, alternative).await else {
             return Issue::Indecis;
         };
+        c.rythme.noter(statut);
         match (classer(statut, &corps), statut) {
             (Issue::Parametre, _) if !alternative => alternative = true,
             (Issue::Parametre, _) => return Issue::Indecis,
             (Issue::Indecis, 429) => {
-                let pause = Duration::from_secs(attente.unwrap_or(15)).min(ATTENTE_MAX);
-                tokio::time::sleep(pause).await;
+                let pause = Duration::from_secs(attente.unwrap_or(30)).min(ATTENTE_MAX);
+                c.rythme.limite(pause).await;
             }
             (issue, _) => return issue,
         }
@@ -334,18 +404,30 @@ impl Drop for Inscription {
 }
 
 /// Faut-il sonder ce fournisseur ? Pas un autre PC Locaryn : chaque requête y
-/// chargerait un modèle local.
+/// chargerait un modèle local. Ni une passerelle dont le morph essaie déjà les
+/// modèles : les deux séries d'essais se partageaient le même quota, et la
+/// seconde prenait les refus de débit provoqués par la première pour des
+/// modèles en panne.
 fn sondable(p: &DeclaredProvider) -> bool {
-    !p.extension_id.is_nil() && !p.manifest.api_url.trim().is_empty()
+    let deja_essayes = p
+        .manifest
+        .local
+        .as_ref()
+        .and_then(|l| l.available_models.as_ref())
+        .is_some_and(|a| a.checked);
+    !p.extension_id.is_nil() && !p.manifest.api_url.trim().is_empty() && !deja_essayes
 }
 
 /// Les modèles à sonder : ceux qui conversent et ne sont pas payants — une
-/// requête de sonde sur un modèle facturé coûterait à la personne.
+/// requête de sonde sur un modèle facturé coûterait à la personne. Ni ceux
+/// qu'un moteur de la machine déclare absents du disque : la requête en
+/// lancerait le téléchargement (28 modèles, des dizaines de Go d'un coup).
 fn candidats(modeles: &[CloudModel]) -> Vec<String> {
     let mut vus = HashSet::new();
     modeles
         .iter()
         .filter(|m| m.pour_le_chat())
+        .filter(|m| m.installed != Some(false))
         .filter(|m| {
             let paye = |p: Option<f64>| p.is_some_and(|x| x > 0.0);
             !paye(m.prompt_price_per_m) && !paye(m.completion_price_per_m)
@@ -380,6 +462,7 @@ pub fn lancer(host: &Host<'_>, p: &DeclaredProvider, modeles: &[CloudModel], tou
         return;
     }
     let cible = Cible {
+        rythme: Arc::new(Rythme::nouveau()),
         http: crate::http_for(host, p),
         url: format!(
             "{}/v1/chat/completions",
@@ -484,6 +567,34 @@ pub fn signaler_echec(host: &Host<'_>, provider_id: &str, modele: &str, raison: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une clé refusée arrête la sonde au lieu d'être essayée sur chaque
+    /// modèle ; une réponse remet le compte à zéro.
+    #[tokio::test]
+    async fn une_cle_refusee_arrete_la_sonde() {
+        let r = Rythme::nouveau();
+        r.noter(401);
+        r.noter(403);
+        r.noter(200);
+        r.noter(401);
+        r.noter(401);
+        assert!(!r.arretee());
+        r.noter(401);
+        assert!(r.arretee() && !r.mon_tour().await);
+    }
+
+    /// Une limite de débit retarde toutes les requêtes, et ne compte qu'une
+    /// fois quand plusieurs l'ont reçue ensemble.
+    #[tokio::test]
+    async fn une_limite_arrete_toutes_les_requetes() {
+        let r = Rythme::nouveau();
+        for _ in 0..PARALLELISME {
+            r.limite(Duration::from_secs(60)).await;
+        }
+        let reprise = *r.prochain.lock().await;
+        assert!(reprise > tokio::time::Instant::now() + Duration::from_secs(50));
+        assert_eq!(r.pauses.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
 
     fn dossier(nom: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("locaryn-sonde-{nom}-{}", std::process::id()));
@@ -647,5 +758,23 @@ mod tests {
             m("libre", "chat", None),
         ];
         assert_eq!(candidats(&liste), ["libre", "gratuit"]);
+    }
+
+    /// Un modèle qu'un moteur de la machine déclare absent du disque n'est
+    /// jamais sondé : la requête en lancerait le téléchargement.
+    #[test]
+    fn un_modele_absent_du_disque_n_est_pas_sonde() {
+        let m = |id: &str, installed: Option<bool>| CloudModel {
+            id: id.into(),
+            kind: "chat".into(),
+            installed,
+            ..Default::default()
+        };
+        let liste = vec![
+            m("present", Some(true)),
+            m("absent", Some(false)),
+            m("distant", None),
+        ];
+        assert_eq!(candidats(&liste), ["present", "distant"]);
     }
 }

@@ -1,18 +1,19 @@
-import { Icon, renderMarkdown } from "@locaryn/ui-core";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MediaForge } from "@locaryn/ui-chat";
+import { Icon, renderMarkdownBlocs } from "@locaryn/ui-core";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ouvrirLien } from "../../lib/apercuPage";
-import { core } from "../../lib/core";
-import { pickSaveFile } from "../../lib/dialog";
-import { useI18n } from "../../lib/i18n";
-import { plainSpeedWord } from "../../lib/plainLanguage";
+import { langueDesDates } from "../../lib/dates";
+import { t } from "../../lib/i18n";
+import { echecVisible } from "../../lib/messages";
 import { ecrirePressePapiers, ecrirePressePapiersRiche } from "../../lib/pressePapiers";
-import { useSimpleUi } from "../../lib/profile";
 import type { GraviteNote, NoteReponse } from "../../lib/rapports";
 import { splitReasoning } from "../../lib/reasoning";
-import { patcherHtml, useTexteFluide } from "../../lib/texteFluide";
-import { formatRate } from "../SpeedBadge";
-import { NoteReponseBoutons } from "./NoteReponseBoutons";
+import { patcherBlocs, useTexteFluide } from "../../lib/texteFluide";
+import { ImagesDuMessage, SuiviDeForge } from "./ImagesDuMessage";
+import { PiedReponse } from "./PiedReponse";
 import { ReasoningBlock } from "./ReasoningBlock";
+
+export type { MediaForge };
 
 /** Un fichier joint à un message, tel qu'il s'affiche dans la bulle. */
 export type MessageAttachment = {
@@ -38,19 +39,6 @@ export type MessageSpeed = {
   generation: number;
   /** Jetons de prompt lus par seconde. */
   prompt: number;
-};
-
-/** Un média en cours de fabrication : sa place, ses proportions, l'étape. */
-export type MediaForge = {
-  callId: string;
-  /** `image`, `audio`, `video`. */
-  kind: string;
-  total: number;
-  width: number | null;
-  height: number | null;
-  etape: string | null;
-  /** Le rendu n'a pas abouti : ce qu'on en dit à la place des tuiles. */
-  failed: string | null;
 };
 
 type Props = {
@@ -93,16 +81,17 @@ function horodatage(at?: string): { court: string; complet: string } | null {
   if (!at) return null;
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return null;
-  const heure = d.toLocaleTimeString("fr-FR", {
+  const langue = langueDesDates();
+  const heure = d.toLocaleTimeString(langue, {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
   const aujourdhui = new Date().toDateString() === d.toDateString();
-  const jour = d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
+  const jour = d.toLocaleDateString(langue, { day: "2-digit", month: "2-digit" });
   return {
     court: aujourdhui ? heure : `${jour} · ${heure}`,
-    complet: d.toLocaleString("fr-FR", { dateStyle: "full", timeStyle: "medium" }),
+    complet: d.toLocaleString(langue, { dateStyle: "full", timeStyle: "medium" }),
   };
 }
 
@@ -137,19 +126,6 @@ const RUNNABLE: Record<string, string> = {
   svg: "Aperçu",
 };
 
-function sourcePathFromAssetUrl(src: string): string | null {
-  try {
-    const url = new URL(src);
-    if (url.protocol !== "asset:") return null;
-    const decoded = decodeURIComponent(url.pathname.replace(/^\/+/, ""));
-    // convertFileSrc encodes the complete Windows path as one URL segment;
-    // POSIX paths need their leading slash restored after URL parsing.
-    return /^[A-Za-z]:[\\/]/.test(decoded) || decoded.startsWith("/") ? decoded : `/${decoded}`;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Un clic sur un lien d'une réponse : il s'ouvre dans le navigateur intégré.
  * Laissé à la vue web, un lien `target="_blank"` n'ouvrait rien du tout.
@@ -179,17 +155,14 @@ export function MessageBubble({
   onRate,
 }: Props) {
   const [copied, setCopied] = useState(false);
-  const simpleUi = useSimpleUi();
-  const { lang } = useI18n();
   const [copiedTout, setCopiedTout] = useState(false);
   const heure = horodatage(at);
-  const [lightbox, setLightbox] = useState<{ src: string; path?: string } | null>(null);
-  const [imageFeedback, setImageFeedback] = useState<string | null>(null);
   const mdRef = useRef<HTMLDivElement | null>(null);
   // Le bouton « Exécuter » est posé une fois par bloc : il appelle toujours la
   // version courante, pas celle du rendu où il est né (dossier, cible WSL).
   const onRunCodeRef = useRef(onRunCode);
   onRunCodeRef.current = onRunCode;
+  const executable = onRunCode !== undefined;
 
   // Reasoning models stream their scratchpad inline with the reply. Split it
   // out so the answer is what the reader sees; the deliberation stays folded.
@@ -202,120 +175,6 @@ export function MessageBubble({
   const { reasoning, answer } = separe;
   const reasoningInProgress = separe.reasoningInProgress && enCours;
 
-  useEffect(() => {
-    if (!lightbox) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setLightbox(null);
-    };
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [lightbox]);
-
-  async function saveImage() {
-    if (!lightbox) return;
-    const destination = await pickSaveFile("image.png", ["png", "jpg", "jpeg", "webp"], "Image");
-    if (!destination) return;
-    try {
-      const sourcePath = lightbox.path ?? sourcePathFromAssetUrl(lightbox.src);
-      if (sourcePath) {
-        await core.saveImageAs(sourcePath, destination);
-      } else {
-        // Browser/demo fallback for a data URL or a remote image.
-        const link = document.createElement("a");
-        link.href = lightbox.src;
-        link.download = destination.split(/[\\\\/]/).pop() || "image.png";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-      }
-      setImageFeedback("Image enregistrée");
-    } catch (error) {
-      setImageFeedback(`Enregistrement impossible : ${String(error)}`);
-    }
-  }
-
-  /** Prépare la demande de retouche : le modèle appelle l'outil d'édition avec
-   *  le chemin de cette image, la personne n'a plus qu'à dire quoi changer. */
-  function editImage() {
-    if (!lightbox) return;
-    const path = lightbox.path ?? sourcePathFromAssetUrl(lightbox.src);
-    if (!path) return;
-    window.dispatchEvent(
-      new CustomEvent("locaryn:compose", { detail: `Retouche l'image ${path} : ` }),
-    );
-    setLightbox(null);
-  }
-
-  async function copyImage() {
-    if (!lightbox) return;
-    try {
-      const response = await fetch(lightbox.src);
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const blob = await response.blob();
-      if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
-        throw new Error("presse-papier image indisponible");
-      }
-      await navigator.clipboard.write([new ClipboardItem({ [blob.type || "image/png"]: blob })]);
-      setImageFeedback("Image copiée");
-    } catch (error) {
-      setImageFeedback(`Copie impossible : ${String(error)}`);
-    }
-  }
-
-  function imageViewer() {
-    if (!lightbox) return null;
-    return (
-      <div
-        className="locaryn-image-lightbox"
-        role="presentation"
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setLightbox(null);
-        }}
-      >
-        <div
-          className="locaryn-image-lightbox-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Image agrandie"
-        >
-          <div className="locaryn-image-lightbox-toolbar">
-            <button type="button" className="locaryn-image-lightbox-action" onClick={saveImage}>
-              <Icon name="download" size={14} /> Enregistrer sous
-            </button>
-            <button type="button" className="locaryn-image-lightbox-action" onClick={copyImage}>
-              Copier l'image
-            </button>
-            {(lightbox.path ?? sourcePathFromAssetUrl(lightbox.src)) && (
-              <button type="button" className="locaryn-image-lightbox-action" onClick={editImage}>
-                Retoucher
-              </button>
-            )}
-            <button
-              type="button"
-              className="locaryn-image-lightbox-close"
-              onClick={() => setLightbox(null)}
-              aria-label="Fermer l'image agrandie"
-              title="Fermer"
-            >
-              <Icon name="close" size={18} />
-            </button>
-          </div>
-          <img className="locaryn-image-lightbox-image" src={lightbox.src} alt="Image agrandie" />
-          {imageFeedback && (
-            <div className="locaryn-image-lightbox-feedback" role="status">
-              {imageFeedback}
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   // The markdown renderer emits raw <pre class="md-code">; enhance each block
   // with a Copy (and, for runnable languages, an Exec) toolbar. Done on the DOM
   // because the HTML is injected, not composed from React children.
@@ -325,7 +184,7 @@ export function MessageBubble({
   useLayoutEffect(() => {
     const root = mdRef.current;
     if (!root) return;
-    patcherHtml(root, renderMarkdown(answer));
+    patcherBlocs(root, renderMarkdownBlocs(answer));
     for (const pre of root.querySelectorAll<HTMLPreElement>("pre.md-code")) {
       if (pre.dataset.enhanced === "1") continue;
       pre.dataset.enhanced = "1";
@@ -345,7 +204,7 @@ export function MessageBubble({
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
       copyBtn.className = "md-code-btn";
-      copyBtn.textContent = "Copier";
+      copyBtn.textContent = t("Copier");
       copyBtn.onclick = async () => {
         // navigator.clipboard needs a focused document; fall back to a hidden
         // textarea + execCommand so copying works in every embedding context.
@@ -368,27 +227,28 @@ export function MessageBubble({
             ok = false;
           }
         }
-        copyBtn.textContent = ok ? "Copié" : "Échec";
+        copyBtn.textContent = t(ok ? "Copié" : "Échec");
         window.setTimeout(() => {
-          copyBtn.textContent = "Copier";
+          copyBtn.textContent = t("Copier");
         }, 1500);
       };
       bar.appendChild(copyBtn);
 
-      if (onRunCode && RUNNABLE[lang]) {
+      if (executable && RUNNABLE[lang]) {
         const runBtn = document.createElement("button");
         runBtn.type = "button";
         runBtn.className = "md-code-btn md-code-run";
         const linux = ["Shell", "Python", "Node"].includes(RUNNABLE[lang]);
-        runBtn.textContent =
-          runTarget && linux ? `▶ Exécuter (${runTarget})` : `▶ Exécuter (${RUNNABLE[lang]})`;
+        runBtn.textContent = t(`Exécuter (${runTarget && linux ? runTarget : RUNNABLE[lang]})`);
         runBtn.onclick = () => onRunCodeRef.current?.(lireCode(), lang);
         bar.appendChild(runBtn);
       }
 
       pre.prepend(bar);
     }
-  }, [answer, onRunCode, runTarget]);
+    // `executable`, pas `onRunCode` : une fonction neuve à chaque rendu du
+    // panneau faisait relire tout le Markdown de tous les messages.
+  }, [answer, executable, runTarget]);
 
   async function copy() {
     try {
@@ -398,7 +258,7 @@ export function MessageBubble({
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch (err) {
-      console.warn("Copie du message impossible :", err);
+      echecVisible("Copie du message")(err);
     }
   }
 
@@ -408,7 +268,7 @@ export function MessageBubble({
     const html = [
       text ? `<p>${echapper(text).replace(/\n/g, "<br>")}</p>` : "",
       ...(images ?? []).map((src) => `<p><img src="${src}" alt="image jointe"></p>`),
-      ...fichiers.map((f) => `<p>📎 ${echapper(f)}</p>`),
+      ...fichiers.map((f) => `<p>[fichier joint : ${echapper(f)}]</p>`),
     ].join("");
     const texte = [text, ...fichiers.map((f) => `[fichier joint : ${f}]`)]
       .filter(Boolean)
@@ -418,7 +278,7 @@ export function MessageBubble({
       setCopiedTout(true);
       setTimeout(() => setCopiedTout(false), 1500);
     } catch (err) {
-      console.warn("Copie du message complet impossible :", err);
+      echecVisible("Copie du message")(err);
     }
   }
 
@@ -438,15 +298,16 @@ export function MessageBubble({
       ? (text ?? "").replace(/^\[/, "").replace(/\]\s*$/, "")
       : (text ?? "").slice(rapport[0].length).trim();
     return (
-      <div className="locaryn-msg-row">
-        <div className="locaryn-subagent-report">
-          <div className="locaryn-subagent-report-head">
-            <Icon name="users-three" size={14} />
-            {echec ? "Sous-agent en échec" : "Compte rendu du sous-agent"} « {nom} » · envoyé
-            automatiquement au modèle
-          </div>
-          {corps && <div className="locaryn-msg-text">{corps}</div>}
+      <div className="locaryn-rapport">
+        <div className="locaryn-rapport-tete">
+          <Icon name="users-three" size={14} />
+          <span>
+            {echec
+              ? `Le sous-agent « ${nom} » a échoué, le modèle en est informé`
+              : `Compte rendu du sous-agent « ${nom} », envoyé au modèle`}
+          </span>
         </div>
+        {corps && <div className="locaryn-msg-text">{corps}</div>}
       </div>
     );
   }
@@ -454,7 +315,7 @@ export function MessageBubble({
   if (role === "user") {
     const joints = (images?.length ?? 0) + (attachments?.length ?? 0) > 0;
     return (
-      <div className="locaryn-msg-row locaryn-msg-row-user">
+      <div className="locaryn-msg-demande">
         <div className="locaryn-msg-user-cadre">
           {/* Hors de la bulle, à sa gauche : la barre apparaît au survol sans
             rien pousser — le fil ne bouge plus sous le curseur. */}
@@ -471,7 +332,7 @@ export function MessageBubble({
               aria-live="polite"
               onClick={copy}
             >
-              {copied ? "Copié ✓" : joints ? "Copier le texte" : "Copier"}
+              {copied ? "Copié" : joints ? "Copier le texte" : "Copier"}
             </button>
             {joints && (
               <button
@@ -481,7 +342,7 @@ export function MessageBubble({
                 aria-live="polite"
                 onClick={() => void copierTout()}
               >
-                {copiedTout ? "Copié ✓" : "Copier tout"}
+                {copiedTout ? "Copié" : "Copier tout"}
               </button>
             )}
             {canEdit && onEdit && (
@@ -492,18 +353,7 @@ export function MessageBubble({
           </div>
           <div className="locaryn-msg locaryn-msg-user">
             {images && images.length > 0 && (
-              <div className="locaryn-msg-images">
-                {images.map((src, i) => (
-                  <img
-                    // L'indice : la même image peut être jointe deux fois.
-                    key={`${i}:${src}`}
-                    src={src}
-                    alt="attachment"
-                    className="locaryn-msg-image locaryn-msg-image-clickable"
-                    onClick={() => setLightbox({ src, path: imagePaths?.[i] })}
-                  />
-                ))}
-              </div>
+              <ImagesDuMessage images={images} chemins={imagePaths} nom="Image jointe" />
             )}
             {attachments && attachments.length > 0 && (
               <div className="locaryn-msg-files">
@@ -539,111 +389,41 @@ export function MessageBubble({
             {text && <div className="locaryn-msg-text">{text}</div>}
           </div>
         </div>
-        {imageViewer()}
       </div>
     );
   }
 
   return (
-    <div className="locaryn-msg-row locaryn-msg-row-assistant">
-      <div className="locaryn-msg-meta">
-        <span className="locaryn-msg-avatar" aria-hidden="true" />
-        <span className="locaryn-msg-author">Locaryn</span>
-        {heure && (
-          <time className="locaryn-msg-heure" dateTime={at} title={heure.complet}>
-            {heure.court}
-          </time>
-        )}
-        <button
-          type="button"
-          className="locaryn-msg-action"
-          data-done={copied}
-          aria-live="polite"
-          onClick={copy}
-        >
-          {copied ? "Copié ✓" : "Copier"}
-        </button>
-        {onRate && <NoteReponseBoutons onRate={onRate} />}
-      </div>
+    <div className="locaryn-msg-reponse">
       <ReasoningBlock reasoning={reasoning} inProgress={reasoningInProgress} />
       <div
         ref={mdRef}
-        className="locaryn-msg-md"
+        className="locaryn-msg-row locaryn-msg-md"
         onClick={surClicDeLien}
-        // Rempli par `patcherHtml` (effet ci-dessus). renderMarkdown échappe tout
+        // Rempli par `patcherBlocs` (effet ci-dessus). Le rendu échappe tout
         // le HTML source avant d'injecter ses propres balises (modèle de sûreté
         // en tête de packages-ui/core/src/markdown.ts).
       />
       {((images && images.length > 0) || (forge && forge.kind !== "audio")) && (
-        <div
-          className={`locaryn-msg-images${forged ? " locaryn-msg-images--generated" : ""}`}
-          data-count={forge ? forge.total : images?.length}
-        >
-          {images?.map((src, i) => (
-            <img
-              // L'indice : deux variantes peuvent être identiques.
-              key={`${i}:${src}`}
-              src={src}
-              alt="génération"
-              className={`locaryn-msg-image locaryn-msg-image-clickable${forged ? " locaryn-msg-image-pop" : ""}`}
-              style={
-                forge?.width && forge.height
-                  ? { aspectRatio: `${forge.width} / ${forge.height}` }
-                  : undefined
-              }
-              onClick={() => setLightbox({ src, path: imagePaths?.[i] })}
-            />
-          ))}
-          {forge &&
-            !forge.failed &&
-            Array.from({ length: Math.max(0, forge.total - (images?.length ?? 0)) }, (_, i) => (
-              <div
-                // biome-ignore lint/suspicious/noArrayIndexKey: une tuile n'a pas d'autre identité que sa place, et elle disparaît quand son image arrive.
-                key={`forge-${i}`}
-                className="locaryn-forge"
-                role="img"
-                aria-label="Image en cours de création"
-                style={{ aspectRatio: `${forge.width ?? 1} / ${forge.height ?? 1}` }}
-              >
-                <span className="locaryn-forge-dots" />
-                <span className="locaryn-forge-glow" />
-              </div>
-            ))}
-        </div>
+        <ImagesDuMessage
+          images={images ?? []}
+          chemins={imagePaths}
+          forge={forge}
+          neuves={forged}
+          nom="Image créée"
+        />
       )}
-      {forge?.kind === "audio" && !forge.failed && (
-        <div className="locaryn-forge-audio" role="img" aria-label="Voix en cours de synthèse">
-          {[0, 1, 2, 3, 4, 5, 6].map((b) => (
-            <span key={b} style={{ animationDelay: `${b * 110}ms` }} />
-          ))}
-        </div>
+      {forge && <SuiviDeForge forge={forge} />}
+      {!enCours && !forge && (
+        <PiedReponse
+          copie={copied}
+          onCopier={() => void copy()}
+          onRate={onRate}
+          heure={heure}
+          at={at}
+          speed={speed}
+        />
       )}
-      {forge &&
-        (forge.failed ? (
-          <div className="locaryn-forge-caption is-failed">{forge.failed}</div>
-        ) : (
-          forge.etape && <div className="locaryn-forge-caption">{forge.etape}</div>
-        ))}
-      {speed && speed.generation > 0 && (
-        <div
-          className="locaryn-msg-speed"
-          title={`${speed.generated} jetons écrits à ${formatRate(speed.generation)} par seconde ; le prompt a été lu à ${formatRate(speed.prompt)} par seconde. Mesuré par le moteur.`}
-        >
-          <Icon name="speed" size={12} />
-          {simpleUi ? (
-            <span>{plainSpeedWord(speed.generation, lang)}</span>
-          ) : (
-            <>
-              <span>{formatRate(speed.generation)} t/s</span>
-              <span className="locaryn-msg-speed-sep" aria-hidden="true">
-                ·
-              </span>
-              <span>{speed.generated} jetons</span>
-            </>
-          )}
-        </div>
-      )}
-      {imageViewer()}
     </div>
   );
 }

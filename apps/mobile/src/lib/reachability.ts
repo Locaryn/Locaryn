@@ -1,32 +1,62 @@
+import { useSyncExternalStore } from "react";
+
 /**
- * Une erreur réseau signalée n'importe où dans l'application.
+ * Le serveur répond-il ? Un seul endroit le sait.
  *
- * Chaque écran (le chat, les extensions, les modèles) attrape ses propres
- * erreurs et les affiche dans son propre toast — c'est correct, chacun sait ce
- * qu'il tentait de faire. Mais quand la cause est la même — le serveur ne
- * répond plus — la réponse est aussi la même partout : proposer de se
- * reconnecter. Plutôt que de câbler cette proposition dans chaque écran, ils
- * signalent l'échec ici, et un seul endroit décide de la montrer.
+ * Chaque écran affiche ses propres erreurs, mais quand la cause est la même —
+ * le serveur est injoignable — la réponse l'est aussi : proposer de reprendre
+ * la connexion. Les appels passent tous par `core.invoke`, qui signale ici ses
+ * échecs et ses réussites.
  */
-type Ecouteur = (message: string) => void;
-const ecouteurs = new Set<Ecouteur>();
 
-/** Ce que `unreachable()` écrit côté Rust — les deux formes, mode voyage ou non. */
-const SIGNES = ["Le serveur ne répond pas", "Vous n'êtes pas connecté"];
+/** `muet` : injoignable. `expire` : il répond, mais la session n'ouvre plus rien. */
+export type EtatLien = "ok" | "muet" | "expire";
 
-/**
- * Signaler une erreur. Si elle ressemble à un serveur injoignable, les
- * écouteurs sont prévenus ; sinon rien ne se passe — un mot de passe refusé
- * n'est pas une raison de proposer une reconnexion réseau.
- */
-export function signalerErreur(message: string): void {
-  if (SIGNES.some((s) => message.includes(s))) {
-    for (const f of ecouteurs) f(message);
-  }
+/** Les phrases que le côté Rust écrit dans chaque cas. */
+const SIGNES: { etat: EtatLien; phrases: string[] }[] = [
+  { etat: "muet", phrases: ["Le serveur ne répond pas"] },
+  { etat: "expire", phrases: ["Votre session a expiré", "Vous n'êtes pas connecté"] },
+];
+
+/** Ces commandes répondent sans joindre le serveur : elles ne prouvent rien. */
+const LOCALES = new Set([
+  "status",
+  "sign_out",
+  "check_update",
+  "install_update",
+  "resume_install",
+  "read_connect_link",
+  "save_image",
+  "discover_servers",
+]);
+
+let lien: EtatLien = "ok";
+const ecouteurs = new Set<() => void>();
+
+function poser(etat: EtatLien): void {
+  if (lien === etat) return;
+  lien = etat;
+  for (const f of ecouteurs) f();
 }
 
-/** S'abonner aux échecs réseau signalés depuis n'importe quel écran. */
-export function surEchecReseau(f: Ecouteur): () => void {
+/** Signaler un échec. Un mot de passe refusé n'est pas un serveur muet. */
+export function signalerErreur(message: string): void {
+  const signe = SIGNES.find((s) => s.phrases.some((p) => message.includes(p)));
+  if (signe) poser(signe.etat);
+}
+
+/** Signaler une commande qui a abouti : le serveur est là. */
+export function signalerReponse(commande: string): void {
+  if (!LOCALES.has(commande)) poser("ok");
+}
+
+function abonner(f: () => void): () => void {
   ecouteurs.add(f);
-  return () => ecouteurs.delete(f);
+  return () => {
+    ecouteurs.delete(f);
+  };
+}
+
+export function useLien(): EtatLien {
+  return useSyncExternalStore(abonner, () => lien);
 }

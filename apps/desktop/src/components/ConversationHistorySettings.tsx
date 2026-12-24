@@ -1,158 +1,70 @@
-import { Icon } from "@locaryn/ui-core";
 import { useState } from "react";
 import type { Project, Session } from "../lib/core";
+import { dateBreve } from "../lib/dates";
+import { GroupeReglages, LigneLien } from "./reglages/Reglage";
 
-/**
- * L'historique des conversations, consultable et réouvert depuis les réglages.
- *
- * Les conversations récentes sont une affaire de compte, pas une catégorie de
- * réglages : ce panneau vit dans Compte, rangé avec le profil, la mémoire et
- * les archives.
- */
-export function ConversationHistorySettings({
-  projects,
-  sessionsByProject,
-  standaloneSessions,
-  onOpenSession,
-}: {
+/** Au-delà, la liste attend qu'on la demande : les archives restent proches. */
+const MONTREES = 8;
+
+type Ligne = { session: Session; projet: string | null };
+
+type Props = {
   projects: Project[];
   sessionsByProject: Record<string, Session[]>;
   standaloneSessions: Session[];
+  recherche: string;
   onOpenSession?: (session: Session) => void;
-}) {
-  const [search, setSearch] = useState("");
+};
 
-  const projectGroups = projects
-    .map((project) => ({
-      project,
-      sessions: (sessionsByProject[project.id] ?? []).filter((s) => {
-        if (s.ephemeral) return false;
-        if (!search.trim()) return true;
-        const q = search.toLowerCase();
-        return (s.title ?? "").toLowerCase().includes(q) || project.name.toLowerCase().includes(q);
-      }),
-    }))
-    .filter((group) => group.sessions.length > 0);
-
-  const filteredStandalone = standaloneSessions.filter((s) => {
-    if (s.ephemeral) return false;
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (s.title ?? "").toLowerCase().includes(q);
-  });
-
-  const total =
-    filteredStandalone.length +
-    projectGroups.reduce((sum, group) => sum + group.sessions.length, 0);
-
-  const rawTotal =
-    standaloneSessions.length +
-    Object.values(sessionsByProject).reduce((sum, list) => sum + list.length, 0);
-
-  return (
-    <div className="locaryn-conversation-settings">
-      <div className="locaryn-conversation-intro">
-        <div>
-          <h4>Historique des conversations</h4>
-          <p>
-            Retrouvez et reprenez l'ensemble de vos échanges récents par espace de travail. Cliquez
-            sur une conversation pour l'ouvrir directement dans le Chat. Les conversations archivées
-            sont rangées dans <strong>Compte → Archives</strong>.
-          </p>
-        </div>
-        <span className="locaryn-conversation-count">
-          {total} conversation{total > 1 ? "s" : ""}
-        </span>
-      </div>
-
-      {rawTotal > 0 && (
-        <div style={{ marginBottom: "16px" }}>
-          <input
-            className="locaryn-input"
-            style={{ width: "100%", fontSize: "13px" }}
-            placeholder="Rechercher une conversation par titre ou projet…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-      )}
-
-      {total === 0 ? (
-        <div className="locaryn-conversation-empty">
-          {search
-            ? "Aucune conversation ne correspond à votre recherche."
-            : "Aucune conversation récente à afficher."}
-        </div>
-      ) : (
-        <div className="locaryn-conversation-groups">
-          {filteredStandalone.length > 0 && (
-            <ConversationHistoryGroup
-              label="Conversations"
-              sessions={filteredStandalone}
-              onOpenSession={onOpenSession}
-            />
-          )}
-          {projectGroups.map(({ project, sessions }) => (
-            <ConversationHistoryGroup
-              key={project.id}
-              label={project.name}
-              sessions={sessions}
-              onOpenSession={onOpenSession}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function lignesDe({ projects, sessionsByProject, standaloneSessions, recherche }: Props): Ligne[] {
+  const terme = recherche.trim().toLowerCase();
+  const quand = (s: Session) => s.last_message_at ?? s.created_at ?? "";
+  return [
+    ...standaloneSessions.map((session) => ({ session, projet: null })),
+    ...projects.flatMap((p) =>
+      (sessionsByProject[p.id] ?? []).map((session) => ({ session, projet: p.name })),
+    ),
+  ]
+    .filter(({ session, projet }) => {
+      if (session.ephemeral) return false;
+      return `${session.title ?? ""} ${projet ?? ""}`.toLowerCase().includes(terme);
+    })
+    .sort((a, b) => quand(b.session).localeCompare(quand(a.session)));
 }
 
-function ConversationHistoryGroup({
-  label,
-  sessions,
-  onOpenSession,
-}: {
-  label: string;
-  sessions: Session[];
-  onOpenSession?: (session: Session) => void;
-}) {
+/** Les conversations récentes, tous projets confondus, de la plus fraîche à la
+ *  plus ancienne. Une ligne ouvre la conversation dans le chat. */
+export function ConversationHistorySettings(props: Props) {
+  const [toutes, setToutes] = useState(false);
+  const lignes = lignesDe(props);
+  const montrees = toutes || props.recherche ? lignes : lignes.slice(0, MONTREES);
   return (
-    <section className="locaryn-conversation-group">
-      <h5>{label}</h5>
-      <div className="locaryn-conversation-list">
-        {sessions.map((session) => (
-          <button
+    <GroupeReglages titre="Récentes">
+      {lignes.length === 0 && (
+        <p className="lo-vide">
+          {props.recherche
+            ? "Aucune conversation à ce nom."
+            : "Aucune conversation pour l'instant."}
+        </p>
+      )}
+      {montrees.map(({ session, projet }) => {
+        const date = session.last_message_at ?? session.created_at;
+        return (
+          <LigneLien
             key={session.id}
-            type="button"
-            className="locaryn-conversation-row"
-            disabled={!onOpenSession}
-            onClick={() => onOpenSession?.(session)}
-          >
-            <span className="locaryn-conversation-dot" aria-hidden="true" />
-            <span className="locaryn-conversation-row-text">
-              <strong>{session.title || "Nouvelle conversation"}</strong>
-              <small>
-                {session.last_message_at
-                  ? dateCourte(session.last_message_at)
-                  : session.created_at
-                    ? dateCourte(session.created_at)
-                    : "Conversation locale"}
-              </small>
-            </span>
-            <Icon name="forward" size={14} />
-          </button>
-        ))}
-      </div>
-    </section>
+            nom={session.title || "Nouvelle conversation"}
+            aide={projet}
+            valeur={date ? dateBreve(date) : null}
+            disabled={!props.onOpenSession}
+            onClick={() => props.onOpenSession?.(session)}
+          />
+        );
+      })}
+      {montrees.length < lignes.length && (
+        <button type="button" className="lo-suite" onClick={() => setToutes(true)}>
+          {`Afficher les ${lignes.length} conversations`}
+        </button>
+      )}
+    </GroupeReglages>
   );
-}
-
-function dateCourte(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }

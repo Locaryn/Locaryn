@@ -25,6 +25,10 @@ use std::time::Instant;
 /// rejoue ainsi le même appel sans fin, sans rien changer.
 const APPELS_IDENTIQUES_MAX: u32 = 3;
 
+/// Un identifiant d'appel plus court ne distingue pas deux appels (`call_0`).
+/// Le plus court de ceux qui le font en a neuf (Mistral).
+const ID_FIABLE: usize = 9;
+
 /// Message interne envoyé au modèle quand il rejoue le même appel d'outil :
 /// il doit changer de méthode plutôt que de répéter la même action.
 const CORRECTION_APPEL_IDENTIQUE: &str = "Tu viens de refaire exactement le même appel d'outil \
@@ -1233,12 +1237,17 @@ pub async fn run_openai_tool_loop(
 
                 // Même appel (outil et arguments) que le tour précédent : on
                 // compte, et on arrête avant de le rejouer une fois de plus.
-                let signature = round_result
+                let appels: Vec<(&str, &str)> = round_result
                     .calls
                     .iter()
-                    .map(|c| format!("{}\u{1f}{}", c.name, c.arguments_raw))
-                    .collect::<Vec<_>>()
-                    .join("\u{1e}");
+                    .map(|c| (c.name.as_str(), c.arguments_raw.as_str()))
+                    .collect();
+                let dernier_resultat = messages
+                    .as_array()
+                    .and_then(|m| m.iter().rev().find(|m| m["role"] == "tool"))
+                    .and_then(|m| m["content"].as_str())
+                    .unwrap_or_default();
+                let signature = crate::boucle::signature_du_tour(&appels, dernier_resultat);
                 tours_passes.push(signature.clone());
                 if tours_passes.len() > crate::boucle::TOURS_GARDES {
                     tours_passes.remove(0);
@@ -2089,7 +2098,10 @@ async fn stream_one_round(
 
     for (_, (id, name, args)) in partial {
         out.calls.push(AssembledCall {
-            id: if id.is_empty() {
+            // Certains serveurs numérotent chaque réponse depuis `call_0` : la
+            // sortie en direct, la carte et la demande d'accord d'un appel
+            // allaient alors à un autre.
+            id: if id.len() < ID_FIABLE {
                 uuid::Uuid::new_v4().to_string()
             } else {
                 id

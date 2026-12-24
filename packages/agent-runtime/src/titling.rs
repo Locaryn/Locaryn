@@ -62,16 +62,17 @@ pub async fn ask_for_title(
         ]
     });
 
-    let resp = client
-        .post(format!(
-            "{}/v1/chat/completions",
-            endpoint.trim_end_matches('/')
-        ))
-        .timeout(Duration::from_secs(30))
-        .json(&sans_raisonnement(corps))
-        .send()
-        .await
-        .ok()?;
+    let resp = crate::petite_tache::envoyer(
+        client
+            .post(format!(
+                "{}/v1/chat/completions",
+                endpoint.trim_end_matches('/')
+            ))
+            .timeout(Duration::from_secs(30)),
+        sans_raisonnement(corps),
+    )
+    .await
+    .ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -267,16 +268,17 @@ pub async fn ask_for_project(
         ]
     });
 
-    let resp = client
-        .post(format!(
-            "{}/v1/chat/completions",
-            endpoint.trim_end_matches('/')
-        ))
-        .timeout(Duration::from_secs(30))
-        .json(&sans_raisonnement(corps))
-        .send()
-        .await
-        .ok()?;
+    let resp = crate::petite_tache::envoyer(
+        client
+            .post(format!(
+                "{}/v1/chat/completions",
+                endpoint.trim_end_matches('/')
+            ))
+            .timeout(Duration::from_secs(30)),
+        sans_raisonnement(corps),
+    )
+    .await
+    .ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -350,16 +352,17 @@ pub async fn ask_for_merge(
         ]
     });
 
-    let resp = client
-        .post(format!(
-            "{}/v1/chat/completions",
-            endpoint.trim_end_matches('/')
-        ))
-        .timeout(Duration::from_secs(120))
-        .json(&sans_raisonnement(corps))
-        .send()
-        .await
-        .ok()?;
+    let resp = crate::petite_tache::envoyer(
+        client
+            .post(format!(
+                "{}/v1/chat/completions",
+                endpoint.trim_end_matches('/')
+            ))
+            .timeout(Duration::from_secs(120)),
+        sans_raisonnement(corps),
+    )
+    .await
+    .ok()?;
     if !resp.status().is_success() {
         return None;
     }
@@ -407,17 +410,21 @@ mod tests {
     #[test]
     fn une_reflexion_jamais_fermee_ne_donne_ni_titre_ni_fait() {
         // Le modèle a épuisé ses jetons à réfléchir : il n'y a pas de réponse.
-        assert!(nettoyer(
-            "<think>
+        assert!(
+            nettoyer(
+                "<think>
 Okay, l'utilisateur demande"
-        )
-        .is_none());
-        assert!(super::lire_faits(
-            "<think>
+            )
+            .is_none()
+        );
+        assert!(
+            super::lire_faits(
+                "<think>
 - il hésite
 - il compare"
-        )
-        .is_empty());
+            )
+            .is_empty()
+        );
         assert_eq!(super::lire_le_numero("<think>Hmm, 1 ou 3", 3), None);
     }
 
@@ -510,15 +517,16 @@ pub async fn ask_for_memory(
         ]
     });
 
-    let Ok(resp) = client
-        .post(format!(
-            "{}/v1/chat/completions",
-            endpoint.trim_end_matches('/')
-        ))
-        .timeout(Duration::from_secs(45))
-        .json(&sans_raisonnement(corps))
-        .send()
-        .await
+    let Ok(resp) = crate::petite_tache::envoyer(
+        client
+            .post(format!(
+                "{}/v1/chat/completions",
+                endpoint.trim_end_matches('/')
+            ))
+            .timeout(Duration::from_secs(45)),
+        sans_raisonnement(corps),
+    )
+    .await
     else {
         return Vec::new();
     };
@@ -625,15 +633,16 @@ pub async fn ask_for_suggestions(
             { "role": "user", "content": contexte }
         ]
     });
-    let Ok(resp) = client
-        .post(format!(
-            "{}/v1/chat/completions",
-            endpoint.trim_end_matches('/')
-        ))
-        .timeout(Duration::from_secs(45))
-        .json(&sans_raisonnement(corps))
-        .send()
-        .await
+    let Ok(resp) = crate::petite_tache::envoyer(
+        client
+            .post(format!(
+                "{}/v1/chat/completions",
+                endpoint.trim_end_matches('/')
+            ))
+            .timeout(Duration::from_secs(45)),
+        sans_raisonnement(corps),
+    )
+    .await
     else {
         return Vec::new();
     };
@@ -753,15 +762,16 @@ pub async fn ask_memory_command(
         ]
     });
 
-    let Ok(resp) = client
-        .post(format!(
-            "{}/v1/chat/completions",
-            endpoint.trim_end_matches('/')
-        ))
-        .timeout(Duration::from_secs(45))
-        .json(&sans_raisonnement(corps))
-        .send()
-        .await
+    let Ok(resp) = crate::petite_tache::envoyer(
+        client
+            .post(format!(
+                "{}/v1/chat/completions",
+                endpoint.trim_end_matches('/')
+            ))
+            .timeout(Duration::from_secs(45)),
+        sans_raisonnement(corps),
+    )
+    .await
     else {
         return Vec::new();
     };
@@ -846,7 +856,7 @@ pub fn lire_actions(brut: &str) -> Vec<MemoryAction> {
 
 #[cfg(test)]
 mod profil_tests {
-    use super::{lire_faits, lire_le_numero, Fait};
+    use super::{Fait, lire_faits, lire_le_numero};
 
     #[test]
     fn les_faits_bien_formes_sont_gardes() {
@@ -945,7 +955,7 @@ mod profil_tests {
 
 #[cfg(test)]
 mod memory_command_tests {
-    use super::{lire_actions, MemoryAction};
+    use super::{MemoryAction, lire_actions};
 
     #[test]
     fn oublie_reconnait_un_identifiant_seul() {

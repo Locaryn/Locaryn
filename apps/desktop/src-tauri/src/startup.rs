@@ -72,7 +72,7 @@ pub fn lire_demarrage_silencieux() -> bool {
 }
 
 /// L'interface va installer une mise à jour pendant que la fenêtre est cachée.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn preparer_redemarrage_silencieux() -> Result<(), String> {
     let chemin = chemin_marqueur();
     if let Some(parent) = chemin.parent() {
@@ -147,7 +147,7 @@ pub fn reveal_main(app: &AppHandle) {
         close_splash(app);
         return;
     }
-    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
+    if let Some(main) = app.get_window(MAIN_LABEL) {
         if let Err(e) = main.show() {
             tracing::warn!(error = %e, "impossible d'afficher la fenêtre principale");
         }
@@ -191,13 +191,19 @@ pub fn fail(app: &AppHandle, message: &str) {
 
 /// Remettre au premier plan la fenêtre qui existe : la principale, ou à défaut
 /// l'écran de lancement quand une seconde instance se lance pendant le démarrage.
+/// `get_window` et non `get_webview_window` : celle-ci ne rend plus la fenêtre
+/// principale dès qu'un onglet du navigateur intégré y est ouvert.
 pub fn focus_existing(app: &AppHandle) {
     let window = app
-        .get_webview_window(MAIN_LABEL)
-        .or_else(|| app.get_webview_window(SPLASH_LABEL));
-    if let Some(w) = window {
-        let _ = w.unminimize();
-        let _ = w.show();
-        let _ = w.set_focus();
+        .get_window(MAIN_LABEL)
+        .or_else(|| app.get_window(SPLASH_LABEL));
+    let Some(w) = window else {
+        tracing::warn!("aucune fenêtre à remettre au premier plan");
+        return;
+    };
+    for resultat in [w.unminimize(), w.show(), w.set_focus()] {
+        if let Err(e) = resultat {
+            tracing::warn!(error = %e, "fenêtre non remise au premier plan");
+        }
     }
 }

@@ -146,6 +146,16 @@ fn retenir(nom: &str, valeur: &str) {
     }
 }
 
+/// Masquer aussi une valeur que la personne vient de taper dans un programme,
+/// sans la ranger au trousseau.
+pub(crate) fn taire(valeur: &str) {
+    if let Ok(mut c) = CONNUES.lock() {
+        if !c.iter().any(|(_, v)| v == valeur) {
+            c.push(("saisi".to_string(), valeur.to_string()));
+        }
+    }
+}
+
 fn lire(nom: &str) -> Result<String, String> {
     let valeur = trousseau()?.get(&cle(nom)).map_err(|_| {
         format!(

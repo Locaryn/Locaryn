@@ -95,12 +95,12 @@ fn remove_owned_avatar(data_dir: &Path, path: Option<String>) {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_local_profile(core: State<'_, Core>) -> Result<LocalProfile, String> {
     load(&core.data_dir)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_local_profile(
     core: State<'_, Core>,
     display_name: String,
@@ -111,7 +111,7 @@ pub fn set_local_profile(
     Ok(profile)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_local_avatar(
     core: State<'_, Core>,
     source_path: String,
@@ -148,7 +148,7 @@ pub fn set_local_avatar(
     Ok(profile)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn clear_local_avatar(core: State<'_, Core>) -> Result<LocalProfile, String> {
     let mut profile = load(&core.data_dir)?;
     let previous = profile.avatar_path.take();

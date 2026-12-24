@@ -198,7 +198,7 @@ where
 {
     SseStream {
         inner: Box::pin(byte_stream),
-        buffer: String::new(),
+        buffer: Vec::new(),
     }
 }
 
@@ -211,12 +211,13 @@ pub enum SseError {
 }
 
 // `Send` is auto-derived: both fields (`Pin<Box<dyn Stream + Send>>` and
-// `String`) are `Send`, so the compiler derives `Send` for `SseStream`.
+// `Vec<u8>`) are `Send`, so the compiler derives `Send` for `SseStream`.
 // No manual `impl Send` is needed (and a manual one would be either
 // redundant or require `unsafe impl`).
 struct SseStream {
     inner: Pin<Box<dyn Stream<Item = Result<Bytes, reqwest::Error>> + Send>>,
-    buffer: String,
+    /// Des octets, pas du texte : un morceau peut finir au milieu d'un « é ».
+    buffer: Vec<u8>,
 }
 
 impl Stream for SseStream {
@@ -225,22 +226,19 @@ impl Stream for SseStream {
     fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         loop {
             // Try to parse a complete event from the buffer first.
-            if let Some(idx) = self.buffer.find("\n\n") {
+            if let Some(idx) = self.buffer.windows(2).position(|p| p == b"\n\n") {
                 let raw = self.buffer.split_off(idx + 2);
                 let event_block = std::mem::replace(&mut self.buffer, raw);
-                if let Some(event) = parse_sse_block(&event_block)? {
+                let event_block = std::str::from_utf8(&event_block)
+                    .map_err(|e| SseError::Parse(format!("non-utf8 event: {e}")))?;
+                if let Some(event) = parse_sse_block(event_block)? {
                     return Poll::Ready(Some(Ok(event)));
                 }
                 continue; // event block had no data; loop
             }
             // Need more bytes.
             match self.inner.as_mut().poll_next(cx) {
-                Poll::Ready(Some(Ok(chunk))) => {
-                    self.buffer.push_str(
-                        std::str::from_utf8(&chunk)
-                            .map_err(|e| SseError::Parse(format!("non-utf8 chunk: {e}")))?,
-                    );
-                }
+                Poll::Ready(Some(Ok(chunk))) => self.buffer.extend_from_slice(&chunk),
                 Poll::Ready(Some(Err(e))) => return Poll::Ready(Some(Err(SseError::Http(e)))),
                 Poll::Ready(None) => return Poll::Ready(None),
                 Poll::Pending => return Poll::Pending,
@@ -327,5 +325,22 @@ mod tests {
             StreamEvent::Token { text } => assert_eq!(text, "Hi"),
             _ => panic!("wrong variant"),
         }
+    }
+
+    #[test]
+    fn un_accent_coupe_entre_deux_morceaux_ne_casse_pas_le_flux() {
+        use futures::StreamExt;
+        let octets = encode_sse(&StreamEvent::Token {
+            text: "été".into()
+        })
+        .into_bytes();
+        let coupe = octets.iter().position(|o| *o >= 0x80).unwrap() + 1;
+        let morceaux = [
+            Ok(Bytes::copy_from_slice(&octets[..coupe])),
+            Ok(Bytes::copy_from_slice(&octets[coupe..])),
+        ];
+        let mut flux = sse_stream(futures::stream::iter(morceaux));
+        let recu = futures::executor::block_on(flux.next());
+        assert!(matches!(recu, Some(Ok(StreamEvent::Token { text })) if text == "été"));
     }
 }

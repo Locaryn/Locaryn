@@ -8,7 +8,7 @@ export const PRESENTATION_MOBILE: PresentationStep[] = [
   {
     scene: "phone",
     title: "Votre ordinateur, dans votre poche",
-    body: "Cette application se connecte à Locaryn sur votre ordinateur. Sur l'ordinateur, activez le mode serveur dans Réglages → Serveur & fonctions, puis scannez le code affiché, sur le même Wi-Fi.",
+    body: "Cette application se connecte à Locaryn sur votre ordinateur. Sur l'ordinateur, ouvrez Réglages, puis Téléphone ou Serveur, et scannez le code affiché, sur le même Wi-Fi.",
   },
   {
     scene: "local",

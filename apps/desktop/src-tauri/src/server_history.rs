@@ -149,12 +149,12 @@ pub fn store_password(
 
 // ── Commandes Tauri ─────────────────────────────────────────────────────────
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_servers() -> Result<Vec<ServerEntry>, String> {
     Ok(load())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn forget_server(
     core: tauri::State<'_, super::Core>,
     server_url: String,
@@ -165,7 +165,7 @@ pub fn forget_server(
 
 /// Le mot de passe mémorisé, s'il y en a un. La pré-remplissage d'un champ
 /// mot de passe est exactement ce pour quoi ce secret existe.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_saved_password(
     core: tauri::State<'_, super::Core>,
     server_url: String,
@@ -174,7 +174,7 @@ pub fn get_saved_password(
     Ok(saved_password(&core, &server_url, &username))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_saved_password(
     core: tauri::State<'_, super::Core>,
     server_url: String,

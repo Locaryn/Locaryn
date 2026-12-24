@@ -184,7 +184,7 @@ pub struct ReglagesGit {
     pub co_auteur: bool,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn git_reglages() -> ReglagesGit {
     ReglagesGit {
         init_auto: locaryn_config::git::init_auto(),
@@ -192,7 +192,7 @@ pub fn git_reglages() -> ReglagesGit {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_git_reglages(reglages: ReglagesGit) -> Result<(), String> {
     locaryn_config::git::regler(reglages.init_auto, reglages.co_auteur).map_err(|e| e.to_string())
 }
