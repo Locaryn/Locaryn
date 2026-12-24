@@ -63,9 +63,7 @@ flate2 = "1"
 anyhow = { workspace = true }
 tauri-plugin-dialog = "2"
 # Les bannières du système, pour ce qui se termine quand la fenêtre est
-# réduite. Ce greffon tire `notify-rust`, dont la 4.18 exige rustc 1.89 alors
-# que le dépôt épingle 1.88 : le verrou le retient en 4.11, et la résolution
-# échouera bruyamment si quelqu'un le relâche sans monter la chaîne d'outils.
+# réduite.
 tauri-plugin-notification = "2"
 url = "2"
 base64 = "0.22"
@@ -73,8 +71,12 @@ base64 = "0.22"
 sysinfo = { version = "0.32", default-features = false, features = ["disk", "system"] }
 tauri-plugin-single-instance = "2"
 
-# Les demandes d'autorisation des pages (micro, caméra…) passent par l'app :
-# mêmes versions que celles de wry, pour parler à la même vue WebView2.
+# WebView2 natif : demandes d'autorisation des pages (micro, caméra…) et
+# réglages (menu d'Edge, saisie automatique). Mêmes versions que celles de
+# wry, pour parler à la même vue.
 [target.'cfg(windows)'.dependencies]
-webview2-com = "0.38"
-windows-core = "0.61"
+webview2-com = "0.39"
+windows-core = "0.62"
+# Windows Hello (vérification d'identité avant d'afficher un secret).
+windows = { version = "0.61", features = ["Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
+windows-future = "0.2"

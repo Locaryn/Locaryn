@@ -1,0 +1,1 @@
+Crée from scratch un module todo.py : une classe ListeTaches(chemin_fichier) avec ajouter(texte), terminer(texte), restantes() -> liste, persistée en JSON ; et une ligne de commande : python todo.py --fichier F add TEXTE | done TEXTE | list (list affiche une tâche restante par ligne). Les tests de test_todo.py doivent passer : lance-les pour vérifier.

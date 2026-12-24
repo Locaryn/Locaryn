@@ -1047,3 +1047,16 @@ summary::-webkit-details-marker {
   inset: -10px -6px;
   content: "";
 }
+
+/* L'empreinte d'un serveur, à comparer d'un écran à l'autre. */
+.lo-empreinte {
+  display: block;
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

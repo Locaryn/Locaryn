@@ -429,9 +429,21 @@ function Technique({ status }: { status: ServerStatus | null }) {
         <span className="lo-valeur">{status?.port ?? "—"}</span>
       </LigneReglage>
       {status?.running && (
-        <LigneReglage nom="Écoute" compacte>
-          <span className="lo-valeur">{status.bind}</span>
-        </LigneReglage>
+        <>
+          <LigneReglage nom="Écoute" compacte>
+            <span className="lo-valeur">{status.bind}</span>
+          </LigneReglage>
+          {status.authority_fingerprint && (
+            <LigneReglage
+              nom="Empreinte de l'autorité"
+              aide="Un autre PC qui ajoute celui-ci affiche cette empreinte avant d'envoyer le mot de passe : elle doit être identique."
+            >
+              <code className="lo-empreinte" data-no-translate>
+                {status.authority_fingerprint}
+              </code>
+            </LigneReglage>
+          )}
+        </>
       )}
       {status?.fingerprint && (
         <LigneReglage

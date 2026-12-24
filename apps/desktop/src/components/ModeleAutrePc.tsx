@@ -1,7 +1,25 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { demanderConfirmation, empreinteDemandee } from "../lib/confirmEmpreinte";
 import { ACTIVE_MODEL_CHANGED, type CloudModel, type ServeurModeles, core } from "../lib/core";
 import { MenuActions } from "./reglages/MenuActions";
 import { EtatPoint, GroupeReglages, LigneReglage, RepliReglages } from "./reglages/Reglage";
+
+/**
+ * Ajouter un PC, son identité vérifiée : au premier contact, le mot de passe ne
+ * part qu'une fois l'empreinte comparée avec celle affichée sur l'autre écran.
+ */
+async function ajouterVerifie(adresse: string, identifiant: string, motDePasse: string) {
+  try {
+    return await core.serveurModelesAjouter(adresse, identifiant, motDePasse);
+  } catch (e) {
+    const empreinte = empreinteDemandee(e);
+    if (!empreinte) throw e;
+    if (!(await demanderConfirmation(empreinte))) {
+      throw new Error("Ajout annulé : l'autre PC n'a pas été reconnu.");
+    }
+    return core.serveurModelesAjouter(adresse, identifiant, motDePasse, empreinte);
+  }
+}
 
 /** Ce qu'on sait d'un PC ajouté une fois sa liste lue. */
 interface EtatServeur {
@@ -87,7 +105,7 @@ export function ModeleAutrePc() {
 
   const ajouter = (adresse: string, identifiant: string, motDePasse: string) =>
     agir("ajout", async () => {
-      const s = await core.serveurModelesAjouter(adresse, identifiant, motDePasse);
+      const s = await ajouterVerifie(adresse, identifiant, motDePasse);
       return `${s.nom} est ajouté. Choisissez son modèle.`;
     });
 

@@ -167,7 +167,9 @@ impl SshClient {
                 ChannelMsg::ExitStatus { exit_status } => {
                     code = exit_status as i32;
                 }
-                ChannelMsg::Eof | ChannelMsg::Close => break,
+                // OpenSSH envoie le code de sortie *après* la fin des données :
+                // s'arrêter à `Eof` le perdait une fois sur deux (-1).
+                ChannelMsg::Close => break,
                 _ => {}
             }
         }
@@ -235,7 +237,20 @@ async fn authenticate(
         SshAuth::Key { path, passphrase } => {
             let key = russh::keys::load_secret_key(path, passphrase.as_deref().map(|z| z.as_str()))
                 .with_context(|| format!("loading private key {path}"))?;
-            let kwh = PrivateKeyWithHashAlg::new(Arc::new(key), None);
+            // Une clé RSA signe avec le hachage que le serveur annonce
+            // (rsa-sha2-512/256) : sans lui, `ssh-rsa` (SHA-1), qu'OpenSSH
+            // refuse depuis la 8.8 — toute clé `id_rsa` échouait. Un serveur
+            // qui n'annonce rien (antérieur à OpenSSH 7.2) ne connaît que SHA-1.
+            let hash = if key.algorithm().is_rsa() {
+                handle
+                    .best_supported_rsa_hash()
+                    .await
+                    .context("algorithmes de signature du serveur")?
+                    .flatten()
+            } else {
+                None
+            };
+            let kwh = PrivateKeyWithHashAlg::new(Arc::new(key), hash);
             handle
                 .authenticate_publickey(username, kwh)
                 .await

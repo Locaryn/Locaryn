@@ -12,16 +12,20 @@ mod airllm;
 mod apercu;
 mod app_tools;
 mod browser;
+mod webview_natif;
 use locaryn_agent_runtime::approval_gate;
 mod attention;
+mod canal_beta;
 mod client_cert;
 mod cloud_providers;
+mod coffre_conversation;
 mod commandes_ouvertes;
 mod compression;
 mod core_engines;
 mod extensions;
 mod gpu_arbiter;
 mod hooks;
+mod hote_local;
 mod inference_engines;
 mod journaux;
 mod laya_runtime;
@@ -33,7 +37,6 @@ mod memory;
 mod memory_gardener;
 mod mentions;
 mod mises_a_jour;
-mod canal_beta;
 mod model_abilities;
 mod model_recommendations;
 mod model_residency;
@@ -185,7 +188,7 @@ impl Core {
         let sess = client_cert::current_session().ok().flatten()?;
         let cert_dir = locaryn_config::default_data_dir().join("client-tls");
         let client_pem = std::fs::read_to_string(cert_dir.join("client.pem")).ok();
-        let ca_pem = std::fs::read_to_string(cert_dir.join("authority.pem")).ok();
+        let ca_pem = client_cert::autorite_pour(&sess.server_url);
         let fingerprint = locaryn_config::provision::load()
             .ok()
             .flatten()
@@ -7533,6 +7536,11 @@ pub fn run() {
             client_cert::install_client_certificate_from_url,
             client_cert::remove_client_certificate,
             server_history::list_servers,
+            coffre_conversation::verifier_identite,
+            coffre_conversation::coffre_garder,
+            coffre_conversation::coffre_liste,
+            coffre_conversation::coffre_reveler,
+            coffre_conversation::coffre_oublier,
             server_history::forget_server,
             server_history::get_saved_password,
             server_history::set_saved_password,
@@ -7721,6 +7729,8 @@ pub fn run() {
             inference_engines::start_inference_engine,
             inference_engines::stop_inference_engine,
             inference_engines::inference_engine_log,
+            inference_engines::mlx_etat,
+            inference_engines::mlx_installer,
             core_engines::core_status,
             core_engines::core_start,
             core_engines::core_stop,

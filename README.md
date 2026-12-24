@@ -8,7 +8,7 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/Locaryn/locaryn?color=10b981&label=release&logo=github)](https://github.com/Locaryn/Locaryn/releases)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.88%2B-orange.svg?logo=rust)](https://www.rust-lang.org)
+[![Rust](https://img.shields.io/badge/rust-1.94%2B-orange.svg?logo=rust)](https://www.rust-lang.org)
 [![Tauri v2](https://img.shields.io/badge/tauri-v2-24c8db.svg?logo=tauri)](https://tauri.app)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android%20%7C%20Web-purple.svg)](https://github.com/Locaryn/locaryn/releases)
 [![Stars](https://img.shields.io/github/stars/Locaryn/locaryn?style=flat&color=yellow)](https://github.com/Locaryn/locaryn)
@@ -152,7 +152,7 @@ Le plugin **`plugin-model-training`** intègre une suite d'outils avancés pour 
 ## 🚀 Démarrage Rapide
 
 ### Prérequis
-- **Rust** 1.88+
+- **Rust** 1.94+
 - **Node.js** 22+ & **pnpm** 9+
 
 ### Installation & Lancement en Développement

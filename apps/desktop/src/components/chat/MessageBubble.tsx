@@ -5,13 +5,14 @@ import { ouvrirLien } from "../../lib/apercuPage";
 import { langueDesDates } from "../../lib/dates";
 import { t } from "../../lib/i18n";
 import { echecVisible } from "../../lib/messages";
-import { ecrirePressePapiers, ecrirePressePapiersRiche } from "../../lib/pressePapiers";
+import { ecrirePressePapiersRiche } from "../../lib/pressePapiers";
 import type { GraviteNote, NoteReponse } from "../../lib/rapports";
 import { splitReasoning } from "../../lib/reasoning";
 import { patcherBlocs, useTexteFluide } from "../../lib/texteFluide";
 import { ImagesDuMessage, SuiviDeForge } from "./ImagesDuMessage";
 import { PiedReponse } from "./PiedReponse";
 import { ReasoningBlock } from "./ReasoningBlock";
+import { TexteMasque, copiePermise, copierProtege, masquerDom, texteClair } from "./SecretMasque";
 
 export type { MediaForge };
 
@@ -189,7 +190,7 @@ export function MessageBubble({
       if (pre.dataset.enhanced === "1") continue;
       pre.dataset.enhanced = "1";
       // Le code se lit au clic : pendant l'écriture, le bloc s'allonge encore.
-      const lireCode = () => pre.querySelector("code")?.textContent ?? "";
+      const lireCode = () => texteClair(pre.querySelector("code"));
       const lang = (pre.dataset.lang || "").toLowerCase();
 
       const bar = document.createElement("div");
@@ -210,9 +211,10 @@ export function MessageBubble({
         // textarea + execCommand so copying works in every embedding context.
         let ok = false;
         const code = lireCode();
+        let refuse = false;
         try {
-          await ecrirePressePapiers(code);
-          ok = true;
+          ok = await copierProtege(code);
+          refuse = !ok;
         } catch {
           try {
             const ta = document.createElement("textarea");
@@ -227,7 +229,7 @@ export function MessageBubble({
             ok = false;
           }
         }
-        copyBtn.textContent = t(ok ? "Copié" : "Échec");
+        copyBtn.textContent = t(ok ? "Copié" : refuse ? "Refusé" : "Échec");
         window.setTimeout(() => {
           copyBtn.textContent = t("Copier");
         }, 1500);
@@ -246,6 +248,9 @@ export function MessageBubble({
 
       pre.prepend(bar);
     }
+    // Après la barre : le bouton Copier a lu le code en clair, protégé par
+    // la vérification d'identité ; l'écran, lui, ne montre que le début.
+    masquerDom(root);
     // `executable`, pas `onRunCode` : une fonction neuve à chaque rendu du
     // panneau faisait relire tout le Markdown de tous les messages.
   }, [answer, executable, runTarget]);
@@ -254,7 +259,7 @@ export function MessageBubble({
     try {
       // The answer, not the scratchpad: nobody wants to paste the model's
       // deliberation into a document.
-      await ecrirePressePapiers(role === "assistant" ? splitReasoning(text).answer : text);
+      if (!(await copierProtege(role === "assistant" ? splitReasoning(text).answer : text))) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch (err) {
@@ -274,6 +279,7 @@ export function MessageBubble({
       .filter(Boolean)
       .join("\n");
     try {
+      if (!(await copiePermise(texte))) return;
       await ecrirePressePapiersRiche(html, texte);
       setCopiedTout(true);
       setTimeout(() => setCopiedTout(false), 1500);
@@ -307,7 +313,11 @@ export function MessageBubble({
               : `Compte rendu du sous-agent « ${nom} », envoyé au modèle`}
           </span>
         </div>
-        {corps && <div className="locaryn-msg-text">{corps}</div>}
+        {corps && (
+          <div className="locaryn-msg-text">
+            <TexteMasque texte={corps} />
+          </div>
+        )}
       </div>
     );
   }
@@ -386,7 +396,11 @@ export function MessageBubble({
                 )}
               </div>
             )}
-            {text && <div className="locaryn-msg-text">{text}</div>}
+            {text && (
+              <div className="locaryn-msg-text">
+                <TexteMasque texte={text} />
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -38,6 +38,7 @@ import {
 } from "../lib/modelRegistry";
 import { classifyModel, nsfwReason } from "../lib/modelSafety";
 import { HardwareBenchmarkModal } from "./HardwareBenchmarkModal";
+import { MlxConseil } from "./MlxConseil";
 import { ResponsibilityGate } from "./ResponsibilityGate";
 import { SpeedBadge, findMetric } from "./SpeedBadge";
 import { Tiroir } from "./Tiroir";
@@ -1731,6 +1732,7 @@ export function ModelBrowser({
 
   return (
     <div className="locaryn-models">
+      <MlxConseil />
       <div className="lo-barre">
         <ChampRecherche valeur={query} libelle="Chercher un modèle" onChange={setQuery} />
         <select

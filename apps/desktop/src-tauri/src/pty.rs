@@ -294,11 +294,12 @@ mod tests {
             }
         });
         // Calculé par le shell : la sortie ne peut pas être le simple écho de
-        // la frappe.
+        // la frappe. `$((1+1))` vaut 2 pour bash comme pour PowerShell ;
+        // `$(1+1)` n'était compris que de PowerShell.
         ouvert
             .session
             .ecriture
-            .write_all(b"echo locaryn-$(1+1)-ok\r")
+            .write_all(b"echo locaryn-$((1+1))-ok\r")
             .expect("écriture");
         ouvert.session.ecriture.flush().expect("vidage");
         let limite = std::time::Instant::now() + std::time::Duration::from_secs(30);

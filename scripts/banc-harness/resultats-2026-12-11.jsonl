@@ -1,0 +1,24 @@
+{"h": "locaryn", "t": "t1", "essai": 1, "debut": 1797005258.3354864, "fin": 1797005271.5517554, "duree": 13.2, "code": 0, "tests": "3 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t1", "essai": 1, "debut": 1797005271.8650553, "fin": 1797005284.6270118, "duree": 12.8, "code": 0, "tests": "3 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t2", "essai": 1, "debut": 1797005284.8934283, "fin": 1797005306.462085, "duree": 21.6, "code": 0, "tests": "4 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t2", "essai": 1, "debut": 1797005306.746325, "fin": 1797005318.8397045, "duree": 12.1, "code": 0, "tests": "4 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t3", "essai": 1, "debut": 1797005319.1167994, "fin": 1797005337.30347, "duree": 18.2, "code": 0, "tests": "5 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t3", "essai": 1, "debut": 1797005337.56083, "fin": 1797005360.058196, "duree": 22.5, "code": 0, "tests": "5 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t4", "essai": 1, "debut": 1797005360.329261, "fin": 1797005403.0308878, "duree": 42.7, "code": 0, "tests": "2 passed in 0.10s", "ok": true}
+{"h": "opencode", "t": "t4", "essai": 1, "debut": 1797005403.4092617, "fin": 1797005422.1630967, "duree": 18.8, "code": 0, "tests": "2 passed in 0.10s", "ok": true}
+{"h": "locaryn", "t": "t1", "essai": 2, "debut": 1797005422.5643013, "fin": 1797005424.2018378, "duree": 1.6, "code": 0, "tests": "2 failed, 1 passed in 0.01s", "ok": false}
+{"h": "opencode", "t": "t1", "essai": 2, "debut": 1797005424.4832823, "fin": 1797005439.6155329, "duree": 15.1, "code": 0, "tests": "3 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t2", "essai": 2, "debut": 1797005439.9081383, "fin": 1797005505.5849557, "duree": 65.7, "code": 0, "tests": "4 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t2", "essai": 2, "debut": 1797005505.9064012, "fin": 1797005547.1544194, "duree": 41.2, "code": 0, "tests": "4 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t3", "essai": 2, "debut": 1797005547.4958596, "fin": 1797005563.5383594, "duree": 16.0, "code": 0, "tests": "5 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t3", "essai": 2, "debut": 1797005563.8185763, "fin": 1797005605.7608905, "duree": 41.9, "code": 0, "tests": "5 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t4", "essai": 2, "debut": 1797005606.0103245, "fin": 1797005632.1410677, "duree": 26.1, "code": 0, "tests": "2 passed in 0.12s", "ok": true}
+{"h": "locaryn", "t": "t1", "essai": 3, "debut": 1797005641.5842922, "fin": 1797005651.848022, "duree": 10.3, "code": 0, "tests": "3 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t1", "essai": 3, "debut": 1797005652.1223848, "fin": 1797005665.1138494, "duree": 13.0, "code": 0, "tests": "3 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t2", "essai": 3, "debut": 1797005665.3759117, "fin": 1797005722.298481, "duree": 56.9, "code": 0, "tests": "4 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t2", "essai": 3, "debut": 1797005722.5716643, "fin": 1797005770.7427716, "duree": 48.2, "code": 0, "tests": "4 passed in 0.01s", "ok": true}
+{"h": "locaryn", "t": "t3", "essai": 3, "debut": 1797005771.0143576, "fin": 1797005789.3686538, "duree": 18.4, "code": 0, "tests": "5 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t3", "essai": 3, "debut": 1797005789.6550863, "fin": 1797005811.886542, "duree": 22.2, "code": 0, "tests": "5 passed in 0.01s", "ok": true}
+{"h": "opencode", "t": "t4", "essai": 2, "debut": 1797017549.1500578, "fin": 1797017593.5197363, "duree": 44.4, "code": 0, "tests": "2 passed in 0.09s", "ok": true}
+{"h": "locaryn", "t": "t4", "essai": 3, "debut": 1797017593.871142, "fin": 1797017615.7462723, "duree": 21.9, "code": 0, "tests": "2 passed in 0.10s", "ok": true}
+{"h": "opencode", "t": "t4", "essai": 3, "debut": 1797017616.120379, "fin": 1797017665.7540464, "duree": 49.6, "code": 0, "tests": "1 failed, 1 passed in 0.10s", "ok": false}

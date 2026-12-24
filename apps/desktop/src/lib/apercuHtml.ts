@@ -10,13 +10,21 @@
 
 const MEMOIRE_DE_REMPLACEMENT = `<script>(function(){function memoire(){var d={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(d,k)?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}}}["localStorage","sessionStorage"].forEach(function(n){try{window[n].getItem("")}catch(e){Object.defineProperty(window,n,{value:memoire(),configurable:true})}})})();</script>`;
 
-/** Le document à donner à `srcDoc`. */
+/** Le clic droit d'un aperçu reste à la page : sans cela, le menu du
+ *  navigateur (« Actualiser », « Inspecter »…) s'ouvrait dans l'application.
+ *  Les gestionnaires de la page passent avant, son propre menu fonctionne. */
+const SANS_MENU_NATIF =
+  '<script>window.addEventListener("contextmenu",function(e){e.preventDefault()})</script>';
+
+/** Le document à donner à `srcDoc`. Les scripts vont après `<head>` (ou
+ *  `<html>`) : placés avant un `<!doctype>`, ils feraient passer la page en
+ *  mode de compatibilité. */
 export function documentApercu(html: string): string {
-  const entete = MEMOIRE_DE_REMPLACEMENT;
-  const head = /<head[^>]*>/i.exec(html);
-  if (head) {
-    const fin = head.index + head[0].length;
+  const entete = MEMOIRE_DE_REMPLACEMENT + SANS_MENU_NATIF;
+  const m = /<head[^>]*>|<html[^>]*>/i.exec(html);
+  if (m) {
+    const fin = m.index + m[0].length;
     return html.slice(0, fin) + entete + html.slice(fin);
   }
-  return entete + html;
+  return /^\s*<!doctype/i.test(html) ? html.replace(/>/, `>${entete}`) : entete + html;
 }

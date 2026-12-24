@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { AboutSettings } from "../components/AboutSettings";
 import { ApiKeysSettings } from "../components/ApiKeysSettings";
 import { CautionSettings } from "../components/CautionSettings";
+import { CoffreSettings } from "../components/CoffreSettings";
 import { ConnectionSettings } from "../components/ConnectionSettings";
 import { ConnectorsSettings } from "../components/ConnectorsSettings";
 import { DecisionSettings } from "../components/DecisionSettings";
@@ -323,7 +324,12 @@ function VoletTechnique({ rubrique, ...props }: Props & { rubrique: RubriqueId }
     case "connectors":
       return <ConnectorsSettings />;
     case "secrets":
-      return <SecretsSettings />;
+      return (
+        <>
+          <SecretsSettings />
+          <CoffreSettings />
+        </>
+      );
     case "server":
       return (
         <>

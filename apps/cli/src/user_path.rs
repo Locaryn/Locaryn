@@ -39,6 +39,7 @@ pub fn depuis_les_arguments() -> Option<i32> {
 }
 
 /// La nouvelle valeur du PATH, ou `None` si elle ne change pas.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn recompose(actuel: &str, dossier: &str, ajouter: bool) -> Option<String> {
     let normal = |s: &str| s.trim().trim_end_matches(['\\', '/']).to_lowercase();
     let cible = normal(dossier);

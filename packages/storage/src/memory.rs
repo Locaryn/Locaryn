@@ -135,7 +135,7 @@ impl MemoryRepo {
     /// les montre — `vous` d'abord, puis `sujets`, `zones`, `personnes` — et
     /// les plus récemment mises à jour en tête de chaque groupe.
     pub async fn list(&self, user_id: Option<&str>) -> Result<Vec<MemoryEntry>, StorageError> {
-        let rows = sqlx::query_as::<_, MemoryEntryRow>(&format!(
+        let rows = sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW_COLUMNS} FROM memory_entries \
              WHERE COALESCE(user_id, '') = COALESCE(?, '') \
              ORDER BY \
@@ -144,7 +144,7 @@ impl MemoryRepo {
                     WHEN 'zones' THEN 2 WHEN 'personnes' THEN 3 ELSE 4 \
                 END, \
                 updated_at DESC"
-        ))
+        )))
         .bind(user_id)
         .fetch_all(&self.pool)
         .await?;
@@ -183,9 +183,9 @@ impl MemoryRepo {
 
     /// Une fiche par son identifiant.
     pub async fn find(&self, id: &str) -> Result<MemoryEntry, StorageError> {
-        let row = sqlx::query_as::<_, MemoryEntryRow>(&format!(
+        let row = sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW_COLUMNS} FROM memory_entries WHERE id = ?"
-        ))
+        )))
         .bind(id)
         .fetch_optional(&self.pool)
         .await?
@@ -214,10 +214,10 @@ impl MemoryRepo {
         }
         let group = normalize_group(group);
         let mut tx = self.pool.begin().await?;
-        let existing = sqlx::query_as::<_, MemoryEntryRow>(&format!(
+        let existing = sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
             "SELECT {ROW_COLUMNS} FROM memory_entries \
              WHERE COALESCE(user_id, '') = COALESCE(?, '') AND group_name = ? AND lower(title) = lower(?)"
-        ))
+        )))
         .bind(user_id)
         .bind(group)
         .bind(title)
@@ -237,10 +237,10 @@ impl MemoryRepo {
                     details.push(detail.to_string());
                 }
                 let details_json = serde_json::to_string(&details).unwrap_or_else(|_| "[]".into());
-                sqlx::query_as::<_, MemoryEntryRow>(&format!(
+                sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
                     "UPDATE memory_entries SET details = ?, source = ?, updated_at = ? \
                      WHERE id = ? RETURNING {ROW_COLUMNS}"
-                ))
+                )))
                 .bind(&details_json)
                 .bind(source)
                 .bind(&now)
@@ -256,12 +256,12 @@ impl MemoryRepo {
                     vec![detail.to_string()]
                 };
                 let details_json = serde_json::to_string(&details).unwrap_or_else(|_| "[]".into());
-                sqlx::query_as::<_, MemoryEntryRow>(&format!(
+                sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
                     "INSERT INTO memory_entries \
                      (id, user_id, group_name, title, summary, details, source, created_at, updated_at) \
                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
                      RETURNING {ROW_COLUMNS}"
-                ))
+                )))
                 .bind(&id)
                 .bind(user_id)
                 .bind(group)
@@ -282,10 +282,10 @@ impl MemoryRepo {
     /// Corrige le résumé d'une fiche — ce qui se montre sans l'ouvrir.
     pub async fn set_summary(&self, id: &str, summary: &str) -> Result<MemoryEntry, StorageError> {
         let now = chrono::Utc::now().to_rfc3339();
-        let row = sqlx::query_as::<_, MemoryEntryRow>(&format!(
+        let row = sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
             "UPDATE memory_entries SET summary = ?, updated_at = ? WHERE id = ? \
              RETURNING {ROW_COLUMNS}"
-        ))
+        )))
         .bind(summary.trim())
         .bind(&now)
         .bind(id)
@@ -304,10 +304,10 @@ impl MemoryRepo {
             ));
         }
         let now = chrono::Utc::now().to_rfc3339();
-        let row = sqlx::query_as::<_, MemoryEntryRow>(&format!(
+        let row = sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
             "UPDATE memory_entries SET title = ?, updated_at = ? WHERE id = ? \
              RETURNING {ROW_COLUMNS}"
-        ))
+        )))
         .bind(title)
         .bind(&now)
         .bind(id)
@@ -320,10 +320,10 @@ impl MemoryRepo {
     /// Déplace une fiche dans un autre groupe.
     pub async fn set_group(&self, id: &str, group: &str) -> Result<MemoryEntry, StorageError> {
         let now = chrono::Utc::now().to_rfc3339();
-        let row = sqlx::query_as::<_, MemoryEntryRow>(&format!(
+        let row = sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
             "UPDATE memory_entries SET group_name = ?, updated_at = ? WHERE id = ? \
              RETURNING {ROW_COLUMNS}"
-        ))
+        )))
         .bind(normalize_group(group))
         .bind(&now)
         .bind(id)
@@ -342,10 +342,10 @@ impl MemoryRepo {
     ) -> Result<MemoryEntry, StorageError> {
         let now = chrono::Utc::now().to_rfc3339();
         let details_json = serde_json::to_string(details).unwrap_or_else(|_| "[]".into());
-        let row = sqlx::query_as::<_, MemoryEntryRow>(&format!(
+        let row = sqlx::query_as::<_, MemoryEntryRow>(sqlx::AssertSqlSafe(format!(
             "UPDATE memory_entries SET details = ?, updated_at = ? WHERE id = ? \
              RETURNING {ROW_COLUMNS}"
-        ))
+        )))
         .bind(&details_json)
         .bind(&now)
         .bind(id)

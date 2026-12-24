@@ -447,6 +447,7 @@ async fn relay_approval(
             diff: None,
             is_remote: false,
             installation: false,
+            hors_projet: None,
         })
         .await;
 

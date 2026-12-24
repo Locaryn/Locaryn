@@ -145,18 +145,6 @@ pub async fn announce_pairing(device_label: Option<String>) -> Result<bool, Stri
     Ok(resp.status().is_success())
 }
 
-/// The device session token delivered by `POST /v1/auth/pair/confirm`.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub struct PairConfirmResult {
-    /// Session token for this device — stored like a sign-in token.
-    pub token: String,
-    /// ISO expiry of the session, as returned by the server.
-    pub expires_at: Option<String>,
-    /// Normalized device label the server recorded.
-    pub device_label: String,
-}
-
 /// Circuit B, step 2: the person types the 6-digit code shown under the QR
 /// on the host. The server validates it (2 min TTL, single use, 5 attempts)
 /// and answers with a device session token — stored exactly like a sign-in

@@ -86,8 +86,7 @@ pub fn peek(reasoning: &str, max: usize) -> String {
     let last = reasoning
         .lines()
         .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .next_back()
+        .rfind(|l| !l.is_empty())
         .unwrap_or("");
     if last.chars().count() > max {
         let cut: String = last.chars().take(max.saturating_sub(1)).collect();

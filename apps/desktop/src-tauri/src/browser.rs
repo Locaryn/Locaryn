@@ -371,6 +371,7 @@ fn creer_une_fois(
             LogicalSize::new(cadre.width.max(1.0), cadre.height.max(1.0)),
         )
         .map_err(|e| format!("navigateur impossible à créer : {e}"))?;
+    crate::webview_natif::epurer_navigateur(&v);
     let app_vue = app.clone();
     v.with_webview(move |vue| crate::permissions_web::brancher(app_vue, label, vue))
         .map_err(|e| e.to_string())?;

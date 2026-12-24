@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type InferenceConfig, type InferenceProfile, type KvCacheType, core } from "../lib/core";
+import {
+  type CautionLevel,
+  type InferenceConfig,
+  type InferenceProfile,
+  type KvCacheType,
+  core,
+} from "../lib/core";
 import { echecVisible } from "../lib/messages";
 import { useProfile } from "../lib/profile";
 import { ChampNombre } from "./reglages/ChampNombre";
@@ -13,21 +19,65 @@ import {
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-const PROFILES: (OptionChoix<InferenceProfile> & { aide: string })[] = [
+/** `gpu_layers` qui laisse le moteur répartir les couches entre la carte et la
+ *  mémoire vive, contexte fixé (`GPU_LAYERS_FIT` côté superviseur). */
+const COUCHES_REPARTIES = -2;
+
+type Placement = "auto" | "gpu" | "mixte" | "ram" | "disque";
+
+/** Où tourne le modèle, dense ou à experts (les experts d'un MoE partent en
+ *  mémoire vive d'abord). */
+const PLACEMENTS: (OptionChoix<Placement> & { aide: string })[] = [
   {
     value: "auto",
-    label: "Automatique",
+    label: "Auto",
     aide: "Le modèle entier sur la carte s'il y tient, le contexte dans la mémoire vidéo qui reste.",
   },
+  { value: "gpu", label: "Carte", aide: "Tout sur la carte graphique : le plus rapide." },
   {
-    value: "eco",
-    label: "Économe",
-    aide: "Processeur seul : la carte graphique reste libre. Bien plus lent.",
+    value: "mixte",
+    label: "Carte + RAM",
+    aide: "Pour un modèle plus gros que la carte : le reste va en mémoire vive.",
+  },
+  {
+    value: "ram",
+    label: "Processeur",
+    aide: "La carte graphique reste libre. Bien plus lent.",
+  },
+  {
+    value: "disque",
+    label: "+ Disque",
+    aide: "Pour un modèle énorme, plus gros que toute la mémoire. Très lent.",
   },
 ];
 
-/** Les profils d'avant, toujours lisibles dans une configuration enregistrée. */
+/** Le placement que décrit une configuration, ou `null` pour un réglage fin. */
+function placementDe(cfg: InferenceConfig, prudence: CautionLevel | null): Placement | null {
+  if (cfg.profile === "auto") return "auto";
+  if (cfg.gpu_layers === 0) return "ram";
+  if (cfg.gpu_layers === COUCHES_REPARTIES) return prudence === "risque" ? "disque" : "mixte";
+  return cfg.gpu_layers === -1 && cfg.n_cpu_moe === 0 ? "gpu" : null;
+}
+
+/** Ce que change un placement dans la configuration. */
+function reglagesDe(id: Placement, cfg: InferenceConfig): Partial<InferenceConfig> {
+  if (id === "ram") return { gpu_layers: 0, n_cpu_moe: 0 };
+  if (id === "gpu") return { gpu_layers: -1, n_cpu_moe: 0 };
+  return {
+    gpu_layers: COUCHES_REPARTIES,
+    // Les experts d'un MoE en mémoire vive, l'attention sur la carte : sans
+    // effet sur un modèle dense, dont les couches se répartissent seules.
+    n_cpu_moe: -1,
+    // Un contexte fixe : réparti, le moteur déplace des couches plutôt que de
+    // rogner le contexte jusqu'à 8K.
+    context_length: cfg.context_length || 16384,
+    ...(id === "disque" ? { use_mmap: true } : {}),
+  };
+}
+
+/** Les profils sans placement équivalent, toujours lisibles dans une configuration enregistrée. */
 const ANCIENS_PROFILS: Record<string, string> = {
+  eco: "Économe",
   balanced: "Équilibré",
   performance: "Performance",
   turbo: "Turbo",
@@ -38,13 +88,13 @@ const ANCIENS_PROFILS: Record<string, string> = {
  *  jeton interne (« balanced »). */
 function nomDuProfil(id: string): string {
   if (id === "custom") return "Personnalisé";
-  return PROFILES.find((p) => p.value === id)?.label ?? ANCIENS_PROFILS[id] ?? id;
+  return ANCIENS_PROFILS[id] ?? id;
 }
 
-/** Le profil qui convient à la machine : sans carte graphique, le processeur ;
- *  avec, l'automatique, qui s'adapte à sa mémoire. */
-function profilConseille(vramGo: number): InferenceProfile {
-  return vramGo <= 0 ? "eco" : "auto";
+/** Le placement qui convient à la machine : sans carte graphique, le
+ *  processeur ; avec, l'automatique, qui s'adapte à sa mémoire. */
+function placementConseille(vramGo: number): Placement {
+  return vramGo <= 0 ? "ram" : "auto";
 }
 
 const CACHES: OptionChoix<KvCacheType>[] = [
@@ -85,6 +135,7 @@ function useConfiguration() {
   const [hw, setHw] = useState<Materiel | null>(null);
   const [saved, setSaved] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [prudence, setPrudence] = useState<CautionLevel | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // La dernière configuration connue, lue hors des mises à jour d'état : les
@@ -106,6 +157,10 @@ function useConfiguration() {
       .checkHardware()
       .then((h) => setHw({ vram: h.total_vram_gb, ram: h.total_ram_gb, cores: h.cpu_cores ?? 4 }))
       .catch((e: unknown) => console.warn("matériel illisible", e));
+    core
+      .cautionLevel()
+      .then(setPrudence)
+      .catch((e: unknown) => console.warn("prudence illisible", e));
     return () => {
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (savedTimer.current) clearTimeout(savedTimer.current);
@@ -171,12 +226,32 @@ function useConfiguration() {
     [commit],
   );
 
-  return { cfg, hw, saved, loadError, patch, applyProfile };
+  /** Placer le modèle. Le disque demande en plus de lever le refus des modèles
+   *  trop gros ; en revenir le rétablit. */
+  const placer = useCallback(
+    async (id: Placement) => {
+      const prev = cfgRef.current;
+      if (!prev) return;
+      if (id === "auto") await applyProfile("auto");
+      else patch(reglagesDe(id, prev));
+      const voulue = id === "disque" ? "risque" : prudence === "risque" ? "equilibre" : null;
+      if (!voulue || voulue === prudence) return;
+      try {
+        await core.setCautionLevel(voulue);
+        setPrudence(voulue);
+      } catch (e) {
+        setLoadError(String(e).replace(/^Error:\s*/, ""));
+      }
+    },
+    [applyProfile, patch, prudence],
+  );
+
+  return { cfg, hw, saved, loadError, prudence, patch, placer };
 }
 
 /** Comment le modèle s'exécute sur cette machine. */
 export function PerformancePanel() {
-  const { cfg, hw, saved, loadError, patch, applyProfile } = useConfiguration();
+  const { cfg, hw, saved, loadError, prudence, patch, placer } = useConfiguration();
   const simple = useProfile().mode === "simple";
   if (!cfg) return <p className="lo-vide">{loadError ?? "Chargement…"}</p>;
 
@@ -194,7 +269,7 @@ export function PerformancePanel() {
           {loadError}
         </div>
       )}
-      <Profil cfg={cfg} hw={hw} onProfil={applyProfile} />
+      <Emplacement cfg={cfg} hw={hw} prudence={prudence} onPlacer={placer} />
       <p className="lo-note" aria-live="polite">
         {saved
           ? "Enregistré. S'applique au prochain chargement du modèle."
@@ -205,34 +280,38 @@ export function PerformancePanel() {
   );
 }
 
-function Profil({
+function Emplacement({
   cfg,
   hw,
-  onProfil,
+  prudence,
+  onPlacer,
 }: {
   cfg: InferenceConfig;
   hw: Materiel | null;
-  onProfil: (id: InferenceProfile) => Promise<void>;
+  prudence: CautionLevel | null;
+  onPlacer: (id: Placement) => Promise<void>;
 }) {
-  const conseille = hw ? profilConseille(hw.vram) : null;
-  const connu = PROFILES.find((p) => p.value === cfg.profile);
+  const actuel = placementDe(cfg, prudence);
+  const connu = PLACEMENTS.find((p) => p.value === actuel);
+  const conseille = PLACEMENTS.find((p) => hw && p.value === placementConseille(hw.vram));
   const machine = hw
     ? `${hw.vram.toFixed(1)} Go de mémoire vidéo, ${hw.ram.toFixed(0)} Go de mémoire vive, ${hw.cores} cœurs.`
     : "Machine en cours de lecture…";
   const conseil =
-    conseille && conseille !== cfg.profile ? ` Conseillé ici : ${nomDuProfil(conseille)}.` : "";
+    conseille && conseille.value !== actuel ? ` Conseillé ici : ${conseille.label}.` : "";
   return (
     <>
       <LigneReglage nom="Cette machine" aide={machine} />
       <LigneReglage
-        nom="Profil"
+        nom="Où tourne le modèle"
+        large
         aide={`${connu ? connu.aide : `Profil en cours : ${nomDuProfil(cfg.profile)}, réglé à la main.`}${conseil}`}
       >
         <ChoixReglage
-          label="Profil"
-          valeur={cfg.profile}
-          options={PROFILES}
-          onChange={(id) => void onProfil(id)}
+          label="Où tourne le modèle"
+          valeur={actuel}
+          options={PLACEMENTS}
+          onChange={(id) => void onPlacer(id)}
         />
       </LigneReglage>
     </>
@@ -242,6 +321,7 @@ function Profil({
 /** « Toutes », « Processeur » ou « N couches » : le nombre de couches d'un
  *  modèle varie (24 à 80), un pourcentage sur une base supposée mentait. */
 function couchesLisibles(n: number): string {
+  if (n === COUCHES_REPARTIES) return "Réparties";
   if (n === -1) return "Toutes";
   return n === 0 ? "Processeur" : `${n} couches`;
 }
@@ -309,7 +389,7 @@ function Memoire({ cfg, patch }: VoletProps) {
         <Curseur
           id="perf-couches"
           max={101}
-          valeur={cfg.gpu_layers === -1 ? 101 : cfg.gpu_layers}
+          valeur={cfg.gpu_layers < 0 ? 101 : cfg.gpu_layers}
           libelle={couchesLisibles(cfg.gpu_layers)}
           onChange={(n) => patch({ gpu_layers: n >= 100 ? -1 : n })}
         />
