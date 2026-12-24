@@ -7,9 +7,6 @@ import { echecVisible } from "../../lib/messages";
 import { ecrirePressePapiers } from "../../lib/pressePapiers";
 import { EntreesDeMenu } from "./MenuDeLaBarre";
 
-/** Hauteur approchée du menu : plus près du bord bas, il s'ouvre au-dessus. */
-const MENU_HAUTEUR = 250;
-
 type Actions = {
   onSelect: (p: Project) => void;
   onNewSession: (p: Project) => void;
@@ -92,7 +89,7 @@ function MenuProjet({ projet, actions }: { projet: Project; actions: Actions }) 
   const basculer = (e: MouseEvent<HTMLButtonElement>) => {
     if (menu) return fermer();
     const r = e.currentTarget.getBoundingClientRect();
-    ouvrir({ x: r.left, y: Math.max(8, Math.min(r.bottom + 4, innerHeight - MENU_HAUTEUR)) });
+    ouvrir({ x: r.left, y: r.bottom + 4 });
   };
   return (
     <>

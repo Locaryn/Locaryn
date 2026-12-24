@@ -1,4 +1,4 @@
-import { Icon } from "@locaryn/ui-core";
+import { Icon, useColleAuBas } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { documentApercu } from "../lib/apercuHtml";
 import { type ModelAbilities, core } from "../lib/core";
@@ -134,21 +134,10 @@ export function RunPanel() {
 }
 
 function TerminalView({ run }: { run: Extract<RunView, { kind: "terminal" }> }) {
-  const ref = useRef<HTMLDivElement | null>(null);
-
-  // Follow the tail, but only while the user is already at the bottom —
-  // otherwise scrolling back to read an error fights the incoming output.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: les lignes ne sont pas lues ici, elles déclenchent : sans elles, la vue resterait immobile pendant que la sortie défile.
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 60) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [run.lines]);
+  const { ref, onScroll } = useColleAuBas<HTMLDivElement>(run.lines);
 
   return (
-    <div className="locaryn-run-term" ref={ref}>
+    <div className="locaryn-run-term" ref={ref} onScroll={onScroll}>
       <div className="locaryn-run-cwd">{run.cwd}</div>
       <div className="locaryn-run-cmd">$ {run.command}</div>
       {run.lines.map((l, i) => (

@@ -29,7 +29,7 @@ html.lo-scanning .lm-contenu {
 }
 /* Un écran arrive de sa droite, à peine : le regard sait d'où il vient. */
 .lm-scene > .lm-ecran {
-  animation: lm-arrive var(--dur-med) var(--ease-out) both;
+  animation: lm-arrive var(--dur-med) var(--ease-out) backwards;
 }
 @keyframes lm-arrive {
   from {
@@ -95,7 +95,7 @@ html.lo-scanning .lm-contenu {
   border-bottom: 1px solid var(--border);
   color: var(--warn);
   font-size: var(--text-sm);
-  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  animation: lo-fade-in var(--dur-med) var(--ease) backwards;
 }
 
 /* ── Une action de texte, sans cadre ── */

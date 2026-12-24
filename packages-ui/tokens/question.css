@@ -17,7 +17,7 @@
   border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-2);
-  animation: locaryn-ilot-entree 420ms var(--ease-out) both;
+  animation: locaryn-ilot-entree 420ms var(--ease-out) backwards;
   transition: opacity var(--dur-med) var(--ease-in), transform var(--dur-med) var(--ease-in);
 }
 .locaryn-ilot[data-urgence="erreur"] {

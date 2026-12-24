@@ -117,13 +117,13 @@
 }
 .locaryn-fil-squelette {
   /* Une lecture rapide ne montre rien : le squelette n'arrive qu'après. */
-  animation: lo-fade-in var(--dur-med) var(--ease) 140ms both;
+  animation: lo-fade-in var(--dur-med) var(--ease) 140ms backwards;
 }
 .locaryn-fil-squelette > :nth-child(2) {
   align-self: flex-end;
 }
 .locaryn-msg-anim {
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 
 /* ── L'accueil d'une conversation vide ── */
@@ -132,7 +132,7 @@
   max-width: var(--measure);
   margin: auto;
   padding: var(--space-6) 28px;
-  animation: lo-fade-up var(--dur-slow) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-slow) var(--ease-out) backwards;
 }
 .locaryn-accueil h1 {
   margin: 0 0 var(--space-6);
@@ -333,7 +333,7 @@
   object-fit: cover;
 }
 .locaryn-msg-vignette.is-neuve img {
-  animation: locaryn-image-arrive 620ms var(--ease-out) both;
+  animation: locaryn-image-arrive 620ms var(--ease-out) backwards;
 }
 @keyframes locaryn-image-arrive {
   from {
@@ -380,7 +380,7 @@
   max-width: 420px;
   color: var(--text-dim);
   font-size: var(--text-sm);
-  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  animation: lo-fade-in var(--dur-med) var(--ease) backwards;
 }
 .locaryn-attente-ligne {
   display: flex;
@@ -477,7 +477,7 @@ button.locaryn-outil-ligne:hover {
   transform: rotate(180deg);
 }
 .locaryn-outil {
-  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  animation: lo-fade-in var(--dur-med) var(--ease) backwards;
 }
 .locaryn-outil-verbe {
   flex: none;
@@ -523,7 +523,7 @@ button.locaryn-outil-ligne:hover {
 }
 .locaryn-outil-detail {
   padding: var(--space-2) 0 var(--space-3);
-  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  animation: lo-fade-in var(--dur-med) var(--ease) backwards;
 }
 .locaryn-outil-section {
   margin: 0 0 var(--space-1);
@@ -824,7 +824,7 @@ button.locaryn-outil-ligne:hover {
 /* ── Les suites proposées ── */
 .locaryn-followups {
   margin-top: var(--space-3);
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 .locaryn-followups-label {
   display: block;
@@ -1471,7 +1471,7 @@ button.locaryn-outil-ligne:hover {
   overflow: hidden;
   border-radius: 14px;
   background: var(--surface-2);
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 .locaryn-attach-chip img {
   display: block;
@@ -1697,7 +1697,7 @@ button.locaryn-outil-ligne:hover {
   inset: 0;
   z-index: 1400;
   background: rgba(9, 10, 11, 0.93);
-  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  animation: lo-fade-in var(--dur-med) var(--ease) backwards;
   transition: background-color 260ms var(--ease);
 }
 .locaryn-vision-voile.is-sortie {
@@ -1749,7 +1749,7 @@ button.locaryn-outil-ligne:hover {
   flex: none;
   min-height: 172px;
   padding: 0 var(--space-4) var(--space-3);
-  animation: lo-fade-up 380ms var(--ease-out) both;
+  animation: lo-fade-up 380ms var(--ease-out) backwards;
 }
 .is-sortie .locaryn-vision-bas,
 .is-sortie .locaryn-vision-fermer {

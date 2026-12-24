@@ -1,5 +1,6 @@
 @import "../../../packages-ui/tokens/tokens.css";
 @import "../../../packages-ui/tokens/fonts.css";
+@import "../../../packages-ui/tokens/defilement.css";
 @import "../../../packages-ui/tokens/loading.css";
 @import "../../../packages-ui/tokens/context-ring.css";
 @import "../../../packages-ui/tokens/presentation.css";
@@ -75,7 +76,7 @@ button {
   position: absolute;
   inset: 0 0 auto;
   z-index: 5;
-  animation: lc-fondu var(--dur-med) 250ms var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) 250ms var(--ease-out) backwards;
 }
 .web-attente > .lo-progress {
   margin: 0;
@@ -132,7 +133,7 @@ button {
   padding: 0;
   border: 0;
   background: rgb(0 0 0 / 45%);
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 @media (max-width: 859px) {
   .web-coque {
@@ -255,7 +256,6 @@ button {
   min-height: 0;
   padding: var(--space-4) var(--space-6) var(--space-6);
   overflow: hidden auto;
-  scrollbar-width: thin;
 }
 
 /* ── Les écrans de listes ── */
@@ -264,8 +264,7 @@ button {
   min-height: 0;
   padding: var(--space-6) var(--space-6) var(--space-16);
   overflow: hidden auto;
-  scrollbar-width: thin;
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 .web-extension {
   min-width: 0;
@@ -281,7 +280,7 @@ button {
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-2);
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 .web-fenetre::backdrop {
   background: rgb(0 0 0 / 50%);
@@ -330,7 +329,7 @@ button {
   gap: var(--space-4);
   width: 100%;
   max-width: 340px;
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 .web-connexion h1 {
   margin: 0;
@@ -366,7 +365,8 @@ button {
 .web-installer {
   position: fixed;
   right: var(--space-4);
-  bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+  /* En haut : en bas, elle recouvrait le champ de saisie et son bouton. */
+  top: calc(56px + env(safe-area-inset-top));
   z-index: 40;
   display: flex;
   flex-wrap: wrap;
@@ -379,7 +379,7 @@ button {
   border-radius: 22px;
   background: var(--surface);
   box-shadow: var(--shadow-2);
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 .web-installer > div {
   flex: 1 1 200px;

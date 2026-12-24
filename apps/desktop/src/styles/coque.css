@@ -116,7 +116,7 @@
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 .lc-cloche:hover {
   background: var(--surface-2);
@@ -161,7 +161,7 @@
   overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--bg);
-  animation: lc-panneau 380ms var(--ease-out) both;
+  animation: lc-panneau 380ms var(--ease-out) backwards;
 }
 .lw-tabs {
   display: flex;
@@ -257,7 +257,7 @@
   column-gap: var(--space-4);
   align-items: center;
   width: 100%;
-  padding: 14px 0;
+  padding: var(--space-3) 0;
   border: 0;
   border-bottom: 1px solid var(--border);
   background: none;
@@ -296,7 +296,7 @@
   min-width: 0;
   border-top: 1px solid var(--border);
   background: var(--bg);
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 .lc-bas > .lw-tabs {
   height: 44px;
@@ -419,7 +419,7 @@
   background: var(--surface);
   box-shadow: var(--shadow-3);
   color: var(--text);
-  animation: lc-fondu var(--dur-med) var(--ease-out) both;
+  animation: lc-fondu var(--dur-med) var(--ease-out) backwards;
 }
 .locaryn-notif-head {
   display: flex;

@@ -446,7 +446,7 @@
 
 /* Entrée à usage unique pour tout ce qui est monté à la main. */
 .lo-motion {
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 
 /* Fondu de thème : posé le temps de la bascule sombre / clair, retiré

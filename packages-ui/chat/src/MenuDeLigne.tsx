@@ -1,4 +1,4 @@
-import { Icon, type IconName } from "@locaryn/ui-core";
+import { Icon, type IconName, garderDansLaFenetre } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 
 export interface ChoixDeLigne<T extends string> {
@@ -79,7 +79,13 @@ export function MenuDeLigne<T extends string>(props: Props<T>) {
         <span className="locaryn-reglage-valeur">{courant.label}</span>
       </button>
       {ouvert && (
-        <div className="locaryn-menu-haut" role="listbox" aria-label={titre} tabIndex={-1}>
+        <div
+          ref={garderDansLaFenetre}
+          className="locaryn-menu-haut"
+          role="listbox"
+          aria-label={titre}
+          tabIndex={-1}
+        >
           {choix.map((c) => (
             <button
               key={c.id}

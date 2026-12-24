@@ -97,7 +97,7 @@
   list-style: none;
 }
 .la-liste > li {
-  animation: la-entree 280ms var(--ease-out) both;
+  animation: la-entree 280ms var(--ease-out) backwards;
 }
 .la-autres {
   min-height: 32px;
@@ -120,7 +120,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  animation: la-glisse 280ms var(--ease-out) both;
+  animation: la-glisse 280ms var(--ease-out) backwards;
 }
 @keyframes la-glisse {
   from {
@@ -181,7 +181,7 @@
 .la-fil > * {
   flex: none;
   margin: 0;
-  animation: la-entree 280ms var(--ease-out) both;
+  animation: la-entree 280ms var(--ease-out) backwards;
 }
 .la-fil .lw-viewer-md {
   padding: 0;

@@ -1,5 +1,12 @@
 import { CommandesOuvertes } from "@locaryn/ui-chat";
-import { INTERROMPU, Icon, suiteEnDirect } from "@locaryn/ui-core";
+import {
+  INTERROMPU,
+  Icon,
+  allerAuBas,
+  nouveauSuivi,
+  suiteEnDirect,
+  suivreDefilement,
+} from "@locaryn/ui-core";
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AttentionStrip } from "../components/AttentionStrip";
@@ -299,7 +306,6 @@ type Props = {
 };
 
 /** Écart au bas du fil sous lequel on considère qu'on y est encore. */
-const SEUIL_DU_BAS = 32;
 
 /** Ce qu'on peut désigner avec « @ ». */
 type MentionItem = {
@@ -865,6 +871,7 @@ export function ChatPanel({
   // installer ou desactiver une extension change la palette sans redemarrage.
   const [extCommands, setExtCommands] = useState<SlashCommand[]>([]);
   const [slashIndex, setSlashIndex] = useState(0);
+  const paletteRef = useRef<HTMLDivElement>(null);
   /** La palette a été ouverte par un « /mot » en fin de texte : choisir une
    *  entrée l'insère au lieu de l'exécuter (le message garde son texte). */
   const [slashInline, setSlashInline] = useState(false);
@@ -914,7 +921,7 @@ export function ChatPanel({
   const streamRef = useRef<HTMLDivElement>(null);
   /** Le fil suit-il le dernier message ? Faux dès que la personne remonte lire,
    *  même pendant que le modèle écrit. */
-  const followRef = useRef(true);
+  const suivi = useRef(nouveauSuivi());
   const fenetreRef = useRef<FenetreDuFil | null>(null);
   const [detached, setDetached] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -1512,14 +1519,13 @@ ${d.texte}`
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `items` et `streaming` ne sont pas lus, ils datent le rendu — c'est justement leur changement qui doit faire redescendre le fil sur le dernier message.
   useEffect(() => {
-    const el = streamRef.current;
-    if (el && followRef.current) el.scrollTop = el.scrollHeight;
+    if (items.length > 0) allerAuBas(streamRef.current, suivi.current);
   }, [items, streaming]);
 
   // Une autre conversation s'ouvre sur son dernier message.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `sessionId` n'est pas lu, il signale le changement de conversation.
   useEffect(() => {
-    followRef.current = true;
+    suivi.current = nouveauSuivi();
     setDetached(false);
   }, [sessionId]);
 
@@ -1527,23 +1533,14 @@ ${d.texte}`
   function onStreamScroll() {
     const el = streamRef.current;
     if (!el) return;
-    const enBas = el.scrollHeight - el.scrollTop - el.clientHeight < SEUIL_DU_BAS;
-    followRef.current = enBas;
-    setDetached(!enBas);
+    setDetached(!suivreDefilement(el, suivi.current));
     fenetreRef.current?.surDefilement();
   }
 
-  /** La molette vers le haut détache aussitôt : sans cela, le jeton suivant
-   *  ramenait le fil en bas avant que l'écart ne compte. */
-  function onStreamWheel(e: React.WheelEvent) {
-    if (e.deltaY < 0) followRef.current = false;
-  }
-
   function backToBottom() {
-    const el = streamRef.current;
-    followRef.current = true;
+    suivi.current.colle = true;
     setDetached(false);
-    if (el) el.scrollTop = el.scrollHeight;
+    allerAuBas(streamRef.current, suivi.current);
   }
 
   function autoGrow() {
@@ -1563,6 +1560,15 @@ ${d.texte}`
     if (brouillon === null) autoGrow();
     else if (inputRef.current) inputRef.current.scrollTop = inputRef.current.scrollHeight;
   }, [input, brouillon]);
+
+  // La ligne choisie aux flèches reste en vue. Le survol se lit au mouvement :
+  // la liste qui défile sous une souris immobile ne doit pas voler le choix.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: les rangs ne sont pas lus, ils datent la sélection.
+  useEffect(() => {
+    paletteRef.current
+      ?.querySelector('[aria-selected="true"]')
+      ?.scrollIntoView({ block: "nearest" });
+  }, [slashIndex, mentionIndex]);
 
   handleEventRef.current = handleEvent;
   function handleEvent(ev: StreamEvent) {
@@ -2113,7 +2119,7 @@ ${d.texte}`
     // Entrée attend qu'il le soit plutôt que d'envoyer un texte incomplet.
     if (brouillon !== null && textOverride === undefined) return;
     // Envoyer, c'est vouloir lire la réponse : le fil se rattache au bas.
-    followRef.current = true;
+    suivi.current.colle = true;
     setDetached(false);
     // Une commande de plugin tapee en entier doit etre resolue, pas envoyee
     // telle quelle. `textOverride` est ce que la resolution renvoie : le test
@@ -3407,7 +3413,7 @@ ${preview}`,
 
   const squelette = ouverture && !streaming;
   const empty = items.length === 0 && !streaming && !squelette;
-  useSuivreLeBas(streamRef, followRef, squelette ? "squelette" : empty ? "accueil" : "fil");
+  useSuivreLeBas(streamRef, suivi, squelette ? "squelette" : empty ? "accueil" : "fil");
   /** La vitesse de la dernière réponse mesurée, pour la ligne sous le champ. */
   const derniereVitesse = useMemo(() => {
     for (let i = items.length - 1; i >= 0; i--) {
@@ -3564,12 +3570,7 @@ ${preview}`,
         onOpenMarketplace={onOpenMarketplace}
       />
 
-      <div
-        className="locaryn-chat-scroll"
-        ref={streamRef}
-        onScroll={onStreamScroll}
-        onWheel={onStreamWheel}
-      >
+      <div className="locaryn-chat-scroll" ref={streamRef} onScroll={onStreamScroll}>
         {squelette ? (
           <SqueletteDuFil />
         ) : empty ? (
@@ -3760,7 +3761,7 @@ ${preview}`,
             <div className="locaryn-slash-head">
               <Icon name="plugs" size={14} /> Imposer un skill ou un outil pour cette demande
             </div>
-            <div className="locaryn-slash-liste">
+            <div className="locaryn-slash-liste" ref={paletteRef}>
               {mention.items.map((m, i) => (
                 <button
                   key={`${m.icon}-${m.name}`}
@@ -3768,7 +3769,7 @@ ${preview}`,
                   role="option"
                   aria-selected={i === mentionIndex}
                   className={`locaryn-slash-item${i === mentionIndex ? " locaryn-active" : ""}`}
-                  onMouseEnter={() => setMentionIndex(i)}
+                  onMouseMove={() => setMentionIndex(i)}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => choisirMention(m)}
                 >
@@ -3818,7 +3819,7 @@ ${preview}`,
                 </>
               )}
             </div>
-            <div className="locaryn-slash-liste">
+            <div className="locaryn-slash-liste" ref={paletteRef}>
               {slash.kind === "commands"
                 ? slash.items.map((c, i) => (
                     <button
@@ -3827,7 +3828,7 @@ ${preview}`,
                       role="option"
                       aria-selected={i === slashIndex}
                       className={`locaryn-slash-item${i === slashIndex ? " locaryn-active" : ""}`}
-                      onMouseEnter={() => setSlashIndex(i)}
+                      onMouseMove={() => setSlashIndex(i)}
                       onClick={() => choisirSlash(c)}
                     >
                       <span className="locaryn-slash-icon">
@@ -3850,7 +3851,7 @@ ${preview}`,
                       role="option"
                       aria-selected={i === slashIndex}
                       className={`locaryn-slash-item${i === slashIndex ? " locaryn-active" : ""}`}
-                      onMouseEnter={() => setSlashIndex(i)}
+                      onMouseMove={() => setSlashIndex(i)}
                       onClick={() => runSlash(slash.command, argToSize(a.value))}
                     >
                       <span className="locaryn-slash-icon">

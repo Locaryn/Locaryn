@@ -1,5 +1,5 @@
-import { Icon, reasoningPeek, reasoningSummary } from "@locaryn/ui-core";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { Icon, reasoningPeek, reasoningSummary, useColleAuBas } from "@locaryn/ui-core";
+import { type ReactNode, useState } from "react";
 
 type Props = {
   reasoning: string;
@@ -22,19 +22,6 @@ const telQuel = (texte: string): ReactNode => texte;
  */
 export function ReasoningBlock({ reasoning, inProgress, montrer = telQuel }: Props) {
   const [open, setOpen] = useState(false);
-  const bodyRef = useRef<HTMLDivElement | null>(null);
-
-  // Follow the tail while it streams, but stop fighting the user once they
-  // scroll up to read something earlier.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `reasoning` n'est pas lu ici, il déclenche — c'est son changement qui signale qu'il y a du nouveau à suivre. Le retirer figerait le défilement au premier jeton.
-  useEffect(() => {
-    if (!open || !inProgress) return;
-    const el = bodyRef.current;
-    if (!el) return;
-    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
-    if (atBottom) el.scrollTop = el.scrollHeight;
-  }, [reasoning, open, inProgress]);
-
   if (!reasoning.trim()) return null;
 
   const peek = reasoningPeek(reasoning);
@@ -58,11 +45,25 @@ export function ReasoningBlock({ reasoning, inProgress, montrer = telQuel }: Pro
           </span>
         )}
       </button>
-      {open && (
-        <div className="locaryn-reason-body" ref={bodyRef}>
-          {montrer(reasoning, true)}
-        </div>
-      )}
+      {open && <Texte texte={reasoning} direct={inProgress} montrer={montrer} />}
+    </div>
+  );
+}
+
+/** Le raisonnement déplié : il suit sa fin pendant qu'il s'écrit, et s'ouvre
+ *  sur son début une fois terminé. */
+function Texte(props: {
+  texte: string;
+  direct: boolean;
+  montrer: NonNullable<Props["montrer"]>;
+}) {
+  const { ref, onScroll } = useColleAuBas<HTMLDivElement>(
+    props.direct ? props.texte : null,
+    props.direct,
+  );
+  return (
+    <div className="locaryn-reason-body" ref={ref} onScroll={onScroll}>
+      {props.montrer(props.texte, true)}
     </div>
   );
 }

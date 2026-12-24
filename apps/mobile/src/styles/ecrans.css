@@ -93,7 +93,7 @@
   display: grid;
   gap: 22px;
   padding: var(--space-4) 0;
-  animation: lo-fade-in var(--dur-med) var(--ease) 140ms both;
+  animation: lo-fade-in var(--dur-med) var(--ease) 140ms backwards;
 }
 .lm-echec {
   display: flex;
@@ -211,7 +211,7 @@
   max-width: 420px;
   margin-inline: auto;
   padding: var(--space-8) var(--marge) var(--space-12);
-  animation: lo-fade-up var(--dur-slow) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-slow) var(--ease-out) backwards;
 }
 .lm-porte > svg {
   color: var(--text-dim);

@@ -1,4 +1,4 @@
-import { ContextRing, formatTokens } from "@locaryn/ui-core";
+import { ContextRing, formatTokens, garderDansLaFenetre } from "@locaryn/ui-core";
 import type { ReactNode } from "react";
 
 /** Un poste de la fenêtre : messages, prompt système, outils… */
@@ -47,6 +47,7 @@ export function ContextDetails({
   const utilise = mesures.reduce((acc, m) => acc + m.tokens, 0);
   return (
     <div
+      ref={garderDansLaFenetre}
       className="locaryn-ctx-details"
       role="dialog"
       aria-label="Détail de la fenêtre de contexte"

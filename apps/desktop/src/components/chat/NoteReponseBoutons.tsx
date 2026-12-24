@@ -19,7 +19,9 @@ function QuestionGravite(props: { onChoix: (g: GraviteNote) => void; onFermer: (
   const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    ref.current?.querySelector("button")?.focus();
+    // Sous le dernier message, elle s'ouvrirait sous le bord du fil.
+    ref.current?.scrollIntoView({ block: "nearest" });
+    ref.current?.querySelector("button")?.focus({ preventScroll: true });
     const touche = (e: KeyboardEvent) => e.key === "Escape" && props.onFermer();
     const clic = (e: MouseEvent) => {
       if (!ref.current?.contains(e.target as Node)) props.onFermer();

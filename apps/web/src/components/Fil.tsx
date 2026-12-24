@@ -21,7 +21,6 @@ interface Props {
 
 /** Le fil : les messages, les outils, les images, et ce qu'on attend. */
 export function Fil({ id, etat, accueil, onSuite, onModifier }: Props) {
-  const { zone, detache, auBas, auDefilement } = useSuiviDuBas(id);
   const [tous, setTous] = useState(false);
   const occupe = etat.reponse !== "repos";
   const blocs = grouper(etat.elements);
@@ -29,6 +28,7 @@ export function Fil({ id, etat, accueil, onSuite, onModifier }: Props) {
   const derniereDemande = blocs.findLast((b) => b.kind === "demande")?.id;
   const attente = etat.prepare ?? (occupe && !vivant(etat.elements) ? "Réfléchit" : null);
   const vide = blocs.length === 0 && !occupe;
+  const { zone, detache, auBas, auDefilement } = useSuiviDuBas(id, vide);
 
   let contenu: ReactNode;
   if (id && etat.chargement !== "fait" && vide) contenu = <SqueletteDuFil />;

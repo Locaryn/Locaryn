@@ -1,4 +1,4 @@
-import { Icon } from "@locaryn/ui-core";
+import { Icon, garderDansLaFenetre } from "@locaryn/ui-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ModelResidency } from "../components/ModelResidency";
@@ -151,7 +151,7 @@ function SelectionBar({
               Ranger dans
             </button>
             {moveMenu && !none && (
-              <div className="locaryn-selection-menu" role="menu">
+              <div ref={garderDansLaFenetre} className="locaryn-selection-menu" role="menu">
                 {projects.map((p) => (
                   <button
                     key={p.id}

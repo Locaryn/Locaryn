@@ -1,7 +1,12 @@
 import { Icon } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import type { Session } from "../lib/core";
-import { focusPremiereEntree, navigationMenu, useMenuUnique } from "../lib/menuUnique";
+import {
+  focusPremiereEntree,
+  garderDansLaFenetre,
+  navigationMenu,
+  useMenuUnique,
+} from "../lib/menuUnique";
 import { clicApresGlisser, suivreAppui } from "../lib/sessionDrag";
 
 /** La pastille d'une conversation dans la liste. */
@@ -13,9 +18,6 @@ const PASTILLES: Record<Exclude<EtatSession, null>, string> = {
   en_cours: "Le modèle travaille dans cette conversation",
   terminee: "Une réponse est arrivée pendant que vous étiez ailleurs",
 };
-
-/** Le menu garde cette marge avec le bord bas de la fenêtre. */
-const MENU_HAUTEUR = 230;
 
 /** Le titre d'une conversation ; sans titre, le moment où elle a commencé. */
 export function titreSession(s: Session): string {
@@ -117,10 +119,6 @@ export function SessionRow({
     if (!menu) setShowSubmenu(false);
   }, [menu]);
 
-  function ouvrirMenu(x: number, y: number) {
-    ouvrir({ x, y: Math.max(8, Math.min(y, window.innerHeight - MENU_HAUTEUR)) });
-  }
-
   function commitRename() {
     const t = draft.trim();
     setEditing(false);
@@ -145,7 +143,7 @@ export function SessionRow({
       onContextMenu={(e) => {
         e.preventDefault();
         if (selecting) return;
-        ouvrirMenu(e.clientX, e.clientY);
+        ouvrir({ x: e.clientX, y: e.clientY });
       }}
     >
       {selecting && (
@@ -231,7 +229,7 @@ export function SessionRow({
           onClick={(e) => {
             if (menu) return fermer();
             const r = e.currentTarget.getBoundingClientRect();
-            ouvrirMenu(r.left, r.bottom + 4);
+            ouvrir({ x: r.left, y: r.bottom + 4 });
           }}
         >
           <Icon name="dots-three" size={18} />
@@ -300,6 +298,7 @@ export function SessionRow({
               </button>
               {showSubmenu && (
                 <div
+                  ref={garderDansLaFenetre}
                   className={`locaryn-ctx locaryn-ctx-sub${menu.x + 360 > window.innerWidth ? " locaryn-ctx-sub-left" : ""}`}
                   role="menu"
                 >

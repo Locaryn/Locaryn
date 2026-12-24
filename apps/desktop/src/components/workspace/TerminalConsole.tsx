@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useColleAuBas } from "@locaryn/ui-core";
+import { useState } from "react";
 import { attachTerminalText, selectionIn } from "../../lib/attachText";
 import { core } from "../../lib/core";
 
@@ -23,7 +24,7 @@ export function TerminalConsole({ cwd, greeting = "Terminal Locaryn" }: Props) {
   const [running, setRunning] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [histIdx, setHistIdx] = useState(-1);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const { ref: scrollRef, onScroll: suivreLeBas } = useColleAuBas<HTMLDivElement>(lines);
   /** La sélection en cours dans la sortie, et où poser le bouton. */
   const [selection, setSelection] = useState<{ texte: string; x: number; y: number } | null>(null);
 
@@ -43,12 +44,6 @@ export function TerminalConsole({ cwd, greeting = "Terminal Locaryn" }: Props) {
       y: Math.max(r.top - z.top + zone.scrollTop - 36, zone.scrollTop + 4),
     });
   }
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `lines` n'est pas lu ici, il déclenche : c'est son changement qui signale qu'il y a du nouveau à suivre.
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [lines]);
 
   async function run() {
     const command = cmd.trim();
@@ -108,7 +103,10 @@ export function TerminalConsole({ cwd, greeting = "Terminal Locaryn" }: Props) {
         ref={scrollRef}
         onMouseUp={suivreSelection}
         onKeyUp={suivreSelection}
-        onScroll={() => setSelection(null)}
+        onScroll={(e) => {
+          suivreLeBas(e);
+          setSelection(null);
+        }}
       >
         {selection && (
           <button

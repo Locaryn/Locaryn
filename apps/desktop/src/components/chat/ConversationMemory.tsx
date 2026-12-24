@@ -1,3 +1,4 @@
+import { garderDansLaFenetre } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { plainMemory } from "../../lib/plainLanguage";
 
@@ -72,7 +73,12 @@ export function ConversationMemory({
         {teinte !== "ok" && <span className="locaryn-reglage-valeur">{m.short}</span>}
       </button>
       {ouvert && (
-        <div className="locaryn-usage-pop" role="dialog" aria-label="Mémoire de la conversation">
+        <div
+          ref={garderDansLaFenetre}
+          className="locaryn-usage-pop"
+          role="dialog"
+          aria-label="Mémoire de la conversation"
+        >
           <div className="locaryn-usage-pop-head">
             <strong>Mémoire de la conversation</strong>
             <span>{m.percent} %</span>

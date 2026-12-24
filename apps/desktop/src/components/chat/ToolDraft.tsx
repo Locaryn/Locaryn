@@ -1,5 +1,10 @@
-import { LoProgress, decrireOutil, highlightCode, languageFromPath } from "@locaryn/ui-core";
-import { useEffect, useRef } from "react";
+import {
+  LoProgress,
+  decrireOutil,
+  highlightCode,
+  languageFromPath,
+  useColleAuBas,
+} from "@locaryn/ui-core";
 
 export type Brouillon = {
   index: number;
@@ -20,12 +25,7 @@ function taille(n: number): string {
  * de plusieurs milliers de jetons laissait la réponse figée des minutes.
  */
 export function ToolDraft({ brouillon }: { brouillon: Brouillon }) {
-  const codeRef = useRef<HTMLPreElement>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: on suit la fin à chaque nouveau fragment
-  useEffect(() => {
-    const el = codeRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [brouillon.tail]);
+  const { ref, onScroll } = useColleAuBas<HTMLPreElement>(brouillon.tail);
 
   const nom = brouillon.path?.split(/[\\/]/).pop();
   // Le verbe de l'outil : une lecture qui s'écrit n'est pas une rédaction.
@@ -43,7 +43,8 @@ export function ToolDraft({ brouillon }: { brouillon: Brouillon }) {
         <LoProgress value={null} />
         {brouillon.tail && (
           <pre
-            ref={codeRef}
+            ref={ref}
+            onScroll={onScroll}
             className="locaryn-tool-draft-code"
             // biome-ignore lint/security/noDangerouslySetInnerHtml: highlightCode échappe chaque morceau avant de l'envelopper
             dangerouslySetInnerHTML={{

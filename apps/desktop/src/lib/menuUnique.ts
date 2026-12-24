@@ -2,6 +2,7 @@
 export {
   fermerTousLesMenus,
   focusPremiereEntree,
+  garderDansLaFenetre,
   navigationMenu,
   useMenuUnique,
 } from "@locaryn/ui-core";

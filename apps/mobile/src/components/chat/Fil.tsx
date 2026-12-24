@@ -1,5 +1,12 @@
 import { Attente, AttenteReponse, SqueletteDuFil, type ToolEntry, ToolRun } from "@locaryn/ui-chat";
-import { Icon, LoProgress, decrireOutil } from "@locaryn/ui-core";
+import {
+  Icon,
+  LoProgress,
+  allerAuBas,
+  decrireOutil,
+  nouveauSuivi,
+  suivreDefilement,
+} from "@locaryn/ui-core";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import type { Phase } from "../../hooks/useReponse";
 import type { BrouillonOutil, Message } from "../../lib/core";
@@ -46,45 +53,36 @@ function Brouillon({ brouillon }: { brouillon: BrouillonOutil }) {
   );
 }
 
-const PRES_DU_BAS_PX = 120;
-
 /**
  * Suivre la fin du fil tant qu'on la lit. Le contenu et la fenêtre sont tous
  * deux observés : une réponse s'allonge, et le clavier raccourcit l'écran.
+ * `vide` : l'accueil ne suit rien, il se lit depuis son titre.
  */
-function useSuivre(boite: RefObject<HTMLDivElement>, conversation: string | null) {
-  const colle = useRef(true);
+function useSuivre(boite: RefObject<HTMLDivElement>, conversation: string | null, vide: boolean) {
+  const suivi = useRef(nouveauSuivi());
   const [loin, setLoin] = useState(false);
-  const auBas = (doux: boolean) => {
-    const el = boite.current;
-    el?.scrollTo({ top: el.scrollHeight, behavior: doux ? "smooth" : "auto" });
-  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: changer de conversation remet la vue en bas, d'où qu'on vienne.
   useEffect(() => {
-    colle.current = true;
-  }, [conversation]);
+    suivi.current = nouveauSuivi();
+    if (!vide) allerAuBas(boite.current, suivi.current);
+  }, [conversation, boite]);
 
   useEffect(() => {
     const el = boite.current;
-    if (!el?.firstElementChild) return;
-    const vue = new ResizeObserver(() => {
-      if (colle.current) el.scrollTop = el.scrollHeight;
-    });
+    if (vide || !el?.firstElementChild) return;
+    const vue = new ResizeObserver(() => allerAuBas(el, suivi.current));
     vue.observe(el);
     vue.observe(el.firstElementChild);
     return () => vue.disconnect();
-  }, [boite]);
+  }, [boite, vide]);
 
   const auDefilement = () => {
-    const el = boite.current;
-    if (!el) return;
-    colle.current = el.scrollHeight - el.scrollTop - el.clientHeight < PRES_DU_BAS_PX;
-    setLoin(!colle.current);
+    if (boite.current) setLoin(!suivreDefilement(boite.current, suivi.current));
   };
   const revenir = () => {
-    colle.current = true;
-    auBas(true);
+    suivi.current.colle = true;
+    boite.current?.scrollTo({ top: boite.current.scrollHeight, behavior: "smooth" });
   };
   return { loin, auDefilement, revenir };
 }
@@ -127,10 +125,10 @@ function Attendre({ phase }: { phase: Phase }) {
 export function Fil(props: Props) {
   const { messages, conversation, occupe, erreur, onModifier } = props;
   const boite = useRef<HTMLDivElement>(null);
-  const { loin, auDefilement, revenir } = useSuivre(boite, conversation);
+  const vide = messages.length === 0;
+  const { loin, auDefilement, revenir } = useSuivre(boite, conversation, vide);
   const blocs = useMemo(() => grouper(messages), [messages]);
   const derniere = dernierRang(messages, (m) => m.role === "user");
-  const vide = messages.length === 0;
 
   function rendre(b: Bloc): ReactNode {
     if ("outils" in b) return <ToolRun key={b.cle} entries={b.outils} />;

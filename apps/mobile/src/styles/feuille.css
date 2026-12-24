@@ -16,7 +16,7 @@
   width: 100%;
   border: 0;
   background: rgba(9, 10, 11, 0.55);
-  animation: lo-fade-in var(--dur-med) var(--ease) both;
+  animation: lo-fade-in var(--dur-med) var(--ease) backwards;
   transition: opacity var(--dur-med) var(--ease);
 }
 .lm-voile[data-sort="true"] > .lm-voile-fond {

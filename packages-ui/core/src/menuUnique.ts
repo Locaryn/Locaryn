@@ -90,9 +90,38 @@ export function navigationMenu(e: ReactKeyboardEvent<HTMLElement>): void {
   liste[cible]?.focus();
 }
 
-/** À poser en `ref` du menu : donne le focus à la première entrée à l'ouverture. */
+/** Place laissée entre un menu et le bord de la fenêtre. */
+const MARGE = 8;
+
+/** De combien décaler `debut..fin` pour tenir dans `taille` ; le début prime. */
+function decalage(debut: number, fin: number, taille: number): number {
+  const versLeBord = Math.min(0, taille - MARGE - fin);
+  return Math.max(versLeBord, MARGE - debut);
+}
+
+/**
+ * À poser en `ref` d'un panneau flottant : ramène dans la fenêtre ce qui en
+ * dépasse. La mesure se fait avant l'affichage, sur la taille réelle — une
+ * hauteur estimée laissait sortir les menus longs — et sans l'animation
+ * d'entrée, qui part décalée.
+ */
+export function garderDansLaFenetre(panneau: HTMLElement | null): void {
+  if (!panneau) return;
+  panneau.style.animation = "none";
+  panneau.style.translate = "";
+  const r = panneau.getBoundingClientRect();
+  const x = decalage(r.left, r.right, window.innerWidth);
+  const y = decalage(r.top, r.bottom, window.innerHeight);
+  if (x !== 0 || y !== 0) panneau.style.translate = `${x}px ${y}px`;
+  panneau.style.animation = "";
+}
+
+/** À poser en `ref` du menu : le garde dans la fenêtre et donne le focus à sa
+ *  première entrée. */
 export function focusPremiereEntree(menu: HTMLElement | null): void {
-  if (menu) entrees(menu)[0]?.focus();
+  if (!menu) return;
+  garderDansLaFenetre(menu);
+  entrees(menu)[0]?.focus({ preventScroll: true });
 }
 
 /**

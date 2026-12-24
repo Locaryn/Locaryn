@@ -88,13 +88,19 @@
   z-index: 60;
   min-width: 190px;
   padding: var(--space-1);
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-  border: 1px solid var(--glass-border);
+  /* Opaque : un sous-menu dans un menu ne floute rien, le texte du dessous se
+     lisait à travers. */
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-2);
-  animation: lo-flip-in 140ms var(--ease-out) both;
+  animation: lo-flip-in 140ms var(--ease-out) backwards;
+}
+/* Un menu plus haut que la fenêtre défile. Celui qui porte un sous-menu le
+   couperait : il reste court. */
+.locaryn-ctx:not(.locaryn-ctx-sub, :has(.locaryn-ctx-submenu-parent)) {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .locaryn-ctx {

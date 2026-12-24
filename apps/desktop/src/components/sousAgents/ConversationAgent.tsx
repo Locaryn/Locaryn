@@ -1,4 +1,4 @@
-import { Icon, decrireOutil, renderMarkdown } from "@locaryn/ui-core";
+import { Icon, decrireOutil, renderMarkdown, useColleAuBas } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { core } from "../../lib/core";
 import { useHorloge } from "../../lib/duree";
@@ -45,24 +45,10 @@ function Moment({ entree, vif }: { entree: EntreeFil; vif: boolean }) {
 
 /** Le fil, collé en bas tant que la personne ne remonte pas le lire. */
 function Fil({ agent }: { agent: SousAgent }) {
-  const boite = useRef<HTMLDivElement>(null);
-  const colle = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: suivre chaque ajout au fil
-  useEffect(() => {
-    const el = boite.current;
-    if (el && colle.current) el.scrollTop = el.scrollHeight;
-  }, [agent.fil]);
+  const { ref, onScroll } = useColleAuBas<HTMLDivElement>(agent.fil);
   const actif = enTravail(agent);
   return (
-    <div
-      ref={boite}
-      className="la-fil"
-      data-no-translate
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        colle.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
-      }}
-    >
+    <div ref={ref} className="la-fil" data-no-translate onScroll={onScroll}>
       {agent.fil.map((entree, i) => (
         <Moment
           // biome-ignore lint/suspicious/noArrayIndexKey: un fil ne fait que s'allonger, l'ordre est stable

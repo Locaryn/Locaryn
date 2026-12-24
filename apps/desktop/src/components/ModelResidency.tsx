@@ -11,6 +11,7 @@
 // avertissement qui arrive quand la machine rame déjà n'est pas un
 // avertissement.
 
+import { garderDansLaFenetre } from "@locaryn/ui-core";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTIVITE_SIGNALEE } from "../hooks/useSignalActivite";
 import {
@@ -400,7 +401,12 @@ export function ModelResidency() {
       )}
 
       {open && (
-        <dialog open className="locaryn-res-panel" aria-label="Charger un modèle">
+        <dialog
+          ref={garderDansLaFenetre}
+          open
+          className="locaryn-res-panel"
+          aria-label="Charger un modèle"
+        >
           <div className="locaryn-res-panel-head">Charger un modèle en mémoire</div>
 
           <div className="locaryn-res-list">

@@ -140,12 +140,17 @@ export { composerMessage, lirePiece, separerFichiers, type PieceJointe } from ".
 // Un nom de fichier de modèle, lu comme une personne le lirait.
 export { decrireModele, nomCourt, type NomDeModele } from "./modelName";
 
+// Rester sur la dernière ligne tant qu'on ne remonte pas lire.
+export { allerAuBas, nouveauSuivi, suivreDefilement, type Suivi } from "./defilement";
+export { useColleAuBas } from "./suivi-du-bas";
+
 // Le menu en bout de ligne et la recherche d'une liste.
 export { ChampRecherche } from "./champ-recherche";
 export { MenuActions, type ActionMenu } from "./menu-actions";
 export {
   fermerTousLesMenus,
   focusPremiereEntree,
+  garderDansLaFenetre,
   navigationMenu,
   useMenuUnique,
 } from "./menuUnique";

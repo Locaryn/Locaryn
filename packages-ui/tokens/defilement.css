@@ -1,0 +1,101 @@
+/* Le défilement, le même partout : l'aspect des barres, ce que la molette fait
+   au bout d'une fenêtre, et des lignes qui défilent au lieu de s'écraser.
+   Les sélecteurs passent par `:where()` : ils cèdent devant toute autre règle. */
+
+/* ── Les barres : fines, sans flèches ni piste ──
+   Au doigt, le système dessine les siennes par-dessus le contenu. */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: var(--radius-pill);
+    background: var(--border-strong);
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-faint);
+    background-clip: padding-box;
+  }
+}
+/* `scrollbar-width` éteint les règles ci-dessus et ramène les flèches de
+   Windows : elle ne sert qu'aux navigateurs qui ne connaissent qu'elle. */
+@supports not selector(::-webkit-scrollbar) {
+  :where(*) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+}
+
+/* ── Un petit panneau plus haut que la fenêtre défile ── */
+:where(
+    .locaryn-ctx-details,
+    .locaryn-note-question,
+    .locaryn-res-panel,
+    .locaryn-usage-pop,
+    .locaryn-voice-note-popover,
+    .lw-split-menu
+  ) {
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+}
+
+/* ── Au bout d'un menu ou d'une fenêtre, la page derrière ne bouge pas ── */
+:where(
+    dialog,
+    [role="dialog"],
+    [role="alertdialog"],
+    [role="menu"],
+    [role="listbox"],
+    .locaryn-app-ctx,
+    .locaryn-approval-body,
+    .locaryn-approval-compact,
+    .locaryn-choix-modele-liste,
+    .locaryn-ctx-sub,
+    .locaryn-drawer-body,
+    .locaryn-maj-body,
+    .locaryn-menu-haut,
+    .locaryn-notif-list,
+    .locaryn-probleme-corps,
+    .locaryn-queue-list,
+    .locaryn-res-list,
+    .locaryn-selection-menu,
+    .locaryn-slash-liste,
+    .locaryn-todo-liste,
+    .locaryn-ws-menu,
+    .lo-ob,
+    .lo-pres,
+    .lo-rail-liste
+  ) {
+  overscroll-behavior: contain;
+}
+
+/* ── Une colonne qui défile pousse ses lignes hors de vue ──
+   Sans ceci, une longue liste comprime chaque ligne jusqu'à la rendre
+   illisible au lieu de faire défiler. */
+:where(
+    .lmc-body,
+    .lo-rail-liste,
+    .locaryn-approval-body,
+    .locaryn-approval-compact,
+    .locaryn-chat-scroll,
+    .locaryn-chat-stream,
+    .locaryn-gen-modal,
+    .locaryn-probleme-corps,
+    .locaryn-queue-list,
+    .locaryn-res-list,
+    .locaryn-settings-pane,
+    .locaryn-todo-liste,
+    .locaryn-view-container,
+    .lt-panneau,
+    .lw-viewer-body
+  )
+  > * {
+  flex-shrink: 0;
+}

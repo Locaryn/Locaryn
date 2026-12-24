@@ -1,28 +1,27 @@
+import { allerAuBas, nouveauSuivi, suivreDefilement } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 
-/** À cette distance du bas, on suit encore ce qui s'écrit. */
-const PRES_DU_BAS = 48;
-
-/** Garde le bas en vue tant que la personne n'est pas remontée lire. */
-export function useSuiviDuBas(cle: string | null) {
+/** Garde le bas en vue tant que la personne n'est pas remontée lire.
+ *  `vide` : l'accueil ne suit rien, il se lit depuis son titre. */
+export function useSuiviDuBas(cle: string | null, vide = false) {
   const zone = useRef<HTMLDivElement>(null);
-  const colle = useRef(true);
+  const suivi = useRef(nouveauSuivi());
   const [detache, setDetache] = useState(false);
 
   const auBas = () => {
-    colle.current = true;
+    suivi.current.colle = true;
     setDetache(false);
-    if (zone.current) zone.current.scrollTop = zone.current.scrollHeight;
+    allerAuBas(zone.current, suivi.current);
   };
   // Une autre conversation s'ouvre sur son dernier message.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `cle` est le déclencheur, pas une valeur lue.
-  useEffect(auBas, [cle]);
+  useEffect(() => {
+    if (!vide) auBas();
+  }, [cle]);
   useEffect(() => {
     const el = zone.current;
-    if (!el) return;
-    const suivre = new ResizeObserver(() => {
-      if (colle.current) el.scrollTop = el.scrollHeight;
-    });
+    if (vide || !el) return;
+    const suivre = new ResizeObserver(() => allerAuBas(el, suivi.current));
     suivre.observe(el);
     const contenu = new MutationObserver(() => {
       for (const enfant of el.children) suivre.observe(enfant);
@@ -33,12 +32,9 @@ export function useSuiviDuBas(cle: string | null) {
       suivre.disconnect();
       contenu.disconnect();
     };
-  }, []);
+  }, [vide]);
   const auDefilement = () => {
-    const el = zone.current;
-    if (!el) return;
-    colle.current = el.scrollHeight - el.scrollTop - el.clientHeight < PRES_DU_BAS;
-    setDetache(!colle.current);
+    if (zone.current) setDetache(!suivreDefilement(zone.current, suivi.current));
   };
   return { zone, detache, auBas, auDefilement };
 }

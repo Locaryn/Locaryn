@@ -9,8 +9,9 @@ import {
   lireResultat,
   lisible,
   useChrono,
+  useColleAuBas,
 } from "@locaryn/ui-core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { type EtatCommandeOuverte, SuiteDeCommande, useCommandeOuverte } from "./CommandeOuverte";
 
 type Props = {
@@ -36,13 +37,7 @@ function Terminal({
   erreur?: string;
   direct: boolean;
 }) {
-  const ref = useRef<HTMLPreElement>(null);
-  const colle = useRef(true);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: suivre la fin à chaque nouveau morceau.
-  useEffect(() => {
-    const el = ref.current;
-    if (el && colle.current) el.scrollTop = el.scrollHeight;
-  }, [texte, erreur]);
+  const { ref, onScroll } = useColleAuBas<HTMLPreElement>(`${texte}${erreur ?? ""}`);
   if (!texte && !erreur) {
     return (
       <pre className="locaryn-cmd-sortie is-vide">
@@ -51,14 +46,7 @@ function Terminal({
     );
   }
   return (
-    <pre
-      ref={ref}
-      className="locaryn-cmd-sortie"
-      onScroll={(e) => {
-        const el = e.currentTarget;
-        colle.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-      }}
-    >
+    <pre ref={ref} className="locaryn-cmd-sortie" onScroll={onScroll}>
       {jouerTerminal(texte)}
       {erreur && <span className="locaryn-cmd-stderr">{jouerTerminal(erreur)}</span>}
     </pre>

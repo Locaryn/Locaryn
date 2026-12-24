@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { ouvrirLien } from "../lib/apercuPage";
 import { attachTerminalText } from "../lib/attachText";
 import { isTauri } from "../lib/core";
@@ -95,39 +95,12 @@ export function AppContextMenu() {
     return () => document.removeEventListener("contextmenu", surClicDroit);
   }, [ouvrir]);
 
-  const boite = useRef<HTMLDivElement | null>(null);
-  const [place, setPlace] = useState<{ x: number; y: number } | null>(null);
-  // Rester dans la fenêtre : la place se calcule sur la taille réelle du menu,
-  // une fois dessiné. L'estimation d'avant (largeur fixe, 40 px par ligne)
-  // laissait déborder un menu aux libellés longs, coupé au bord.
-  useLayoutEffect(() => {
-    const el = boite.current;
-    if (!menu || !el) {
-      setPlace(null);
-      return;
-    }
-    const marge = 8;
-    const { width, height } = el.getBoundingClientRect();
-    setPlace({
-      x: Math.max(marge, Math.min(menu.x, window.innerWidth - width - marge)),
-      y: Math.max(marge, Math.min(menu.y, window.innerHeight - height - marge)),
-    });
-  }, [menu]);
-
   if (!menu) return null;
   return (
     <div
-      ref={(el) => {
-        boite.current = el;
-        focusPremiereEntree(el);
-      }}
+      ref={focusPremiereEntree}
       className="locaryn-ctx locaryn-app-ctx"
-      // Invisible le temps d'être mesuré : il ne saute pas sous les yeux.
-      style={{
-        top: place?.y ?? menu.y,
-        left: place?.x ?? menu.x,
-        visibility: place ? "visible" : "hidden",
-      }}
+      style={{ top: menu.y, left: menu.x }}
       role="menu"
       tabIndex={-1}
       onKeyDown={navigationMenu}

@@ -1,4 +1,4 @@
-import { Icon, type IconName } from "@locaryn/ui-core";
+import { Icon, type IconName, garderDansLaFenetre } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { FREE_CHAT_PATH } from "../../lib/constants";
 import { type InstalledExtension, type Project, core } from "../../lib/core";
@@ -187,7 +187,7 @@ export function WorkspacePicker({
       </button>
 
       {open && (
-        <div className="locaryn-ws-menu" role="menu">
+        <div ref={garderDansLaFenetre} className="locaryn-ws-menu" role="menu">
           {/* ── Dossiers locaux ── */}
           <div className="locaryn-ws-sep">Dossiers locaux</div>
 

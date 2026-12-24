@@ -9,6 +9,7 @@ use locaryn_storage::Storage;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -58,22 +59,19 @@ fn commande(profil: &Path, port: u16) -> Command {
 }
 
 /// Un port libre, avec ses deux voisins (Internet, API locale) : le service
-/// prend les trois. Écartés d'un essai à l'autre, sinon l'API locale de l'un
-/// répond à la place de l'autre.
+/// prend les trois. Chaque appel repart plus loin, sinon l'API locale d'un
+/// essai répond à la place de l'autre. La plage reste sous celle où le système
+/// pioche ses ports : il les reprenait, ou n'en donnait plus qu'au bout.
 fn port_libre() -> u16 {
-    static RENDUS: Mutex<Vec<u16>> = Mutex::new(Vec::new());
-    let mut rendus = RENDUS.lock().expect("verrou");
+    static SUIVANT: AtomicU16 = AtomicU16::new(20_000);
     let libre = |p: u16| std::net::TcpListener::bind(("127.0.0.1", p)).is_ok();
-    for _ in 0..200 {
-        let prise = std::net::TcpListener::bind("127.0.0.1:0").expect("un port libre");
-        let port = prise.local_addr().expect("adresse").port().min(65_000);
-        let loin = rendus.iter().all(|r| r.abs_diff(port) > 2);
-        if loin && libre(port + 1) && libre(port + 2) {
-            rendus.push(port);
+    loop {
+        let port = SUIVANT.fetch_add(3, Ordering::Relaxed);
+        assert!(port < 30_000, "aucune suite de trois ports libres");
+        if (port..port + 3).all(libre) {
             return port;
         }
     }
-    panic!("aucune suite de trois ports libres");
 }
 
 fn client() -> reqwest::Client {

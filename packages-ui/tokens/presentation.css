@@ -17,7 +17,7 @@
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-sans);
-  animation: lo-pres-in 320ms var(--ease) both;
+  animation: lo-pres-in 320ms var(--ease) backwards;
 }
 
 .lo-pres-skip {
@@ -63,14 +63,14 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  animation: lo-pres-stage-in 420ms var(--ease) both;
+  animation: lo-pres-stage-in 420ms var(--ease) backwards;
 }
 
 .lo-pres-text {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  animation: lo-pres-text-in 360ms var(--ease) 60ms both;
+  animation: lo-pres-text-in 360ms var(--ease) 60ms backwards;
 }
 .lo-pres-kicker {
   color: var(--text-faint);

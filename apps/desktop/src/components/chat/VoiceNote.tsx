@@ -1,4 +1,4 @@
-import { Icon, LoProgress } from "@locaryn/ui-core";
+import { Icon, LoProgress, garderDansLaFenetre } from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 
 type Props = {
@@ -67,7 +67,7 @@ export function VoiceNote({ url, status, error, onSave }: Props) {
             <span aria-hidden="true">⋮</span>
           </button>
           {menuOpen && (
-            <div className="locaryn-voice-note-popover" role="menu">
+            <div ref={garderDansLaFenetre} className="locaryn-voice-note-popover" role="menu">
               <button type="button" role="menuitem" onClick={() => void save()}>
                 {saving ? "Préparation…" : "Enregistrer sous…"}
               </button>

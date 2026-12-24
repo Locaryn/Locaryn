@@ -7,7 +7,7 @@ export function useInstallation(): { proposer?: () => void } {
   return useMagasin(installation).moyen ? { proposer: ouvrirInvitation } : {};
 }
 
-/** L'invitation à poser Locaryn sur l'écran d'accueil : en bas, sans rien bloquer. */
+/** L'invitation à poser Locaryn sur l'écran d'accueil : en haut, sans couvrir la saisie. */
 export function Installation() {
   const { moyen, ouverte } = useMagasin(installation);
   if (!ouverte || !moyen) return null;

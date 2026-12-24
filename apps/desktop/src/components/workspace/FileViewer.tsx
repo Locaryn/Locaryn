@@ -1,4 +1,10 @@
-import { Icon, highlightCode, languageFromPath, renderMarkdown } from "@locaryn/ui-core";
+import {
+  Icon,
+  garderDansLaFenetre,
+  highlightCode,
+  languageFromPath,
+  renderMarkdown,
+} from "@locaryn/ui-core";
 import { useEffect, useRef, useState } from "react";
 import { documentApercu } from "../../lib/apercuHtml";
 import { type WorkspaceFile, core, isTauri } from "../../lib/core";
@@ -222,7 +228,7 @@ export function FileViewer({
               <Icon name="caret-down" size={12} />
             </button>
             {menu && (
-              <div className="lw-split-menu" role="menu">
+              <div ref={garderDansLaFenetre} className="lw-split-menu" role="menu">
                 <button type="button" role="menuitem" onClick={() => void ouvrirAvec("vscode")}>
                   <Icon name="code" size={14} /> Ouvrir dans VS Code
                 </button>

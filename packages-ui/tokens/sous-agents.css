@@ -82,7 +82,7 @@
   text-align: left;
   cursor: pointer;
   transition: border-color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
-  animation: la-entree 380ms var(--ease-out) both;
+  animation: la-entree 380ms var(--ease-out) backwards;
 }
 .la-carte:hover {
   border-color: var(--border-strong);

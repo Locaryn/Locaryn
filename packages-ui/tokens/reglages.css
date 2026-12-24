@@ -71,8 +71,6 @@
   gap: 1px;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 .lo-rail-entree,
 .lo-rail-mode {
@@ -104,7 +102,7 @@
   flex-direction: column;
   padding-block: var(--space-2);
   color: var(--text);
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 .lo-rail-resultat small {
   color: var(--text-dim);
@@ -132,7 +130,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 .lo-rail-mode {
   margin-top: var(--space-2);
@@ -149,14 +147,12 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 .lo-volet-contenu {
   box-sizing: border-box;
   max-width: 740px;
   padding: var(--space-6) var(--space-6) var(--space-16) var(--space-8);
-  animation: lo-fade-up 260ms var(--ease-out) both;
+  animation: lo-fade-up 260ms var(--ease-out) backwards;
 }
 .lo-volet-titre {
   margin: 0 0 var(--space-3);
@@ -257,7 +253,7 @@
 }
 /* La recherche vient d'amener ici : la ligne s'éclaire, puis s'éteint. */
 [data-trouve="true"] {
-  animation: lo-trouve 1600ms var(--ease) both;
+  animation: lo-trouve 1600ms var(--ease) backwards;
 }
 @keyframes lo-trouve {
   0%,
@@ -442,7 +438,7 @@
   color: var(--text-dim);
   font-size: var(--text-sm);
   line-height: 1.55;
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 .lo-repli {
   border-bottom: 1px solid var(--border);
@@ -473,7 +469,7 @@
 }
 .lo-repli-corps {
   padding-bottom: var(--space-3);
-  animation: lo-fade-up var(--dur-med) var(--ease-out) both;
+  animation: lo-fade-up var(--dur-med) var(--ease-out) backwards;
 }
 summary::-webkit-details-marker {
   display: none;
