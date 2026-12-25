@@ -66,7 +66,7 @@ pub async fn provider_api_status() -> Result<EtatApiFournisseur, String> {
         ),
         network_url: format!(
             "https://{}:{}/v1",
-            crate::server_mode::local_address(),
+            crate::server_mode::adresse_reseau().await?,
             serveur.port
         ),
         admin,

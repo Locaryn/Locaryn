@@ -464,16 +464,10 @@ async fn reconnect_active_server(address: String) -> Result<MobileStatus, String
 /// chez lui retrouve son PC même quand la box lui a donné une autre adresse.
 #[tauri::command]
 async fn discover_servers() -> Vec<locaryn_travel::recherche::ServeurTrouve> {
-    let ports: Vec<u16> = servers::load()
-        .servers
-        .iter()
-        .filter_map(|s| port_de(&s.home_url))
-        .collect();
-    locaryn_travel::recherche::chercher(&ports, None).await
-}
-
-fn port_de(url: &str) -> Option<u16> {
-    reqwest::Url::parse(url).ok()?.port()
+    use locaryn_travel::recherche::{chercher, port_de};
+    let connus = servers::load().servers;
+    let ports: Vec<u16> = connus.iter().filter_map(|s| port_de(&s.home_url)).collect();
+    chercher(&ports, None).await
 }
 
 /// Sign in against whichever address is currently in force.

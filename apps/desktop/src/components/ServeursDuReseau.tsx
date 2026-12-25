@@ -42,7 +42,7 @@ export function ServeursDuReseau({ disabled, onChoisir }: Props) {
         recherche.serveurs.map((s) => (
           <LigneLien
             key={s.url}
-            nom={<span data-no-translate>{s.name}</span>}
+            nom={s.name ? <span data-no-translate>{s.name}</span> : "Serveur Locaryn"}
             aide={<span data-no-translate>{`${s.ip}:${s.port}`}</span>}
             valeur={s.version ? `v${s.version}` : undefined}
             disabled={disabled}

@@ -2286,6 +2286,7 @@ export const DE: Record<string, string> = {
   "NSFW or unguarded checkpoint / model": "NSFW- oder ungeschützter Checkpoint / Modell",
   "Network address": "Netzwerkadresse",
   "Search the network": "Im Netzwerk suchen",
+  "Locaryn server": "Locaryn-Server",
   "Searching the network": "Netzwerk wird durchsucht",
   "No PC answered. On the other PC, check that server mode is on and that the firewall allows Locaryn.":
     "Kein PC hat geantwortet. Prüfen Sie auf dem anderen PC, ob der Servermodus aktiv ist und die Firewall Locaryn zulässt.",

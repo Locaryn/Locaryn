@@ -24,10 +24,10 @@ pub const PORT_HABITUEL: u16 = 7474;
 /// reste loin de la limite.
 const DE_FRONT: usize = if cfg!(target_os = "macos") { 128 } else { 256 };
 
-/// Le temps laissé à une machine pour accepter la connexion.
-const DELAI_RAPIDE: Duration = Duration::from_millis(800);
-/// Second passage, quand personne n'a répondu : un Wi-Fi en veille est lent.
-const DELAI_PATIENT: Duration = Duration::from_millis(1500);
+/// Le temps laissé à une machine pour accepter la connexion. Un premier paquet
+/// perdu n'est réémis qu'au bout d'une seconde : en deçà, un PC en Wi-Fi
+/// économe serait manqué une fois sur quelques-unes.
+const DELAI_CONNEXION: Duration = Duration::from_secs(2);
 /// Le temps laissé au service pour se présenter, une fois la connexion ouverte.
 const DELAI_REPONSE: Duration = Duration::from_secs(4);
 
@@ -41,7 +41,7 @@ const MASQUE_LARGE: u8 = 22;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServeurTrouve {
     /// Le nom de la machine, quand le service le donne.
-    pub name: String,
+    pub name: Option<String>,
     pub url: String,
     pub ip: String,
     pub port: u16,
@@ -51,8 +51,8 @@ pub struct ServeurTrouve {
 /// Les serveurs du réseau de cet appareil.
 ///
 /// `ports` s'ajoute au port habituel : ceux des serveurs déjà connus, ou celui
-/// que la personne a réglé. `ici` est le port du service de cette machine
-/// quand il tourne : inutile de se proposer soi-même.
+/// que la personne a réglé. `ici` est le port du service de cette machine :
+/// inutile de se proposer soi-même.
 pub async fn chercher(ports: &[u16], ici: Option<u16>) -> Vec<ServeurTrouve> {
     let cartes = tokio::task::spawn_blocking(cartes_a_explorer)
         .await
@@ -60,12 +60,12 @@ pub async fn chercher(ports: &[u16], ici: Option<u16>) -> Vec<ServeurTrouve> {
             tracing::warn!(error = %e, "cartes réseau illisibles");
             Vec::new()
         });
-    let cibles = cibles(&cartes, ports, ici);
-    let mut ouvertes = ouvertes(&cibles, DELAI_RAPIDE).await;
-    if ouvertes.is_empty() {
-        ouvertes = self::ouvertes(&cibles, DELAI_PATIENT).await;
-    }
-    presenter(ouvertes).await
+    presenter(ouvertes(&cibles(&cartes, ports, ici), DELAI_CONNEXION).await).await
+}
+
+/// Le port d'une adresse de serveur, s'il y est écrit.
+pub fn port_de(url: &str) -> Option<u16> {
+    reqwest::Url::parse(url).ok()?.port()
 }
 
 /// Les cartes du réseau local ; à défaut, celle de la route vers Internet
@@ -152,12 +152,12 @@ async fn presenter(adresses: Vec<SocketAddr>) -> Vec<ServeurTrouve> {
             return Vec::new();
         }
     };
-    let reponses = adresses.into_iter().map(|a| se_presenter(&client, a));
-    let mut trouves: Vec<ServeurTrouve> = futures::future::join_all(reponses)
-        .await
-        .into_iter()
-        .flatten()
-        .collect();
+    let mut trouves: Vec<ServeurTrouve> = futures::stream::iter(adresses)
+        .map(|a| se_presenter(&client, a))
+        .buffer_unordered(DE_FRONT)
+        .filter_map(std::future::ready)
+        .collect()
+        .await;
     trouves.sort_by(|a, b| (&a.name, &a.url).cmp(&(&b.name, &b.url)));
     trouves
 }
@@ -182,7 +182,7 @@ async fn se_presenter(client: &reqwest::Client, adresse: SocketAddr) -> Option<S
             .map(str::to_string)
     };
     Some(ServeurTrouve {
-        name: texte("machine").unwrap_or_else(|| "Serveur Locaryn".to_string()),
+        name: texte("machine"),
         url,
         ip: adresse.ip().to_string(),
         port: adresse.port(),
@@ -224,6 +224,13 @@ mod tests {
     fn un_port_deja_connu_s_ajoute_sans_doublon() {
         let liste = cibles(&[carte([192, 168, 1, 97], 24)], &[7474, 17620], None);
         assert_eq!(liste.len(), 254 * 2);
+    }
+
+    #[test]
+    fn le_port_se_lit_dans_l_adresse_d_un_serveur_connu() {
+        assert_eq!(port_de("https://192.168.1.10:17620"), Some(17620));
+        assert_eq!(port_de("https://exemple.test"), None);
+        assert_eq!(port_de("pas une adresse"), None);
     }
 
     #[test]

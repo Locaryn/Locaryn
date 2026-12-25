@@ -2278,6 +2278,7 @@ export const ES: Record<string, string> = {
   "Name (A → Z)": "Nombre (A → Z)",
   "Network address": "Dirección en la red",
   "Search the network": "Buscar en la red",
+  "Locaryn server": "Servidor Locaryn",
   "Searching the network": "Buscando en la red",
   "No PC answered. On the other PC, check that server mode is on and that the firewall allows Locaryn.":
     "Ningún PC ha respondido. En el otro PC, compruebe que el modo servidor está activado y que el cortafuegos permite Locaryn.",

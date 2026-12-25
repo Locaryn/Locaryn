@@ -1323,7 +1323,8 @@ export interface CertificateStatus {
 
 /** Une autre machine Locaryn qui a répondu sur le réseau local. */
 export interface ServeurTrouve {
-  name: string;
+  /** Le nom de la machine ; un service ancien ne le donne pas toujours. */
+  name: string | null;
   url: string;
   ip: string;
   port: number;

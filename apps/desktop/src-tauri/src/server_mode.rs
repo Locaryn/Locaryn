@@ -138,8 +138,13 @@ fn daemon_log() -> Option<std::process::Stdio> {
 }
 
 /// Addresses this machine can be reached on, for the UI to display.
-pub fn local_address() -> String {
-    locaryn_travel::adresse_locale::adresse_a_donner()
+///
+/// Sur un fil à part : lire les cartes réseau peut attendre une passerelle
+/// muette, et l'état du service est demandé toutes les trois secondes.
+pub async fn adresse_reseau() -> Result<String, String> {
+    tokio::task::spawn_blocking(locaryn_travel::adresse_locale::adresse_a_donner)
+        .await
+        .map_err(|e| format!("adresse de cette machine : {e}"))
 }
 
 /// L'empreinte du certificat que le service présente vraiment : celui signé
@@ -174,21 +179,40 @@ async fn account_count() -> u32 {
         .max(0) as u32
 }
 
-/// Les autres machines Locaryn du même réseau. Le service de ce poste, s'il
-/// tourne, n'est pas proposé.
+/// Les autres machines Locaryn du même réseau. Le service de ce poste, lancé
+/// d'ici ou à part, n'est pas proposé. Le port des serveurs déjà rejoints est
+/// essayé aussi : il suffit que leur adresse ait changé pour les perdre.
 #[tauri::command]
-pub async fn chercher_serveurs() -> Result<Vec<locaryn_travel::recherche::ServeurTrouve>, String> {
-    let ici = server_status().await?;
-    let port_d_ici = ici.running.then_some(ici.port);
-    Ok(locaryn_travel::recherche::chercher(&[ici.port], port_d_ici).await)
+pub async fn chercher_serveurs(
+    core: tauri::State<'_, crate::Core>,
+) -> Result<Vec<locaryn_travel::recherche::ServeurTrouve>, String> {
+    use locaryn_travel::recherche::{chercher, port_de};
+    let ici = port_du_service();
+    let modeles = locaryn_cloud_providers::serveurs::lister(&core.data_dir);
+    let ports: Vec<u16> = crate::server_history::load()
+        .iter()
+        .map(|e| e.server_url.as_str())
+        .chain(modeles.iter().map(|s| s.url.as_str()))
+        .filter_map(port_de)
+        .chain([ici])
+        .collect();
+    Ok(chercher(&ports, Some(ici)).await)
+}
+
+/// Le port réglé pour le service de cette machine.
+fn port_du_service() -> u16 {
+    locaryn_config::load(None)
+        .map(|c| c.daemon.port)
+        .unwrap_or(locaryn_travel::recherche::PORT_HABITUEL)
 }
 
 #[tauri::command]
 pub async fn server_status() -> Result<ServerStatus, String> {
-    etat_du_service(account_count().await)
+    let ip = adresse_reseau().await?;
+    etat_du_service(account_count().await, &ip)
 }
 
-fn etat_du_service(accounts: u32) -> Result<ServerStatus, String> {
+fn etat_du_service(accounts: u32, ip: &str) -> Result<ServerStatus, String> {
     let running = {
         let mut guard = CHILD.lock().map_err(|_| "état du serveur illisible")?;
         let r = match guard.as_mut() {
@@ -206,10 +230,7 @@ fn etat_du_service(accounts: u32) -> Result<ServerStatus, String> {
         r
     };
 
-    let port = locaryn_config::load(None)
-        .map(|c| c.daemon.port)
-        .unwrap_or(7474);
-    let ip = local_address();
+    let port = port_du_service();
 
     let blocker = if daemon_binary().is_none() {
         Some(
@@ -480,9 +501,9 @@ mod tests {
         assert_eq!(derniere_erreur("12:00 INFO tout va bien\n"), None);
     }
 
-    #[test]
-    fn a_local_address_is_always_produced() {
-        let ip = local_address();
+    #[tokio::test]
+    async fn a_local_address_is_always_produced() {
+        let ip = adresse_reseau().await.expect("adresse");
         assert!(!ip.is_empty());
         // Must parse: it goes straight into a URL shown to the user.
         assert!(
@@ -495,7 +516,7 @@ mod tests {
     fn status_reports_a_blocker_rather_than_pretending_it_can_serve() {
         // Le nombre de comptes est donné : le lire ouvrait, et migrait, la base
         // de la personne qui lance les tests.
-        let s = etat_du_service(0).expect("status");
+        let s = etat_du_service(0, "192.168.1.2").expect("status");
         assert!(!s.running, "aucun serveur ne doit tourner au repos");
         // Either it is ready, or it says precisely what is missing — never
         // silently unavailable.

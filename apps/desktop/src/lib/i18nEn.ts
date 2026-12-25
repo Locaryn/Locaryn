@@ -693,6 +693,7 @@ export const EN_EXACT: Record<string, string> = {
     "Discover and install local & HuggingFace models",
   "Adresse sur le réseau": "Network address",
   "Chercher sur le réseau": "Search the network",
+  "Serveur Locaryn": "Locaryn server",
   "Relancer la recherche": "Search again",
   "Recherche sur le réseau": "Searching the network",
   "Aucun PC n'a répondu. Sur l'autre PC, vérifiez que le mode serveur est activé et que le pare-feu autorise Locaryn.":
