@@ -145,9 +145,7 @@ pub async fn serveur_modeles_ajouter(
     empreinte: Option<String>,
 ) -> Result<cloud::serveurs::ServeurModeles, String> {
     let h = host(&core);
-    let ce_poste = std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .unwrap_or_else(|_| "ce PC".into());
+    let ce_poste = locaryn_travel::adresse_locale::nom_machine().unwrap_or_else(|| "ce PC".into());
     let s = cloud::serveurs::ajouter(
         &h,
         &adresse,

@@ -14,7 +14,7 @@ export interface MobileStatus {
 }
 
 export interface DiscoveredServer {
-  name: string;
+  name: string | null;
   url: string;
   ip: string;
   port: number;

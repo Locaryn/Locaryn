@@ -3,6 +3,7 @@ import { useState } from "react";
 import { type MobileStatus, api } from "../../lib/core";
 import { Champ } from "../Champ";
 import { Feuille } from "../Feuille";
+import { ServeursTrouves, useRecherche } from "./ServeursTrouves";
 
 type Props = {
   onRepris: (s: MobileStatus) => void;
@@ -19,16 +20,24 @@ export function Reprendre({ onRepris, onScanner, onFermer }: Props) {
   const [adresse, setAdresse] = useState("");
   const [occupe, setOccupe] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [choisi, setChoisi] = useState<string | null>(null);
+  const recherche = useRecherche();
 
-  async function reprendre() {
+  async function reprendre(ou: string) {
     setOccupe(true);
     setErreur(null);
     try {
-      onRepris(await api.reconnectActiveServer(adresse.trim()));
+      onRepris(await api.reconnectActiveServer(ou));
     } catch (e) {
       setErreur(texteErreur(e));
       setOccupe(false);
+      setChoisi(null);
     }
+  }
+
+  function choisir(url: string) {
+    setChoisi(url);
+    void reprendre(url);
   }
 
   return (
@@ -41,7 +50,7 @@ export function Reprendre({ onRepris, onScanner, onFermer }: Props) {
           type="button"
           className="locaryn-btn-primary"
           disabled={occupe}
-          onClick={() => void reprendre()}
+          onClick={() => void reprendre(adresse.trim())}
         >
           {occupe && <LoSpinner size="sm" />}
           Réessayer
@@ -64,6 +73,16 @@ export function Reprendre({ onRepris, onScanner, onFermer }: Props) {
           {erreur}
         </p>
       )}
+      <ServeursTrouves recherche={recherche} choisi={choisi} onChoisir={choisir} />
+      <button
+        type="button"
+        className="lm-lien"
+        onClick={() => void recherche.chercher()}
+        disabled={occupe || recherche.cherche}
+      >
+        <Icon name="search" size={18} />
+        Chercher sur le réseau Wi-Fi
+      </button>
       <button type="button" className="lm-lien" onClick={onScanner} disabled={occupe}>
         <Icon name="qr-code" size={18} />
         Scanner un nouveau code

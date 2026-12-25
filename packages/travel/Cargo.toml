@@ -13,4 +13,8 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 ring = "0.17"
 x509-parser = "0.16"
+futures = { workspace = true }
+reqwest = { workspace = true }
+netdev = "0.31"
+gethostname = "1.1"
 qrcode = { version = "0.14", default-features = false }

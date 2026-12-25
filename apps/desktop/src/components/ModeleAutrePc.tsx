@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { demanderConfirmation, empreinteDemandee } from "../lib/confirmEmpreinte";
 import { ACTIVE_MODEL_CHANGED, type CloudModel, type ServeurModeles, core } from "../lib/core";
+import { ServeursDuReseau } from "./ServeursDuReseau";
 import { MenuActions } from "./reglages/MenuActions";
 import { EtatPoint, GroupeReglages, LigneReglage, RepliReglages } from "./reglages/Reglage";
 
@@ -242,6 +243,7 @@ function AjoutServeur({ occupe, enCours, onAjouter }: AjoutProps) {
 
   return (
     <form className="lo-formulaire" onSubmit={(e) => void valider(e)}>
+      <ServeursDuReseau disabled={occupe} onChoisir={setAdresse} />
       <label>
         Adresse
         <input

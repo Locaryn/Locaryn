@@ -2276,7 +2276,12 @@ export const ES: Record<string, string> = {
   "My installed models": "Mis modelos instalados",
   "NSFW or unguarded checkpoint / model": "Checkpoint o modelo NSFW o sin salvaguardas",
   "Name (A → Z)": "Nombre (A → Z)",
-  "Network discovery": "Detección en la red",
+  "Network address": "Dirección en la red",
+  "Search the network": "Buscar en la red",
+  "Locaryn server": "Servidor Locaryn",
+  "Searching the network": "Buscando en la red",
+  "No PC answered. On the other PC, check that server mode is on and that the firewall allows Locaryn.":
+    "Ningún PC ha respondido. En el otro PC, compruebe que el modo servidor está activado y que el cortafuegos permite Locaryn.",
   "Never leaves here. For what only makes sense on this machine: installed tools, paths, versions.":
     "Nunca sale de aquí. Para lo que solo tiene sentido en este equipo: herramientas instaladas, rutas, versiones.",
   "New figure": "Nueva figura",
@@ -3559,8 +3564,6 @@ export const ES: Record<string, string> = {
   "For modest PCs or 4-8 GB cards.": "Para PC modestos o tarjetas de 4-8 GB.",
   "To apply the obliteration script, you must first **download and install a local model** (from the Model Marketplace).":
     "Para aplicar el script de obliteración, primero debe **descargar e instalar un modelo local** (desde el Marketplace de modelos).",
-  "For a phone on the same Wi‑Fi. The QR carries the local address and the certificate fingerprint; mDNS avoids typing.":
-    "Para un teléfono en la misma Wi‑Fi. El QR lleva la dirección local y la huella del certificado; mDNS evita escribir.",
   "To spare your colleagues any setup, have them scan the QR of the pairing panel: it carries the address and this fingerprint. There is no code to type.":
     "Para ahorrar a sus compañeros toda configuración, haga que escaneen el QR del panel de emparejamiento: lleva la dirección y esta huella. No hay código que escribir.",
   "First sentence": "Primera frase",
