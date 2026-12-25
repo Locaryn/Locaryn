@@ -3741,7 +3741,6 @@ dependencies = [
  "locaryn-shared-types",
  "locaryn-storage",
  "locaryn-travel",
- "netdev",
  "rand 0.8.7",
  "rcgen",
  "reqwest 0.12.28",
@@ -4040,6 +4039,7 @@ dependencies = [
  "locaryn-config",
  "locaryn-mcp",
  "locaryn-storage",
+ "locaryn-travel",
  "ratatui",
  "rpassword",
  "serde_json",
@@ -4098,8 +4098,12 @@ dependencies = [
 name = "locaryn-travel"
 version = "0.4.76"
 dependencies = [
+ "futures",
+ "gethostname",
  "locaryn-config",
+ "netdev",
  "qrcode",
+ "reqwest 0.12.28",
  "ring",
  "serde",
  "serde_json",

@@ -1321,6 +1321,15 @@ export interface CertificateStatus {
   authority_installed: boolean;
 }
 
+/** Une autre machine Locaryn qui a répondu sur le réseau local. */
+export interface ServeurTrouve {
+  name: string;
+  url: string;
+  ip: string;
+  port: number;
+  version: string | null;
+}
+
 /** Un serveur déjà rencontré par cette installation (historique de connexion). */
 export interface ServerEntry {
   server_url: string;
@@ -2334,6 +2343,8 @@ export interface CoreApi {
   configureAirllmProvider(repo: string): Promise<Provider>;
 
   serverStatus(): Promise<ServerStatus>;
+  /** Les autres machines Locaryn du réseau local. Quelques secondes. */
+  chercherServeurs(): Promise<ServeurTrouve[]>;
   setServerMode(enabled: boolean, port?: number): Promise<ServerStatus>;
   listServerUsers(): Promise<ServerUserSummary[]>;
   /** Le QR de connexion d'un compte : code temporaire, sans mot de passe. */
@@ -3044,6 +3055,7 @@ const tauriCore: CoreApi = {
   clearLocalAvatar: () => invoke<LocalProfile>("clear_local_avatar"),
 
   serverStatus: () => invoke<ServerStatus>("server_status"),
+  chercherServeurs: () => invoke<ServeurTrouve[]>("chercher_serveurs"),
   setServerMode: (enabled, port) =>
     invoke<ServerStatus>("set_server_mode", { args: { enabled, port: port ?? null } }),
   listServerUsers: () => invoke<ServerUserSummary[]>("list_server_users"),
@@ -5232,6 +5244,15 @@ Contenu de démonstration, avec **du gras** et une liste :
   // sondage suivant, et toute la section serveur — appairage compris — restait
   // invisible hors de l'application.
   serverStatus: async () => demoServeur,
+  chercherServeurs: async () => [
+    {
+      name: "PC-SALON",
+      url: "https://192.168.1.50:7474",
+      ip: "192.168.1.50",
+      port: 7474,
+      version: "0.4.76",
+    },
+  ],
   setServerMode: async (enabled) => {
     demoServeur = {
       running: enabled,

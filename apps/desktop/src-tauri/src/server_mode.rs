@@ -139,16 +139,7 @@ fn daemon_log() -> Option<std::process::Stdio> {
 
 /// Addresses this machine can be reached on, for the UI to display.
 pub fn local_address() -> String {
-    // No packet is sent: connecting a UDP socket only asks the OS which
-    // interface it would route from.
-    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
-        if sock.connect("8.8.8.8:80").is_ok() {
-            if let Ok(addr) = sock.local_addr() {
-                return addr.ip().to_string();
-            }
-        }
-    }
-    "127.0.0.1".to_string()
+    locaryn_travel::adresse_locale::adresse_a_donner()
 }
 
 /// L'empreinte du certificat que le service présente vraiment : celui signé
@@ -181,6 +172,15 @@ async fn account_count() -> u32 {
         .await
         .unwrap_or(0)
         .max(0) as u32
+}
+
+/// Les autres machines Locaryn du même réseau. Le service de ce poste, s'il
+/// tourne, n'est pas proposé.
+#[tauri::command]
+pub async fn chercher_serveurs() -> Result<Vec<locaryn_travel::recherche::ServeurTrouve>, String> {
+    let ici = server_status().await?;
+    let port_d_ici = ici.running.then_some(ici.port);
+    Ok(locaryn_travel::recherche::chercher(&[ici.port], port_d_ici).await)
 }
 
 #[tauri::command]

@@ -65,8 +65,8 @@ export function Decouverte({ onChoisir, onRetour, onReglages }: Props) {
       )}
       {serveurs?.length === 0 && !erreur && (
         <p className="lm-texte">
-          Aucun serveur n'a répondu. Certaines box empêchent les appareils de se voir : le code à
-          scanner ou l'adresse passent quand même.
+          Aucun PC n'a répondu. Vérifiez que son mode serveur est activé et que ce téléphone est sur
+          le même Wi-Fi. Sinon, scannez son code ou tapez son adresse.
         </p>
       )}
       {erreur && <Echec texte={erreur} />}

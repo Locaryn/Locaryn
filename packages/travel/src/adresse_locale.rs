@@ -15,6 +15,8 @@ pub struct Carte {
     /// Nom, nom lisible et description, mis bout à bout.
     pub noms: String,
     pub ip: Ipv4Addr,
+    /// Longueur du masque : 24 sur une box domestique.
+    pub masque: u8,
     /// Une passerelle par défaut : la carte mène quelque part.
     pub passerelle: bool,
     /// Wi-Fi ou Ethernet, d'après le système.
@@ -75,19 +77,21 @@ fn note(c: &Carte) -> Option<u32> {
 
 /// La meilleure carte, à note égale la première rencontrée.
 pub fn choisir(cartes: &[Carte]) -> Option<Ipv4Addr> {
-    let mut meilleure: Option<(u32, Ipv4Addr)> = None;
-    for c in cartes {
-        if let Some(n) = note(c) {
-            if meilleure.is_none_or(|(m, _)| n > m) {
-                meilleure = Some((n, c.ip));
-            }
-        }
-    }
-    meilleure.map(|(_, ip)| ip)
+    reseau_local(cartes).first().map(|c| c.ip)
+}
+
+/// Les cartes du vrai réseau local, la meilleure d'abord.
+pub fn reseau_local(cartes: &[Carte]) -> Vec<Carte> {
+    let mut gardees: Vec<(u32, Carte)> = cartes
+        .iter()
+        .filter_map(|c| note(c).map(|n| (n, c.clone())))
+        .collect();
+    gardees.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    gardees.into_iter().map(|(_, c)| c).collect()
 }
 
 /// Les cartes actives de cette machine.
-fn cartes() -> Vec<Carte> {
+pub fn cartes() -> Vec<Carte> {
     netdev::get_interfaces()
         .into_iter()
         .filter(|i| i.is_up())
@@ -109,6 +113,7 @@ fn cartes() -> Vec<Carte> {
                 .map(|net| Carte {
                     noms: noms.clone(),
                     ip: net.addr(),
+                    masque: net.prefix_len(),
                     passerelle,
                     wifi_ou_ethernet,
                 })
@@ -122,6 +127,38 @@ pub fn adresse() -> Option<Ipv4Addr> {
     choisir(&cartes())
 }
 
+/// L'adresse de la route vers Internet. Rien ne part : « connecter » une prise
+/// UDP demande seulement au système quelle carte il prendrait.
+pub fn adresse_de_la_route() -> Option<Ipv4Addr> {
+    let prise = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    prise.connect("8.8.8.8:80").ok()?;
+    match prise.local_addr().ok()?.ip() {
+        std::net::IpAddr::V4(ip) => Some(ip),
+        std::net::IpAddr::V6(_) => None,
+    }
+}
+
+/// L'adresse à donner aux autres appareils. La carte du réseau local d'abord :
+/// la route vers Internet passe par le VPN quand il y en a un, et un appareil
+/// du Wi-Fi n'y arrive pas.
+pub fn adresse_a_donner() -> String {
+    adresse()
+        .or_else(adresse_de_la_route)
+        .unwrap_or(Ipv4Addr::LOCALHOST)
+        .to_string()
+}
+
+/// Le nom de cette machine, pour la reconnaître depuis un autre appareil.
+///
+/// Un service lancé par systemd ou launchd n'hérite pas de `HOSTNAME` : on
+/// demande alors au système.
+pub fn nom_machine() -> Option<String> {
+    let nom = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| gethostname::gethostname().to_string_lossy().into_owned());
+    Some(nom.trim().to_string()).filter(|n| !n.is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,6 +167,7 @@ mod tests {
         Carte {
             noms: noms.into(),
             ip: Ipv4Addr::from(ip),
+            masque: 24,
             passerelle,
             wifi_ou_ethernet: wifi,
         }

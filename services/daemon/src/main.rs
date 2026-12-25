@@ -28,7 +28,6 @@ mod routes;
 
 use std::collections::HashMap;
 mod acces_public;
-mod adresse_locale;
 mod arret;
 mod auth;
 mod chat_gpu;
@@ -157,18 +156,7 @@ impl DaemonState {
 }
 
 fn local_ip_string() -> String {
-    // La carte du vrai réseau local d'abord : la route vers Internet passe
-    // par le VPN quand il y en a un, et un téléphone du Wi-Fi n'y arrive pas.
-    if let Some(ip) = adresse_locale::adresse() {
-        return ip.to_string();
-    }
-    std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|s| {
-            s.connect("8.8.8.8:80")?;
-            s.local_addr()
-        })
-        .map(|a| a.ip().to_string())
-        .unwrap_or_else(|_| "127.0.0.1".to_string())
+    locaryn_travel::adresse_locale::adresse_a_donner()
 }
 
 /// Réponse aux deux drapeaux qu'on attend d'un binaire de service avant de
@@ -1100,10 +1088,7 @@ async fn info(State(s): State<Arc<DaemonState>>) -> Json<serde_json::Value> {
         "version": env!("CARGO_PKG_VERSION"),
         // Le nom de la machine : un autre PC qui s'en sert comme fournisseur
         // de modèle l'affiche sous ce nom plutôt que sous une adresse IP.
-        "machine": std::env::var("COMPUTERNAME")
-            .or_else(|_| std::env::var("HOSTNAME"))
-            .ok()
-            .filter(|h| !h.trim().is_empty()),
+        "machine": locaryn_travel::adresse_locale::nom_machine(),
         "capabilities": ["sessions", "projects", "tasks", "artifacts", "extensions", "mcp", "media"],
         // Sur la boucle locale, le service sert l'API sans jeton : la personne
         // au clavier est déjà celle que le système a authentifiée. Le client web
