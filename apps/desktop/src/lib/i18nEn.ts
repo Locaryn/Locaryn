@@ -3640,7 +3640,7 @@ export const EN_EXACT: Record<string, string> = {
   "+ Disque": "+ Disk",
   "Que voir en deux jours à Lisbonne ?": "What should I see in two days in Lisbon?",
   "Commencez par l'Alfama, tôt le matin.": "Start with Alfama, early in the morning.",
-  "Sur cet ordinateur": "On this computer",
+  "Sur l'ordinateur": "On the computer",
   "Voyage à Lisbonne": "Trip to Lisbon",
   "Idées de cadeaux": "Gift ideas",
   "Recettes de la semaine": "Recipes for the week",

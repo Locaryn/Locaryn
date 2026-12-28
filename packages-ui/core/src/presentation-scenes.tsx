@@ -46,7 +46,7 @@ function SceneLocal() {
       <div className="ps-piste">
         <i />
       </div>
-      <span className="ps-faible">Sur cet ordinateur</span>
+      <span className="ps-faible">Sur l'ordinateur</span>
     </div>
   );
 }

@@ -64,6 +64,8 @@ function Choice(props: {
   icon?: IconName;
   /** Plusieurs réponses possibles : une case à cocher, sans changer d'étape. */
   multiple?: boolean;
+  /** Une réponse qui se coche sans changer d'étape n'annonce pas de suite. */
+  reste?: boolean;
   title: string;
   hint?: string;
   badge?: string;
@@ -98,7 +100,7 @@ function Choice(props: {
         {props.children}
       </span>
       <span className="lo-ob-suite" data-multiple={props.multiple === true} aria-hidden="true">
-        {!props.multiple && <Icon name="arrow-right" size={16} />}
+        {!props.multiple && !props.reste && <Icon name="arrow-right" size={16} />}
         <Icon name="check" size={16} />
       </span>
     </button>
@@ -118,6 +120,7 @@ function LanguageStep({ tx }: { tx: Texts }) {
             index={i}
             selected={langue === l.id}
             onClick={() => setLang(l.id)}
+            reste
             title={l.label}
           />
         ))}
@@ -403,6 +406,7 @@ export function Onboarding({ onInstallModel, onInstallExtension }: Props) {
   }, [mode, suggestions.length]);
   const step = steps[index] ?? "ready";
   const fenetre = useClavierDeLAccueil(step);
+  const attente = useRef<number | undefined>(undefined);
 
   // Le catalogue se charge pendant qu'on répond aux besoins.
   useEffect(() => {
@@ -420,8 +424,16 @@ export function Onboarding({ onInstallModel, onInstallExtension }: Props) {
   // Pas de borne haute : un minuteur lancé avant que la liste des étapes ne
   // s'allonge (choix du niveau) doit pouvoir avancer ; `step` retombe sur la fin.
   const go = (delta: number) => {
+    window.clearTimeout(attente.current);
     setBack(delta < 0);
     setIndex((i) => Math.max(0, i + delta));
+  };
+
+  // Le temps de voir la réponse se cocher. Un second clic remplace le premier :
+  // chacun son minuteur, un double clic sautait une étape.
+  const apresLaCoche = (suite: () => void) => {
+    window.clearTimeout(attente.current);
+    attente.current = window.setTimeout(suite, reducedMotion() ? 0 : 650);
   };
 
   const finish = (chosen: UiMode, chosenNeeds: Need[]) => {
@@ -445,10 +457,7 @@ export function Onboarding({ onInstallModel, onInstallExtension }: Props) {
     setMode(m);
     // L'interface suit tout de suite la réponse : on la voit changer derrière.
     updateProfile({ mode: m });
-    window.setTimeout(
-      () => (m === "expert" ? finish("expert", []) : go(1)),
-      reducedMotion() ? 0 : 650,
-    );
+    apresLaCoche(() => (m === "expert" ? finish("expert", []) : go(1)));
   };
 
   const pickLogs = (yes: boolean) => {
@@ -456,7 +465,7 @@ export function Onboarding({ onInstallModel, onInstallExtension }: Props) {
     core
       .rapportsRegler(yes)
       .catch((e) => console.error("[Accueil] choix des journaux non enregistré :", e));
-    window.setTimeout(() => go(1), reducedMotion() ? 0 : 650);
+    apresLaCoche(() => go(1));
   };
 
   const pickModel = (tier: ModelTier) => {
