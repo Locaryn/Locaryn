@@ -29,7 +29,7 @@ const REVEAL_DEADLINE: Duration = Duration::from_secs(25);
 
 /// Couleur de fond des fenêtres : la même que l'interface, pour qu'aucun éclair
 /// blanc ou noir ne précède le premier affichage.
-const BACKGROUND: tauri::window::Color = tauri::window::Color(23, 25, 26, 255);
+const BACKGROUND: tauri::window::Color = tauri::window::Color(14, 16, 17, 255);
 
 static REVEALED: AtomicBool = AtomicBool::new(false);
 

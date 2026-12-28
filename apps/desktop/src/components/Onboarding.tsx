@@ -48,9 +48,10 @@ function useClavierDeLAccueil(etape: StepId): RefObject<HTMLDivElement> {
   // biome-ignore lint/correctness/useExhaustiveDependencies: le changement d'étape déclenche.
   useEffect(() => {
     const element = fenetre.current;
-    if (element && !element.contains(document.activeElement)) {
-      element.focus({ preventScroll: true });
-    }
+    if (!element) return;
+    // Une longue étape défile : la suivante se lit depuis son titre.
+    element.scrollTop = 0;
+    if (!element.contains(document.activeElement)) element.focus({ preventScroll: true });
   }, [etape]);
   return fenetre;
 }
@@ -59,7 +60,10 @@ function useClavierDeLAccueil(etape: StepId): RefObject<HTMLDivElement> {
 function Choice(props: {
   selected: boolean;
   onClick: () => void;
-  icon: IconName;
+  /** Un repère au trait, quand la liste mêle des choses différentes. */
+  icon?: IconName;
+  /** Plusieurs réponses possibles : une case à cocher, sans changer d'étape. */
+  multiple?: boolean;
   title: string;
   hint?: string;
   badge?: string;
@@ -76,21 +80,26 @@ function Choice(props: {
       aria-pressed={props.selected}
       onClick={props.onClick}
     >
-      <span className="lo-ob-choice-icon">
-        <Icon name={props.icon} size={22} />
-      </span>
+      {props.icon && (
+        <span className="lo-ob-choice-icon">
+          <Icon name={props.icon} size={20} />
+        </span>
+      )}
       <span className="lo-ob-choice-text">
-        <span className="lo-ob-choice-title">{props.title}</span>
+        <span className="lo-ob-choice-title">
+          {props.title}
+          {props.badge && (
+            <span className="lo-ob-badge" data-warn={props.warn === true}>
+              {props.badge}
+            </span>
+          )}
+        </span>
         {props.hint && <span className="lo-ob-choice-hint">{props.hint}</span>}
         {props.children}
       </span>
-      {props.badge && (
-        <span className="lo-ob-badge" data-warn={props.warn === true}>
-          {props.badge}
-        </span>
-      )}
-      <span className="lo-ob-tick" aria-hidden="true">
-        <Icon name="check" size={14} />
+      <span className="lo-ob-suite" data-multiple={props.multiple === true} aria-hidden="true">
+        {!props.multiple && <Icon name="arrow-right" size={16} />}
+        <Icon name="check" size={16} />
       </span>
     </button>
   );
@@ -109,7 +118,6 @@ function LanguageStep({ tx }: { tx: Texts }) {
             index={i}
             selected={langue === l.id}
             onClick={() => setLang(l.id)}
-            icon="translate"
             title={l.label}
           />
         ))}
@@ -119,7 +127,6 @@ function LanguageStep({ tx }: { tx: Texts }) {
 }
 
 function WelcomeStep({ tx }: { tx: Texts }) {
-  const icons: IconName[] = ["cpu", "lock", "plugs"];
   return (
     <>
       <h2 className="lo-ob-title">{tx.welcomeTitle}</h2>
@@ -127,13 +134,8 @@ function WelcomeStep({ tx }: { tx: Texts }) {
       <ul className="lo-ob-points">
         {tx.welcomePoints.map((p, i) => (
           <li key={p.title} style={{ ["--i" as string]: i }}>
-            <span className="lo-ob-point-icon">
-              <Icon name={icons[i] ?? "sparkle"} size={20} />
-            </span>
-            <span>
-              <strong>{p.title}</strong>
-              <span className="lo-ob-point-text">{p.body}</span>
-            </span>
+            <strong>{p.title}</strong>
+            <span className="lo-ob-point-text">{p.body}</span>
           </li>
         ))}
       </ul>
@@ -180,7 +182,6 @@ function LogsStep({
           index={0}
           selected={picked === true}
           onClick={() => onPick(true)}
-          icon="shield-check"
           title={tx.logsAlways}
           hint={tx.logsAlwaysHint}
         />
@@ -188,7 +189,6 @@ function LogsStep({
           index={1}
           selected={picked === false}
           onClick={() => onPick(false)}
-          icon="lock"
           title={tx.logsNever}
           hint={tx.logsNeverHint}
         />
@@ -212,7 +212,6 @@ function LevelStep({
           index={0}
           selected={picked === "expert"}
           onClick={() => onPick("expert")}
-          icon="terminal-window"
           title={tx.levelExpert}
           hint={tx.levelExpertHint}
         />
@@ -220,7 +219,6 @@ function LevelStep({
           index={1}
           selected={picked === "simple"}
           onClick={() => onPick("simple")}
-          icon="sparkle"
           title={tx.levelSimple}
           hint={tx.levelSimpleHint}
         />
@@ -242,11 +240,6 @@ function ModelsStep({
   onPick: (tier: ModelTier) => void;
 }) {
   const [picked, setPicked] = useState<ModelTier | null>(null);
-  const icons: Record<ModelTier, IconName> = {
-    fast: "lightning",
-    balanced: "gauge",
-    smart: "brain",
-  };
 
   const choose = (tier: ModelTier) => {
     if (picked) return;
@@ -271,7 +264,6 @@ function ModelsStep({
                 index={i}
                 selected={picked === m.tier}
                 onClick={() => choose(m.tier)}
-                icon={icons[m.tier]}
                 title={t.name}
                 hint={`${t.hint} · ${m.storageGb.toFixed(1)} ${tx.gb}`}
                 badge={
@@ -308,6 +300,7 @@ function NeedsStep(props: { tx: Texts; lang: Lang; needs: Need[]; onToggle: (n: 
             selected={needs.includes(n.id)}
             onClick={() => onToggle(n.id)}
             icon={n.icon}
+            multiple
             title={n[lang].label}
             hint={n[lang].hint}
           />
@@ -339,7 +332,7 @@ function SuggestStep(props: {
             </span>
             <button
               type="button"
-              className="lo-ob-btn lo-ob-btn-primary"
+              className="lo-ob-btn locaryn-btn-primary"
               onClick={() => onInstall(s.entry)}
             >
               {tx.install}
@@ -355,7 +348,7 @@ function ReadyStep({ tx, needs }: { tx: Texts; needs: Need[] }) {
   return (
     <>
       <div className="lo-ob-done" aria-hidden="true">
-        <Icon name="check" size={32} />
+        <Icon name="check" size={28} />
       </div>
       <h2 className="lo-ob-title">{tx.readyTitle}</h2>
       <p className="lo-ob-body">{tx.readyBody}</p>
@@ -530,7 +523,7 @@ export function Onboarding({ onInstallModel, onInstallExtension }: Props) {
           {!autoAdvance && (
             <button
               type="button"
-              className="lo-ob-btn lo-ob-btn-primary"
+              className="lo-ob-btn locaryn-btn-primary"
               onClick={() => (last ? finish("simple", needs) : go(1))}
             >
               {last ? tx.start : step === "suggest" ? tx.later : tx.next}

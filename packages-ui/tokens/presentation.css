@@ -1,18 +1,21 @@
 /* ═══════════════════════════════════════════════════════════════════
    Présentation du premier lancement — bureau, téléphone, web.
 
-   Plat, une seule teinte d'accent, bordures fines : la direction du reste de
-   l'interface. Chaque élément animé a pour état de repos son image finale,
-   si bien qu'avec « réduire les animations » la scène reste lisible, figée.
+   La même matière que la conversation : pas de cadre autour du dessin, un
+   filet, un titre fin, et le vert pour ce qui avance ou ce qui est fait.
+   Chaque élément animé a pour état de repos son image finale, si bien
+   qu'avec « réduire les animations » la scène reste lisible, figée.
    ═══════════════════════════════════════════════════════════════════ */
 
 .lo-pres {
   position: fixed;
   inset: 0;
   z-index: 9000;
+  /* `safe` : plus haut que l'écran, le contenu part du haut et défile ;
+     centré sans cela, son titre sortait par le haut, hors d'atteinte. */
   display: grid;
-  place-items: center;
-  padding: 16px;
+  place-items: safe center;
+  padding: 64px 28px 24px;
   overflow-y: auto;
   background: var(--bg);
   color: var(--text);
@@ -25,21 +28,34 @@
   position: absolute;
   top: 12px;
   right: 12px;
+}
+.lo-pres-skip,
+.lo-pres-btn {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
   color: var(--text-dim);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--text-base);
   background: none;
   border: 1px solid transparent;
   border-radius: var(--radius);
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+  transition: color var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
-.lo-pres-skip:hover {
+.lo-pres-skip:hover,
+.lo-pres-btn:hover {
   color: var(--text);
-  border-color: var(--border);
+  background: var(--surface-2);
+}
+.lo-pres-btn:active {
+  transform: scale(0.98);
+}
+.lo-pres-btn.locaryn-btn-primary,
+.lo-pres-btn.locaryn-btn-primary:hover {
+  color: var(--on-accent);
+  background: var(--accent);
 }
 .lo-pres-skip:focus-visible,
 .lo-pres-btn:focus-visible,
@@ -49,151 +65,105 @@
 }
 
 .lo-pres-card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 40px;
-  align-items: center;
   width: 100%;
-  max-width: 880px;
+  max-width: 560px;
 }
 
+/* Hauteur fixe : d'une étape à l'autre, le titre et les boutons ne bougent pas. */
 .lo-pres-stage {
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  animation: lo-pres-stage-in 420ms var(--ease) backwards;
+  height: 248px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  animation: lo-pres-in 420ms var(--ease) backwards;
 }
 
 .lo-pres-text {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  animation: lo-pres-text-in 360ms var(--ease) 60ms backwards;
-}
-.lo-pres-kicker {
-  color: var(--text-faint);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.04em;
+  gap: var(--space-3);
+  min-height: 168px;
+  padding-top: var(--space-8);
+  animation: lo-pres-text-in 360ms var(--ease-out) 60ms backwards;
 }
 .lo-pres-title {
   margin: 0;
-  font-size: 26px;
-  font-weight: 600;
+  font-size: clamp(24px, 4vw, 30px);
+  font-weight: 500;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 .lo-pres-body {
   margin: 0;
-  max-width: 44ch;
+  max-width: 60ch;
   color: var(--text-dim);
-  font-size: 15px;
+  font-size: var(--text-md);
   line-height: 1.6;
+  text-wrap: pretty;
 }
 
 .lo-pres-controls {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 28px;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
 }
 .lo-pres-dots {
   display: flex;
-  margin-left: -8px;
+  gap: var(--space-1);
 }
 /* Le bouton fait 44 px pour le doigt ; le trait visible est dessiné dedans. */
 .lo-pres-dot {
   display: grid;
-  place-items: center;
-  min-width: 44px;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
   height: 44px;
   padding: 0;
-  background: transparent;
+  background: none;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-xs);
   cursor: pointer;
 }
 .lo-pres-dot::before {
   content: "";
-  width: 16px;
-  height: 6px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  transition: width 240ms var(--ease), background var(--dur-fast) var(--ease);
+  height: 3px;
+  background: var(--surface-3);
+  border-radius: 2px;
+  transition: background-color var(--dur-slow) var(--ease);
 }
 .lo-pres-dot:hover::before {
-  border-color: var(--text-faint);
+  background: var(--border-strong);
 }
-.lo-pres-dot.is-on::before {
-  width: 28px;
+.lo-pres-dot[data-state="done"]::before,
+.lo-pres-dot[data-state="now"]::before {
   background: var(--accent);
-  border-color: var(--accent);
 }
 .lo-pres-buttons {
   display: flex;
-  gap: 8px;
-}
-.lo-pres-btn {
-  min-height: 44px;
-  padding: 0 20px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 500;
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
-    transform 80ms var(--ease);
-}
-.lo-pres-btn:active {
-  transform: scale(0.98);
-}
-.lo-pres-btn-primary {
-  color: var(--bg);
-  background: var(--accent);
-  border: 1px solid var(--accent);
-}
-.lo-pres-btn-primary:hover {
-  filter: brightness(1.08);
-}
-.lo-pres-btn-ghost {
-  color: var(--text-dim);
-  background: none;
-  border: 1px solid var(--border);
-}
-.lo-pres-btn-ghost:hover {
-  color: var(--text);
-  background: var(--surface-2);
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 720px), (max-height: 640px) {
   .lo-pres {
     align-items: start;
-    padding-top: 64px;
+    padding: 56px 20px 20px;
   }
-  .lo-pres-card {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
+  .lo-pres-stage {
+    height: 208px;
   }
-  .lo-pres-title {
-    font-size: 22px;
+  .lo-pres-text {
+    min-height: 216px;
+    padding-top: var(--space-6);
   }
 }
 
 @keyframes lo-pres-in {
   from {
     opacity: 0;
-  }
-}
-@keyframes lo-pres-stage-in {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
   }
 }
 @keyframes lo-pres-text-in {
@@ -203,120 +173,72 @@
   }
 }
 
-/* ── Scènes ──────────────────────────────────────────────────────── */
+/* ── Scènes : l'interface en petit ───────────────────────────────── */
 
-.lo-scene {
-  width: 84%;
-  height: auto;
-  overflow: visible;
+.ps {
+  --tour: 7s;
+  width: min(340px, 100%);
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 1.4;
 }
-.lo-scene * {
-  transform-box: fill-box;
+.ps p {
+  margin: 0;
 }
-.ls-line {
-  fill: none;
-  stroke: var(--text-faint);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
+.ps-carte {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
-.ls-faint {
-  fill: none;
-  stroke: var(--border);
-  stroke-width: 2;
-  stroke-linecap: round;
+.ps-liste {
+  position: relative;
 }
-.ls-fill-soft {
-  fill: var(--surface-2);
-  stroke: var(--border);
-  stroke-width: 1;
+.ps-ligne {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  color: var(--text-dim);
 }
-.ls-track {
-  fill: var(--surface-2);
+.ps-ligne svg {
+  flex: none;
 }
-.ls-track-line {
-  stroke: var(--border);
-  stroke-width: 2;
+.ps-carte > .ps-ligne {
+  min-height: 0;
+  padding: 0;
 }
-.ls-tick {
-  fill: var(--surface);
-  stroke: var(--text-faint);
-  stroke-width: 1.5;
+.ps-nom {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
 }
-.ls-accent {
-  fill: var(--accent);
-  stroke: none;
+.ps-faible {
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
-.ls-accent-soft {
-  fill: var(--accent-fill);
-  stroke: var(--accent);
-  stroke-width: 1;
+.ps-coche {
+  display: inline-flex;
+  color: var(--accent);
+  animation: ps-coche var(--tour) var(--ease-out) infinite;
 }
-.ls-accent-line {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 3;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.ps-r1 {
+  animation-name: ps-coche-2;
 }
-path.ls-accent {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
-  stroke-linecap: round;
+.ps-r2 {
+  animation-name: ps-coche-3;
 }
-
-/* Local : la barre se remplit, puis le point s'allume. */
-.ls-load {
-  transform-origin: left center;
-  animation: ls-load 4.8s var(--ease) infinite;
-}
-.ls-ready {
-  transform-origin: center;
-  animation: ls-ready 4.8s var(--ease) infinite;
-}
-@keyframes ls-load {
-  0% {
-    transform: scaleX(0);
-  }
-  55%,
-  100% {
-    transform: scaleX(1);
-  }
-}
-@keyframes ls-ready {
+@keyframes ps-coche {
   0%,
-  58% {
+  22% {
     opacity: 0;
-    transform: scale(0.4);
+    transform: scale(0.5);
   }
-  70%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Conversation : les bulles arrivent, la réflexion se déplie puis se replie. */
-.ls-pop {
-  animation: ls-pop 5.4s var(--ease) infinite;
-}
-.ls-d1 {
-  animation-delay: 0.6s;
-}
-.ls-d2 {
-  animation-delay: 2.2s;
-}
-.ls-fold {
-  transform-origin: top center;
-  animation: ls-fold 5.4s var(--ease) 1s infinite;
-}
-@keyframes ls-pop {
-  0% {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  10%,
-  88% {
+  28%,
+  96% {
     opacity: 1;
     transform: none;
   }
@@ -324,251 +246,484 @@ path.ls-accent {
     opacity: 0;
   }
 }
-@keyframes ls-fold {
-  0% {
+@keyframes ps-coche-2 {
+  0%,
+  36% {
     opacity: 0;
-    transform: scaleY(0.2);
+    transform: scale(0.5);
   }
-  12%,
-  40% {
+  42%,
+  96% {
     opacity: 1;
-    transform: scaleY(1);
+    transform: none;
   }
-  52%,
-  88% {
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ps-coche-3 {
+  0%,
+  50% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  56%,
+  96% {
     opacity: 1;
-    transform: scaleY(0.3);
+    transform: none;
   }
   100% {
     opacity: 0;
   }
 }
 
-/* Dossier : la conversation s'y range, puis le cadenas. */
-.ls-attach {
-  animation: ls-attach 4.8s var(--ease) infinite;
+/* Local : la barre se remplit, « Chargement » devient « Prêt ». */
+.ps-point {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  border-radius: 50%;
+  animation: ps-point var(--tour) var(--ease) infinite;
 }
-.ls-lock {
-  transform-origin: center;
-  animation: ls-lock 4.8s var(--ease) infinite;
+.ps-etats {
+  display: grid;
+  justify-items: end;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
 }
-@keyframes ls-attach {
-  0% {
+.ps-etats > span {
+  grid-area: 1 / 1;
+}
+.ps-avant {
+  opacity: 0;
+  animation: ps-avant var(--tour) var(--ease) infinite;
+}
+.ps-apres {
+  animation: ps-apres var(--tour) var(--ease) infinite;
+}
+.ps-piste {
+  height: 3px;
+  overflow: hidden;
+  background: var(--surface-3);
+  border-radius: 2px;
+}
+.ps-piste i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transform-origin: left center;
+  animation: ps-remplir var(--tour) var(--ease) infinite;
+}
+@keyframes ps-point {
+  0%,
+  40% {
+    background: var(--border-strong);
+  }
+  46%,
+  100% {
+    background: var(--accent);
+  }
+}
+@keyframes ps-avant {
+  0%,
+  40% {
     opacity: 1;
-    transform: translateY(0);
+  }
+  46%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ps-apres {
+  0%,
+  40% {
+    opacity: 0;
+  }
+  46%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes ps-remplir {
+  0% {
+    transform: scaleX(0);
+  }
+  42%,
+  100% {
+    transform: none;
+  }
+}
+
+/* Conversation : la réflexion s'écrit, puis se replie pour laisser la réponse. */
+.ps-fil {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.ps-bulle {
+  align-self: flex-end;
+  padding: 10px var(--space-4);
+  background: var(--surface-2);
+  border-radius: 16px;
+}
+.ps-reflexion-tete {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+.ps-reflexion-tete svg {
+  animation: ps-chevron var(--tour) var(--ease-out) infinite;
+}
+.ps-reflexion-corps {
+  display: grid;
+  gap: var(--space-2);
+  height: 0;
+  padding-left: 22px;
+  overflow: hidden;
+  animation: ps-replier var(--tour) var(--ease-out) infinite;
+}
+.ps-reflexion-corps i {
+  width: 78%;
+  height: 6px;
+  background: var(--surface-3);
+  border-radius: 3px;
+}
+.ps-reflexion-corps i:first-child {
+  margin-top: 10px;
+}
+.ps-reflexion-corps i:last-child {
+  width: 54%;
+}
+.ps-reponse {
+  animation: ps-reponse var(--tour) var(--ease-out) infinite;
+}
+@keyframes ps-chevron {
+  0%,
+  44% {
+    transform: rotate(90deg);
+  }
+  52%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes ps-replier {
+  0%,
+  6% {
+    height: 0;
+  }
+  14%,
+  44% {
+    height: 34px;
+  }
+  52%,
+  100% {
+    height: 0;
+  }
+}
+@keyframes ps-reponse {
+  0%,
+  50% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  58%,
+  97% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Dossier : la surbrillance descend jusqu'au dossier choisi. */
+.ps-choix {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 44px;
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  transform: translateY(88px);
+  animation: ps-choix var(--tour) var(--ease) infinite;
+}
+@keyframes ps-choix {
+  0%,
+  6% {
+    transform: none;
+  }
+  12%,
+  15% {
+    transform: translateY(44px);
+  }
+  21%,
+  97% {
+    transform: translateY(88px);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(88px);
+    opacity: 0;
+  }
+}
+
+/* Accord : l'îlot monte, la première réponse est retenue. */
+.ps-ilot {
+  gap: 0;
+  padding: var(--space-3);
+  background: var(--surface);
+  border-radius: 22px;
+  animation: ps-monter var(--tour) var(--ease-out) infinite;
+}
+.ps-ilot > .ps-nom {
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
+.ps-ilot > .ps-ligne {
+  min-height: 42px;
+  padding: 0 var(--space-2);
+  color: var(--text);
+  border-radius: var(--radius-lg);
+}
+.ps-rang {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--text-dim);
+  font-size: var(--text-sm);
+  background: var(--surface-2);
+  border-radius: 9px;
+}
+.ps-ilot > .ps-ligne:nth-child(2) .ps-rang {
+  color: var(--on-accent);
+  background: var(--accent);
+  animation: ps-retenu var(--tour) var(--ease) infinite;
+}
+.ps-ilot > .ps-ligne:nth-child(n + 3) {
+  opacity: 0.35;
+  animation: ps-ecarte var(--tour) var(--ease) infinite;
+}
+@keyframes ps-monter {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+  8%,
+  96% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes ps-retenu {
+  0%,
+  38% {
+    color: var(--text-dim);
+    background: var(--surface-2);
+  }
+  43%,
+  100% {
+    color: var(--on-accent);
+    background: var(--accent);
+  }
+}
+@keyframes ps-ecarte {
+  0%,
+  38% {
+    opacity: 1;
+  }
+  46%,
+  100% {
+    opacity: 0.35;
+  }
+}
+
+/* Capacités : une liste à filets, cochée ligne après ligne. */
+.ps-filets .ps-ligne {
+  min-height: 52px;
+  padding: 0;
+}
+.ps-filets .ps-ligne + .ps-ligne {
+  border-top: 1px solid var(--border);
+}
+
+/* Glisser : la ligne prise rejoint l'archive, la suivante remonte. */
+.ps-archive {
+  margin-bottom: var(--space-2);
+  color: var(--text-faint);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  animation: ps-archive var(--tour) var(--ease) infinite;
+}
+.ps-prise {
+  z-index: 1;
+  color: var(--text);
+  background: var(--surface-2);
+  border-radius: var(--radius);
+  animation: ps-prise var(--tour) var(--ease) infinite;
+}
+.ps-remonte {
+  animation: ps-remonte var(--tour) var(--ease) infinite;
+}
+@keyframes ps-archive {
+  0%,
+  30% {
+    color: var(--text-faint);
+    border-color: var(--border);
+  }
+  38%,
+  52% {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  62%,
+  100% {
+    color: var(--text-faint);
+    border-color: var(--border);
+  }
+}
+@keyframes ps-prise {
+  0%,
+  12% {
+    background: transparent;
+    transform: none;
+  }
+  18% {
+    background: var(--surface-2);
+    transform: scale(1.02);
+  }
+  36% {
+    opacity: 1;
+    background: var(--surface-2);
+    transform: translateY(-78px) scale(1.02);
+  }
+  42%,
+  92% {
+    opacity: 0;
+    transform: translateY(-96px) scale(0.92);
+  }
+  93% {
+    opacity: 0;
+    background: transparent;
+    transform: none;
+  }
+  100% {
+    opacity: 1;
+    background: transparent;
+    transform: none;
+  }
+}
+@keyframes ps-remonte {
+  0%,
+  22% {
+    transform: none;
+  }
+  34%,
+  90% {
+    transform: translateY(-44px);
+  }
+  98%,
+  100% {
+    transform: none;
+  }
+}
+
+/* Téléphone : la ligne de lecture balaie le code, les conversations arrivent. */
+.ps-duo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-12);
+}
+.ps-code {
+  position: relative;
+  display: grid;
+  color: var(--text-dim);
+}
+.ps-lecture {
+  position: absolute;
+  inset: 8px 0 auto;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  opacity: 0;
+  animation: ps-lecture var(--tour) var(--ease) infinite;
+}
+.ps-telephone {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+  width: 98px;
+  height: 184px;
+  padding: 26px 14px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 18px;
+}
+.ps-telephone i {
+  height: 6px;
+  background: var(--border-strong);
+  border-radius: 3px;
+  animation: ps-arrivee var(--tour) var(--ease-out) infinite;
+}
+.ps-telephone i:nth-child(1) {
+  background: var(--accent);
+}
+.ps-telephone i:nth-child(2) {
+  width: 80%;
+}
+.ps-telephone i:nth-child(3) {
+  width: 92%;
+}
+.ps-telephone i:nth-child(4) {
+  width: 64%;
+}
+@keyframes ps-lecture {
+  0%,
+  4% {
+    opacity: 0;
+    transform: none;
+  }
+  10% {
+    opacity: 1;
+  }
+  34% {
+    opacity: 1;
+    transform: translateY(78px);
   }
   40%,
   100% {
     opacity: 0;
-    transform: translateY(60px) scale(0.7);
+    transform: translateY(78px);
   }
 }
-@keyframes ls-lock {
+@keyframes ps-arrivee {
   0%,
-  45% {
+  40% {
     opacity: 0;
-    transform: scale(0.6);
-  }
-  58%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* Permissions : le curseur glisse jusqu'à Autonome, le bandeau d'accord monte. */
-.ls-knob {
-  transform: translateX(120px);
-  animation: ls-knob 5s var(--ease) infinite;
-}
-.ls-banner {
-  animation: ls-banner 5s var(--ease) infinite;
-}
-@keyframes ls-knob {
-  0%,
-  8% {
-    transform: translateX(0);
-  }
-  45%,
-  100% {
-    transform: translateX(120px);
-  }
-}
-@keyframes ls-banner {
-  0%,
-  50% {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  62%,
-  90% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-/* Extensions : trois briques viennent se brancher. */
-.ls-snap {
-  animation: ls-snap 4.6s var(--ease) infinite;
-}
-.ls-from-left {
-  --dx: -18px;
-  --dy: 0px;
-}
-.ls-from-right {
-  --dx: 18px;
-  --dy: 0px;
-  animation-delay: 0.3s;
-}
-.ls-from-top {
-  --dx: 0px;
-  --dy: -18px;
-  animation-delay: 0.6s;
-}
-.ls-wire {
-  stroke: var(--accent);
-  stroke-dasharray: 24;
-  animation: ls-wire 4.6s var(--ease) infinite;
-}
-@keyframes ls-snap {
-  0% {
-    opacity: 0;
-    transform: translate(var(--dx), var(--dy));
-  }
-  25%,
-  88% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-@keyframes ls-wire {
-  0%,
-  30% {
-    stroke-dashoffset: 24;
-    opacity: 0;
+    transform: translateY(8px);
   }
   50%,
-  88% {
-    stroke-dashoffset: 0;
+  96% {
     opacity: 1;
+    transform: none;
   }
   100% {
     opacity: 0;
   }
 }
 
-/* Glisser : la ligne part, les autres se resserrent, la corbeille s'allume. */
-.ls-ghost {
-  opacity: 0;
-  animation: ls-ghost 5s var(--ease) infinite;
-}
-.ls-collapse {
-  animation: ls-collapse 5s var(--ease) infinite;
-}
-.ls-shift {
-  animation: ls-shift 5s var(--ease) infinite;
-}
-.ls-bin {
-  animation: ls-bin 5s var(--ease) infinite;
-}
-@keyframes ls-ghost {
-  0%,
-  8% {
-    opacity: 0;
-    transform: none;
+@media (max-width: 720px), (max-height: 640px) {
+  .ps-telephone {
+    height: 168px;
   }
-  15% {
-    opacity: 1;
-    transform: rotate(-2deg);
-  }
-  50% {
-    opacity: 1;
-    transform: translateY(-64px) rotate(-2deg);
-  }
-  60%,
-  100% {
-    opacity: 0;
-    transform: translateY(-64px) scale(0.9);
-  }
-}
-@keyframes ls-collapse {
-  0%,
-  12% {
-    opacity: 1;
-  }
-  20%,
-  92% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-@keyframes ls-shift {
-  0%,
-  18% {
-    transform: none;
-  }
-  34%,
-  92% {
-    transform: translateY(-24px);
-  }
-  100% {
-    transform: none;
-  }
-}
-@keyframes ls-bin {
-  0%,
-  38% {
-    stroke: var(--text-faint);
-  }
-  48%,
-  62% {
-    stroke: var(--accent);
-  }
-  75%,
-  100% {
-    stroke: var(--text-faint);
-  }
-}
-
-/* Téléphone : la ligne de lecture balaie, puis la coche se trace. */
-.ls-scan {
-  animation: ls-scan 4.4s var(--ease) infinite;
-}
-.ls-check {
-  stroke-dasharray: 40;
-  animation: ls-check 4.4s var(--ease) infinite;
-}
-@keyframes ls-scan {
-  0% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  45% {
-    opacity: 1;
-    transform: translateY(44px);
-  }
-  55%,
-  100% {
-    opacity: 0;
-    transform: translateY(44px);
-  }
-}
-@keyframes ls-check {
-  0%,
-  55% {
-    stroke-dashoffset: 40;
-  }
-  75%,
-  100% {
-    stroke-dashoffset: 0;
+  .ps-ilot > .ps-ligne {
+    min-height: 38px;
   }
 }
 
@@ -576,11 +731,8 @@ path.ls-accent {
   .lo-pres,
   .lo-pres-stage,
   .lo-pres-text,
-  .lo-scene * {
+  .ps,
+  .ps * {
     animation: none !important;
-  }
-  .ls-ghost,
-  .ls-collapse {
-    opacity: 1;
   }
 }

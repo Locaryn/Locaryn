@@ -4234,4 +4234,11 @@ export const DE: Record<string, string> = {
   Speed: "Geschwindigkeit",
   "Very large models": "Sehr große Modelle",
   "Caution and decisions": "Vorsicht und Entscheidungen",
+  "What should I see in two days in Lisbon?": "Was sollte ich in zwei Tagen in Lissabon sehen?",
+  "Start with Alfama, early in the morning.": "Beginnen Sie früh am Morgen mit der Alfama.",
+  "On this computer": "Auf diesem Rechner",
+  "Trip to Lisbon": "Reise nach Lissabon",
+  "Gift ideas": "Geschenkideen",
+  "Recipes for the week": "Rezepte der Woche",
+  Next: "Weiter",
 };
