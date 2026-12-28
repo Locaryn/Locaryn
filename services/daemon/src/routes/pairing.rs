@@ -867,12 +867,8 @@ fn nom_du_serveur() -> String {
 }
 
 fn hostname() -> Option<String> {
-    // Rien de critique n'en dépend : c'est une étiquette. Les variables
-    // couvrent Windows et les systèmes Unix sans dépendance de plus.
-    std::env::var("COMPUTERNAME")
-        .or_else(|_| std::env::var("HOSTNAME"))
-        .ok()
-        .filter(|h| !h.trim().is_empty())
+    // Rien de critique n'en dépend : c'est une étiquette.
+    locaryn_travel::adresse_locale::nom_machine()
 }
 
 /// Une adresse publique tapée par un humain, ramenée à une URL.

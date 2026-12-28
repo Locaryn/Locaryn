@@ -1,10 +1,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. L'app est sombre par design : le fond de
-         fenêtre suit le fond de l'interface (17191a) pour que la bande
+         fenêtre suit le fond de l'interface (0e1011) pour que la bande
          derrière la barre de statut ne jure jamais avec l'application, quel
          que soit le thème système. -->
     <style name="Theme.locaryn_mobile" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="android:windowBackground">#17191a</item>
+        <item name="android:windowBackground">#0e1011</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>

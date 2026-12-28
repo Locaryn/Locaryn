@@ -691,7 +691,13 @@ export const EN_EXACT: Record<string, string> = {
     "Discovered automatically on the HuggingFace Hub",
   "Découverte et installation de modèles locaux & HuggingFace":
     "Discover and install local & HuggingFace models",
-  "Découverte sur le réseau": "Network discovery",
+  "Adresse sur le réseau": "Network address",
+  "Chercher sur le réseau": "Search the network",
+  "Serveur Locaryn": "Locaryn server",
+  "Relancer la recherche": "Search again",
+  "Recherche sur le réseau": "Searching the network",
+  "Aucun PC n'a répondu. Sur l'autre PC, vérifiez que le mode serveur est activé et que le pare-feu autorise Locaryn.":
+    "No PC answered. On the other PC, check that server mode is on and that the firewall allows Locaryn.",
   "Décrire le projet": "Describe the project",
   "Décrivez ce qu'il faut changer dans le champ ci-dessous, ou ouvrez une fiche pour la corriger directement.":
     "Describe what to change in the field below, or open a note to fix it directly.",
@@ -1341,8 +1347,6 @@ export const EN_EXACT: Record<string, string> = {
   "Pour PC portables ou configurations 8 Go.": "For laptops or 8 GB setups.",
   "Pour pouvoir appliquer le script d'oblitération, vous devez au préalable **télécharger et installer un modèle local** (depuis le Marketplace de Modèles).":
     "To apply the obliteration script, you must first **download and install a local model** (from the Model Marketplace).",
-  "Pour un téléphone sur le même Wi‑Fi. Le QR porte l'adresse locale et l'empreinte du certificat ; mDNS évite la saisie.":
-    "For a phone on the same Wi‑Fi. The QR carries the local address and the certificate fingerprint; mDNS avoids typing.",
   "Pour éviter toute configuration à vos collègues, faites-leur scanner le QR du panneau d'appairage : il porte l'adresse et cette empreinte. Il n'y a aucun code à saisir.":
     "To spare your colleagues any setup, have them scan the QR of the pairing panel: it carries the address and this fingerprint. There is no code to type.",
   "Première phrase": "First sentence",
@@ -3634,6 +3638,14 @@ export const EN_EXACT: Record<string, string> = {
     "Block preview opens in the desktop app.",
   "Pas de terminal dans l'aperçu navigateur.": "No terminal in the browser preview.",
   "+ Disque": "+ Disk",
+  "Que voir en deux jours à Lisbonne ?": "What should I see in two days in Lisbon?",
+  "Commencez par l'Alfama, tôt le matin.": "Start with Alfama, early in the morning.",
+  "Sur l'ordinateur": "On the computer",
+  "Voyage à Lisbonne": "Trip to Lisbon",
+  "Idées de cadeaux": "Gift ideas",
+  "Recettes de la semaine": "Recipes for the week",
+  Chargement: "Loading",
+  Suivant: "Next",
 };
 
 export const EN_PATTERNS: Record<string, string> = {

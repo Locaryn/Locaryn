@@ -8,7 +8,7 @@ const DOSSIERS = ["packages-ui", "apps/desktop/src", "apps/web/src", "apps/mobil
 
 /** Leur état final n'est pas l'état normal de l'élément : elles doivent rester. */
 const FINALES =
-  /\b(lc-onde|lm-descend|lo-conf|lo-ob-ring|lo-shatter|locaryn-check-in|modal-in|locaryn-eveil|locaryn-ctx-hold|locaryn-ctx-squeeze)\b/;
+  /\b(lc-onde|lm-descend|lo-conf|lo-shatter|locaryn-check-in|modal-in|locaryn-eveil|locaryn-ctx-hold|locaryn-ctx-squeeze)\b/;
 
 const feuilles = (dossier: string): string[] =>
   readdirSync(join(RACINE, dossier), { recursive: true, encoding: "utf8" })

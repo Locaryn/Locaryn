@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { MobileStatus } from "../lib/core";
 import { useLien } from "../lib/reachability";
 import { Reprendre } from "./connexion/Reprendre";
@@ -19,6 +19,11 @@ export function Bandeau({ onRepris, onScanner, onReconnecter }: Props) {
   const lien = useLien();
   const [ouvert, setOuvert] = useState(false);
   const expire = lien === "expire";
+
+  // Le serveur est revenu de lui-même : il n'y a plus rien à reprendre.
+  useEffect(() => {
+    if (lien !== "muet") setOuvert(false);
+  }, [lien]);
 
   return (
     <>

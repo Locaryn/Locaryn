@@ -2107,12 +2107,11 @@ checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
 
 [[package]]
 name = "field-offset"
-version = "0.3.6"
+version = "0.3.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "38e2275cc4e4fc009b0669731a1e5ab7ebf11f469eaede2bab9309a5b4d6057f"
+checksum = "ad8997c5852f91b33ca373ba3682ce7bb3f17e42f92b801a138cd9ecec0b596c"
 dependencies = [
  "memoffset",
- "rustc_version",
 ]
 
 [[package]]
@@ -3571,7 +3570,7 @@ checksum = "92daf443525c4cce67b150400bc2316076100ce0b3686209eb8cf3c31612e6f0"
 
 [[package]]
 name = "locaryn-agent-runtime"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "async-trait",
  "axum",
@@ -3604,7 +3603,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-auth"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "argon2 0.5.3",
  "chrono",
@@ -3619,7 +3618,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-cli"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "chrono",
@@ -3648,7 +3647,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-cloud-providers"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "chrono",
  "flate2",
@@ -3672,7 +3671,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-command-runtime"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "locaryn-shared-types",
  "serde",
@@ -3681,7 +3680,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-config"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "dirs 5.0.1",
@@ -3696,7 +3695,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-core-bridge"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "async-trait",
  "axum",
@@ -3717,7 +3716,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-daemon"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3741,7 +3740,6 @@ dependencies = [
  "locaryn-shared-types",
  "locaryn-storage",
  "locaryn-travel",
- "netdev",
  "rand 0.8.7",
  "rcgen",
  "reqwest 0.12.28",
@@ -3758,7 +3756,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-desktop"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "arboard",
@@ -3815,7 +3813,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-enterprise"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -3828,7 +3826,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-events"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "bytes",
  "futures",
@@ -3841,7 +3839,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-extensions"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "chrono",
  "futures",
@@ -3866,7 +3864,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-hook-runtime"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "serde",
  "serde_json",
@@ -3875,7 +3873,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-llmfit"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "locaryn-config",
  "serde",
@@ -3884,7 +3882,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-lsp-adapters"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "serde",
  "serde_json",
@@ -3893,7 +3891,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-mcp"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "async-trait",
  "bytes",
@@ -3912,7 +3910,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-media"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "locaryn-config",
  "serde",
@@ -3922,7 +3920,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-mobile"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "futures",
  "jni 0.21.1",
@@ -3945,7 +3943,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-plugin-sdk"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "async-trait",
  "locaryn-extensions",
@@ -3957,7 +3955,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-preview"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "locaryn-shared-types",
  "serde",
@@ -3965,7 +3963,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-provider-supervisor"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "clap",
@@ -3991,7 +3989,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-remote-server"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "axum",
@@ -4006,7 +4004,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-rules-runtime"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "locaryn-config",
  "thiserror 2.0.18",
@@ -4014,7 +4012,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-sdk"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "bytes",
  "futures",
@@ -4032,7 +4030,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-server"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "clap",
@@ -4040,6 +4038,7 @@ dependencies = [
  "locaryn-config",
  "locaryn-mcp",
  "locaryn-storage",
+ "locaryn-travel",
  "ratatui",
  "rpassword",
  "serde_json",
@@ -4049,7 +4048,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-shared-types"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "chrono",
  "serde",
@@ -4059,7 +4058,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-skill-runtime"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "locaryn-shared-types",
  "serde",
@@ -4068,7 +4067,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-ssh"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "anyhow",
  "russh",
@@ -4078,7 +4077,7 @@ dependencies = [
 
 [[package]]
 name = "locaryn-storage"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
  "chrono",
  "locaryn-auth",
@@ -4096,10 +4095,14 @@ dependencies = [
 
 [[package]]
 name = "locaryn-travel"
-version = "0.4.76"
+version = "0.4.77"
 dependencies = [
+ "futures",
+ "gethostname",
  "locaryn-config",
+ "netdev",
  "qrcode",
+ "reqwest 0.12.28",
  "ring",
  "serde",
  "serde_json",
@@ -4562,7 +4565,7 @@ dependencies = [
  "mac-notification-sys",
  "serde",
  "tauri-winrt-notification",
- "zbus 5.19.0",
+ "zbus 5.19.1",
 ]
 
 [[package]]
@@ -7811,7 +7814,7 @@ dependencies = [
  "thiserror 2.0.18",
  "url",
  "windows 0.61.3",
- "zbus 5.19.0",
+ "zbus 5.19.1",
 ]
 
 [[package]]
@@ -7848,7 +7851,7 @@ dependencies = [
  "tokio",
  "tracing",
  "windows-sys 0.60.2",
- "zbus 5.19.0",
+ "zbus 5.19.1",
 ]
 
 [[package]]
@@ -9814,9 +9817,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "5.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+checksum = "2da099b19fd41254aef284ef9072100ec53f8f456bad64bd819155c333253b0b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -9842,9 +9845,9 @@ dependencies = [
  "uuid",
  "windows-sys 0.61.2",
  "winnow 1.0.4",
- "zbus_macros 5.19.0",
+ "zbus_macros 5.19.1",
  "zbus_names 4.3.4",
- "zvariant 5.14.0",
+ "zvariant 5.15.1",
 ]
 
 [[package]]
@@ -9862,17 +9865,17 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "5.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
+checksum = "6dc816465340e04d4ee24d162b2884cc783a034fa2ab235a7542a6cc6250abdb"
 dependencies = [
  "proc-macro-crate 3.5.0",
  "proc-macro2",
  "quote",
  "syn 3.0.3",
  "zbus_names 4.3.4",
- "zvariant 5.14.0",
- "zvariant_utils 4.0.0",
+ "zvariant 5.15.1",
+ "zvariant_utils 4.2.0",
 ]
 
 [[package]]
@@ -9894,7 +9897,7 @@ checksum = "d8bf88b4a3ff53e883001e0e0115b297a9d53c31b9c1edd2bfdd853e3428624e"
 dependencies = [
  "serde",
  "winnow 1.0.4",
- "zvariant 5.14.0",
+ "zvariant 5.15.1",
 ]
 
 [[package]]
@@ -10096,17 +10099,17 @@ dependencies = [
 
 [[package]]
 name = "zvariant"
-version = "5.14.0"
+version = "5.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5e28c25bd8bb8da5a1f3e7065d0c156b9ee9a7973adf78b0e35eaefdf3b1b5c"
+checksum = "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7"
 dependencies = [
  "endi",
  "enumflags2",
  "serde",
  "winnow 1.0.4",
  "zcheapstr",
- "zvariant_derive 5.14.0",
- "zvariant_utils 4.0.0",
+ "zvariant_derive 5.15.1",
+ "zvariant_utils 4.2.0",
 ]
 
 [[package]]
@@ -10124,15 +10127,15 @@ dependencies = [
 
 [[package]]
 name = "zvariant_derive"
-version = "5.14.0"
+version = "5.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d496a145685283b67e232bd9e47377f6b60ad9d51e3601b23867f77c42477f96"
+checksum = "ef2672456ba1cb54b5eaec136e63135b3c7495fb938e53b28a62e633496d486d"
 dependencies = [
  "proc-macro-crate 3.5.0",
  "proc-macro2",
  "quote",
  "syn 3.0.3",
- "zvariant_utils 4.0.0",
+ "zvariant_utils 4.2.0",
 ]
 
 [[package]]
@@ -10148,9 +10151,9 @@ dependencies = [
 
 [[package]]
 name = "zvariant_utils"
-version = "4.0.0"
+version = "4.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "629d80ece222cad20fe0e8741be493c4ab166acf3b85341bdc2cdbcfd8f3c2d6"
+checksum = "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
 dependencies = [
  "proc-macro2",
  "quote",

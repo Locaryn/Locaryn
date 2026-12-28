@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type CertificateStatus, type ServerEntry, type ServerSession, core } from "../lib/core";
 import { pickAnyFile } from "../lib/dialog";
+import { ServeursDuReseau } from "./ServeursDuReseau";
 import { MenuActions } from "./reglages/MenuActions";
 import { GroupeReglages, LigneReglage } from "./reglages/Reglage";
 
@@ -170,6 +171,7 @@ export function ConnectionSettings() {
             void handleSignIn();
           }}
         >
+          <ServeursDuReseau disabled={busy} onChoisir={setServerUrl} />
           <label>
             Adresse
             <input

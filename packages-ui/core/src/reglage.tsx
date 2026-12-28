@@ -113,7 +113,7 @@ export function LigneBascule({ actif, onChange, disabled, children, ...ligne }: 
 }
 
 type LienProps = {
-  nom: string;
+  nom: ReactNode;
   aide?: ReactNode;
   /** Une donnée à droite, avant le chevron : une date, un nombre. */
   valeur?: ReactNode;

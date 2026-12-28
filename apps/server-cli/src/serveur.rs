@@ -253,15 +253,7 @@ pub fn fin_du_journal(lignes: usize) -> String {
 
 /// L'adresse de la machine sur le réseau local, pour les URL à donner.
 pub fn adresse_locale() -> String {
-    // Une « connexion » UDP ne part pas sur le réseau : elle choisit seulement
-    // l'interface qui mènerait dehors, et donc son adresse.
-    std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|s| {
-            s.connect("192.0.2.1:9")?;
-            s.local_addr()
-        })
-        .map(|a| a.ip().to_string())
-        .unwrap_or_else(|_| "127.0.0.1".to_string())
+    locaryn_travel::adresse_locale::adresse_a_donner()
 }
 
 // ── Comptes ────────────────────────────────────────────────────────────────

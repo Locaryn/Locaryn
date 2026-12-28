@@ -17,9 +17,9 @@ export interface PairingStep {
   ms: number;
 }
 
-/** Réseau local : mDNS évite la saisie, le reste est de la cryptographie. */
+/** Réseau local : l'adresse d'abord, le reste est de la cryptographie. */
 export const LOCAL_STEPS: PairingStep[] = [
-  { label: "Découverte sur le réseau", ms: 500 },
+  { label: "Adresse sur le réseau", ms: 500 },
   { label: "Paire de clés", ms: 600 },
   { label: "Signature", ms: 700 },
 ];
@@ -34,7 +34,7 @@ export const LOCAL_STEPS: PairingStep[] = [
  * repond en quelques dizaines de millisecondes la ou les etapes en durent
  * 1800. Le compte repartait donc a zero avant d'avoir fini, et la condition
  * d'affichage du QR (« toutes les etapes franchies ») n'etait jamais vraie :
- * l'ecran restait indefiniment sur « Découverte sur le réseau ».
+ * l'ecran restait indefiniment sur « Adresse sur le réseau ».
  */
 export function useStepProgress(steps: PairingStep[], run: number): number {
   const [index, setIndex] = useState(0);

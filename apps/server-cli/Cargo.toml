@@ -15,6 +15,7 @@ path = "src/main.rs"
 locaryn-config = { workspace = true }
 locaryn-mcp = { workspace = true }
 locaryn-storage = { workspace = true }
+locaryn-travel = { workspace = true }
 tokio = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }

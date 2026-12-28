@@ -7552,6 +7552,7 @@ pub fn run() {
             client_cert::announce_pairing,
             client_cert::confirm_pairing,
             server_mode::server_status,
+            server_mode::chercher_serveurs,
             soutien::soutien_etat,
             soutien::soutien_repondre,
             api_fournisseur::provider_api_status,

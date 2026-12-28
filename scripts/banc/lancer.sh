@@ -46,7 +46,12 @@ arreter
 if [ -n "${NEUF:-}" ]; then
   rm -rf "${BANC:?}/profil" "${BANC:?}/webview"
 fi
-mkdir -p "$APP" "$BANC/profil" "$BANC/webview"
+mkdir -p "$APP" "$BANC/profil/data" "$BANC/webview"
+
+# Jamais de mise à jour automatique au banc : l'installeur remplacerait
+# l'application installée de la personne, et la rouvrirait sur ce profil-ci.
+[ -f "$BANC/profil/data/mises-a-jour.json" ] ||
+  echo '{"automatic":false,"beta":false}' >"$BANC/profil/data/mises-a-jour.json"
 
 # Une copie : l'exécutable compilé reste remplaçable pendant que le banc tourne.
 cp "$CIBLE/locaryn-desktop.exe" "$APP/"
