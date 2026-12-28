@@ -5251,7 +5251,7 @@ Contenu de démonstration, avec **du gras** et une liste :
       url: "https://192.168.1.50:7474",
       ip: "192.168.1.50",
       port: 7474,
-      version: "0.4.76",
+      version: "0.4.77",
     },
   ],
   setServerMode: async (enabled) => {
