@@ -42,6 +42,11 @@ ignore = [
     # aucune faille connue. Il traverse onze crates et sqlx (fonctionnalité
     # `chrono`) : le remplacer par `jiff` ou `time` est un chantier à part.
     "RUSTSEC-2026-0543",
+    # RUSTSEC-2026-0724 — TEMPORAIRE. zbus 5.19.1, que nous avons, contient le
+    # correctif (voir ses notes de version), mais l'avis ne déclare encore
+    # corrigé que « >= 6.9.0 ». À retirer dès que rustsec/advisory-db#3841 est
+    # fusionnée. Ne jamais redescendre sous zbus 5.19.1 tant que la ligne est là.
+    "RUSTSEC-2026-0724",
 ]
 # Portée du contrôle des paquets non maintenus : `workspace` ne signale que
 # nos dépendances directes. `all` remonterait des transitives sur lesquelles
