@@ -14,8 +14,9 @@ Ce banc compare deux harness d'agent de code sur les mêmes petites tâches Pyth
   - Il note chaque requête et les jetons consommés dans `relais.jsonl`, avec le harness indiqué par la variable `HARNESS`.
   - La clé NIM est ajoutée par le proxy de l'environnement cloud. Ailleurs, il faut ajouter soi-même l'en-tête `Authorization`.
 - `banc.sh` : lance N essais (3 par défaut) de chaque tâche avec chaque harness, et écrit les résultats dans `resultats.jsonl`.
+- `banc-modes.sh MODE` : Locaryn seul, pour comparer son mode par défaut (`apercu`, avec l'instantané du projet) et son mode économe (`econome`, avec « Alléger les outils »). Lancez le relais avec `HARNESS=MODE`.
 - `rejouer.sh` : relance des essais précis, par exemple `LISTE="opencode:t4:2 locaryn:t4:3" ./rejouer.sh`.
-- `analyse.py` : pour chaque harness et chaque tâche, donne le taux de réussite, la durée médiane, le nombre de requêtes et les jetons consommés.
+- `analyse.py [resultats.jsonl] [relais.jsonl]` : pour chaque harness (ou mode) et chaque tâche, donne le taux de réussite, la durée médiane, le nombre de requêtes et les jetons consommés.
 - `opencode/opencode.json` : la configuration OpenCode, à placer dans `$BD/home-opencode/.config/opencode/`.
 
 ## Mise en place
